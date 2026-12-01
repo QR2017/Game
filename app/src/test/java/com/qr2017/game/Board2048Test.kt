@@ -18,9 +18,21 @@ import kotlin.random.Random
  */
 class Board2048Test {
 
-    /** 造盘面时把随机数固定住，否则新生成的块会让断言飘。 */
+    /**
+     * 造盘面。**行数必须等于列数** —— 只写一行 `intArrayOf(2,4,2,4)`
+     * 会被当成 1x4 而报错。测单行行为时要把其余三行补满。
+     */
     private fun board(vararg rows: IntArray) =
         Board2048.fromRows(rows.map { it.toList() }, Random(7))
+
+    /** 一行带三行全空的盘面，只关心第一行时用。 */
+    private fun row1(vararg v: Int): Board2048 {
+        val empty = intArrayOf(0, 0, 0, 0)
+        return Board2048.fromRows(
+            listOf(v.toList(), empty.toList(), empty.toList(), empty.toList()),
+            Random(7)
+        )
+    }
 
     private fun rows(b: Board2048) = b.toRows()
 
@@ -28,14 +40,14 @@ class Board2048Test {
 
     @Test
     fun `left compresses without merging different values`() {
-        val b = board(intArrayOf(2, 0, 4, 0))
+        val b = row1(2, 0, 4, 0)
         b.move(Dir.LEFT)
         assertEquals(listOf(2, 4, 0, 0), rows(b)[0])
     }
 
     @Test
     fun `two equal tiles merge and score is their sum`() {
-        val b = board(intArrayOf(2, 2, 0, 0))
+        val b = row1(2, 2, 0, 0)
         val r = b.move(Dir.LEFT)
         assertEquals(listOf(4, 0, 0, 0), rows(b)[0])
         assertEquals(4, r.gained)
@@ -46,7 +58,7 @@ class Board2048Test {
     fun `a tile merges only once per move`() {
         // [2,2,2,2] 不能一路滚成 8。正确结果是 [4,4]。
         // 少了"本步已合并"标记就会变成 [8]，这是 2048 最经典的实现错误。
-        val b = board(intArrayOf(2, 2, 2, 2))
+        val b = row1(2, 2, 2, 2)
         val r = b.move(Dir.LEFT)
         assertEquals(listOf(4, 4, 0, 0), rows(b)[0])
         assertEquals(8, r.gained)
@@ -55,7 +67,7 @@ class Board2048Test {
     @Test
     fun `three equal tiles merge the leading pair only`() {
         // [2,2,2,0] → [4,2,0,0]，不是 [2,4,0,0]
-        val b = board(intArrayOf(2, 2, 2, 0))
+        val b = row1(2, 2, 2, 0)
         b.move(Dir.LEFT)
         assertEquals(listOf(4, 2, 0, 0), rows(b)[0])
     }
@@ -63,24 +75,23 @@ class Board2048Test {
     @Test
     fun `merged tile cannot merge again in same move`() {
         // [4,2,2,0] → [4,4,0,0]。左边那个 4 不能被后面新合出来的 4 吃掉。
-        val b = board(intArrayOf(4, 2, 2, 0))
+        val b = row1(4, 2, 2, 0)
         b.move(Dir.LEFT)
         assertEquals(listOf(4, 4, 0, 0), rows(b)[0])
     }
 
     @Test
     fun `right pushes to the far edge and merges from the right`() {
-        val b = board(intArrayOf(2, 2, 4, 0))
+        val b = row1(2, 2, 4, 0)
         b.move(Dir.RIGHT)
         // 从右侧开始配对：4 先贴到最右边，两个 2 合并成 4 落在它左边。
-        // 如果实现成"先左移到头再合并"，这里会得到 [0,0,4,4] 之外的东西。
         assertEquals(listOf(0, 0, 4, 4), rows(b)[0])
     }
 
     @Test
     fun `right merges the pair nearest the right edge first`() {
         // [2,2,2,0] → [0,0,2,4]：最靠右的那两个 2 先合并
-        val b = board(intArrayOf(2, 2, 2, 0))
+        val b = row1(2, 2, 2, 0)
         b.move(Dir.RIGHT)
         assertEquals(listOf(0, 0, 2, 4), rows(b)[0])
     }
@@ -119,7 +130,7 @@ class Board2048Test {
     @Test
     fun `blocked move changes nothing and does not spawn`() {
         // 已经贴左边且相邻都不相等 → 左移是无效操作，不能白白冒出一块新方块。
-        val b = board(intArrayOf(2, 4, 2, 4))
+        val b = row1(2, 4, 2, 4)
         val before = rows(b)
         val r = b.move(Dir.LEFT)
         assertFalse(r.changed)
@@ -130,7 +141,14 @@ class Board2048Test {
 
     @Test
     fun `moving merges spawns exactly one new tile`() {
-        val b = board(intArrayOf(2, 2, 0, 0))
+        // 这一条要测生成，所以显式开 spawnOnMove
+        val b = Board2048.fromRows(
+            listOf(
+                listOf(2, 2, 0, 0), listOf(0, 0, 0, 0),
+                listOf(0, 0, 0, 0), listOf(0, 0, 0, 0)
+            ),
+            Random(7), spawnOnMove = true
+        )
         val r = b.move(Dir.LEFT)
         assertTrue(r.changed)
         assertNotNull(r.spawned)
@@ -165,7 +183,7 @@ class Board2048Test {
 
     @Test
     fun `not over when an empty cell exists`() {
-        val b = board(intArrayOf(2, 4, 2, 4))
+        val b = row1(2, 4, 2, 4)
         assertTrue(b.canMove())
     }
 
@@ -173,12 +191,12 @@ class Board2048Test {
 
     @Test
     fun `win fires once and never again`() {
-        val b = board(intArrayOf(1024, 1024, 0, 0))
+        val b = row1(1024, 1024, 0, 0)
         val r = b.move(Dir.LEFT)
         assertTrue(r.won)
         assertTrue(b.winAnnounced)
         // 再合出一个 2048 不该再弹
-        val b2 = board(intArrayOf(2048, 1024, 1024, 0))
+        val b2 = row1(2048, 1024, 1024, 0)
         b2.move(Dir.LEFT)
         assertFalse(b2.move(Dir.LEFT).won)
     }
@@ -187,7 +205,7 @@ class Board2048Test {
 
     @Test
     fun `serialize roundtrip keeps board score and nextid`() {
-        val b = board(intArrayOf(2, 2, 4, 0))
+        val b = row1(2, 2, 4, 0)
         b.move(Dir.LEFT)
         val s = b.serialize()
         val score = b.score
@@ -201,7 +219,7 @@ class Board2048Test {
 
     @Test
     fun `deserialize rejects garbage without breaking board`() {
-        val b = board(intArrayOf(2, 4, 0, 0))
+        val b = row1(2, 4, 0, 0)
         val before = rows(b)
         assertFalse(b.deserialize("完全不是存档"))
         assertFalse(b.deserialize("1|0"))
@@ -221,7 +239,7 @@ class Board2048Test {
 
     @Test
     fun `snapshot and restore undo a move`() {
-        val b = board(intArrayOf(2, 2, 0, 0))
+        val b = row1(2, 2, 0, 0)
         val snap = b.snapshot()
         b.move(Dir.LEFT)
         assertEquals(listOf(4, 0, 0, 0), rows(b)[0].let { listOf(it[0], it[1], it[2], it[3]) })
@@ -232,7 +250,7 @@ class Board2048Test {
 
     @Test
     fun `restore keeps next id so new tiles do not collide`() {
-        val b = board(intArrayOf(2, 2, 0, 0))
+        val b = row1(2, 2, 0, 0)
         val snap = b.snapshot()
         b.move(Dir.LEFT)
         b.move(Dir.LEFT)
@@ -247,7 +265,7 @@ class Board2048Test {
 
     @Test
     fun `slides describe every tile that changed position`() {
-        val b = board(intArrayOf(2, 0, 0, 4))
+        val b = row1(2, 0, 0, 4)
         val r = b.move(Dir.LEFT)
         // 2 原地不动（不需滑），4 从第 4 列滑到第 2 列
         assertEquals(1, r.slides.size)
@@ -260,7 +278,7 @@ class Board2048Test {
 
     @Test
     fun `merged tile is reported as vanishing toward survivor`() {
-        val b = board(intArrayOf(2, 2, 0, 0))
+        val b = row1(2, 2, 0, 0)
         val r = b.move(Dir.LEFT)
         // 被吃掉的那块 vanish=true，且指向活下来的那块
         val dead = r.slides.first { it.vanish }

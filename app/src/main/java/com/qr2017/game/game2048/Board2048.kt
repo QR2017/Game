@@ -57,7 +57,15 @@ class Snapshot(
  */
 class Board2048(
     val size: Int = 4,
-    private val rng: Random = Random.Default
+    private val rng: Random = Random.Default,
+    /**
+     * 移动后是否生成新块。
+     *
+     * 生产环境永远是 true。测试里需要关掉 —— 否则每条断言都在跟
+     * 一个随机冒出来的方块抢同一个格子，"左移之后第一行应该是 [2,4,0,0]"
+     * 这类断言会随种子时红时绿，看起来像逻辑错了。
+     */
+    private val spawnOnMove: Boolean = true
 ) {
 
     companion object {
@@ -67,12 +75,18 @@ class Board2048(
         private const val P_FOUR = 0.1f
 
         /**
-         * 用行列表造一个盘面，给测试用。
-         * 0 表示空格。
+         * 用行列表造一个盘面，给测试用。0 表示空格。
+         *
+         * `spawnOnMove` 默认关：测试要断言的是"移动本身的结果"，
+         * 不是"移动 + 随机新块"叠加后的结果。要测生成行为就单独开。
          */
-        fun fromRows(rows: List<List<Int>>, rng: Random = Random(1)): Board2048 {
+        fun fromRows(
+            rows: List<List<Int>>,
+            rng: Random = Random(1),
+            spawnOnMove: Boolean = false
+        ): Board2048 {
             require(rows.size == rows[0].size) { "盘面必须是正方形" }
-            val b = Board2048(rows.size, rng)
+            val b = Board2048(rows.size, rng, spawnOnMove)
             for (r in rows.indices) {
                 for (c in rows[r].indices) {
                     val v = rows[r][c]
@@ -218,7 +232,7 @@ class Board2048(
 
         score += gained
         // 只有真的动了才生成新块。原地撞墙还冒一块出来，等于白送分。
-        val spawned = if (moved) spawn() else null
+        val spawned = if (moved && spawnOnMove) spawn() else null
 
         return MoveResult(
             changed = moved,
