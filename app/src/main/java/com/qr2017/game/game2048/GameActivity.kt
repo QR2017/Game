@@ -95,9 +95,10 @@ class GameActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(12), 0, 0)
         }
+        // 排行榜不放在这里：主界面底部有「排行榜」tab，
+        // 游戏里再放一个按钮既占地方又重复 —— 用户明确说过要去掉。
+        // 想看榜就去 tab，或者等这局结束时的对话框里点。
         bar.addView(actionBtn("撤销") { undo() }, weight())
-        bar.addView(space(dp(10)))
-        bar.addView(actionBtn("排行榜") { showLeaderboard() }, weight())
         bar.addView(space(dp(10)))
         bar.addView(actionBtn("重新开始") { confirmRestart() }, weight())
         root.addView(bar)
@@ -165,12 +166,26 @@ class GameActivity : AppCompatActivity() {
         sp.edit().putString("board", board.serialize()).apply()
     }
 
+    /**
+     * 读档。
+     *
+     * **必须检查盘面还能不能走**：上一局的死棋会被 onPause 原样存下来，
+     * 下次打开就恢复出一个走不动的盘面 —— 玩家看到的是"一打开就输了"，
+     * 而且怎么滑都没反应（`move()` 发现没变化直接 return，连提示都没有）。
+     * 这不是玄学，是每次玩到死局退出后必然复现。
+     *
+     * 读档成功但已死，就当作上一局结束了：清掉存档、开新局。
+     */
     private fun restore() {
         val raw = sp.getString("board", null)
-        if (raw != null && board.deserialize(raw)) {
+        if (raw != null && board.deserialize(raw) && board.canMove()) {
             tvScore.text = board.score.toString()
-            tvBest.text = best().toString()
+            tvBest.text = maxOf(best(), board.score).toString()
             return
+        }
+        if (raw != null) {
+            // 死盘或者坏档，别留着：下次打开又会被读出来
+            sp.edit().remove("board").apply()
         }
         newGame()
     }
@@ -266,6 +281,8 @@ class GameActivity : AppCompatActivity() {
         val qualified = !roundRecorded &&
             com.qr2017.game.core.Records.qualifies(scores(), board.score, lowerIsBetter = false)
         val rank = recordRound()
+        // 死盘不留在存档里，否则下次打开又恢复出一个走不动的局面
+        sp.edit().remove("board").apply()
         AlertDialog.Builder(this)
             .setTitle("没有可以移动的格子了")
             .setMessage(

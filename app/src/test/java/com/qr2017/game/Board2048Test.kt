@@ -169,6 +169,32 @@ class Board2048Test {
         assertFalse(b.canMove())
     }
 
+    /**
+     * 死盘能存能读，但走不动 —— 这就是「每次打开都是失败局面」的根子。
+     *
+     * `deserialize` 只校验格式，不校验可玩性（它不该管这个）。
+     * 而 `onPause` 会把死局原样存下来，于是下次 `restore()` 读出来一个
+     * 走不动的盘面，玩家一打开就是"输了"，而且怎么滑都没反应。
+     *
+     * 这条断言钉的是：**读档成功 != 能接着玩**。
+     * 所以 restore() 里必须再问一句 canMove()。
+     */
+    @Test
+    fun `dead board round trips through save and restore but cannot move`() {
+        val b = board(
+            intArrayOf(2, 4, 2, 4),
+            intArrayOf(4, 2, 4, 2),
+            intArrayOf(2, 4, 2, 4),
+            intArrayOf(4, 2, 4, 2)
+        )
+        assertFalse("前提：这是个死盘", b.canMove())
+
+        val saved = b.serialize()
+        val fresh = Board2048(4)
+        assertTrue("死盘照样能读进来", fresh.deserialize(saved))
+        assertFalse("读进来之后仍然走不动 —— 所以 restore 必须自己判一次", fresh.canMove())
+    }
+
     @Test
     fun `not over when full but a pair is adjacent`() {
         // 只差一对相邻的 2 —— 这种情况最容易写成"满了就结束"
