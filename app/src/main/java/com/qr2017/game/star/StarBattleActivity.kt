@@ -44,6 +44,13 @@ class StarBattleActivity : AppCompatActivity() {
     private lateinit var tvTime: TextView
     private lateinit var tvStars: TextView
 
+    /**
+     * 三个难度按钮。必须留着引用 ——
+     * 原来只在 onCreate 里给选中项上色，setLevel 换了棋盘却没动颜色，
+     * 表现就是"点了 8×8，棋盘变了，但高亮还停在 6×6"。
+     */
+    private val levelChips = ArrayList<TextView>()
+
     /** 秒表。第一颗星落下才开始走。 */
     private var seconds = 0
     private var running = false
@@ -98,13 +105,11 @@ class StarBattleActivity : AppCompatActivity() {
         }
         for (i in SIZES.indices) {
             val b = chip(NAMES[i]) { setLevel(i) }
-            if (i == levelIndex) {
-                b.setTextColor(Color.parseColor("#EDC22E"))
-                b.setBackgroundColor(Color.parseColor("#3A3140"))
-            }
+            levelChips.add(b)
             levelRow.addView(b, weight())
             if (i < SIZES.size - 1) levelRow.addView(hgap(dp(6)))
         }
+        paintLevelChips()
         root.addView(levelRow)
 
         // ---------- 棋盘 ----------
@@ -217,7 +222,21 @@ class StarBattleActivity : AppCompatActivity() {
         if (i == levelIndex) return
         levelIndex = i
         sp.edit().putInt("level", i).apply()
+        paintLevelChips()
         newPuzzle()
+    }
+
+    /** 把选中态刷到三个按钮上。任何改动 levelIndex 的地方都要调它。 */
+    private fun paintLevelChips() {
+        for ((i, b) in levelChips.withIndex()) {
+            val on = i == levelIndex
+            b.setTextColor(
+                Color.parseColor(if (on) "#EDC22E" else "#9A98A6")
+            )
+            b.setBackgroundColor(
+                Color.parseColor(if (on) "#3A3140" else "#00000000")
+            )
+        }
     }
 
     /** 每次标记后调用。由 StarView 的触摸回调触发。 */

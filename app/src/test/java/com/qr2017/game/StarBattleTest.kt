@@ -240,6 +240,51 @@ class StarBattleTest {
     }
 
     @Test
+    /**
+     * 每个区域必须**四邻接**连通。
+     *
+     * 这条断言是被真机反馈逼出来的：第一版生成器用八邻接判连通，
+     * 于是「只在一个角上相接」的两块也算连通，画出来是碎的 ——
+     * 玩家一眼就看出「色块没连在一起」，而求解器全程没报错。
+     *
+     * 所以断言必须用四邻接：玩家看的是边相接。
+     */
+    @Test
+    fun `every region is orthogonally connected`() {
+        for (n in listOf(6, 8, 10)) {
+            for ((pi, p) in StarPuzzles.of(n).withIndex()) {
+                val reg = IntArray(n * n) { Character.getNumericValue(p.r[it]) }
+                for (k in 0 until n) {
+                    val cells = (0 until n * n).filter { reg[it] == k }
+                    assertTrue("${n}×$n 第 $pi 题区域 $k 为空", cells.isNotEmpty())
+                    // 四邻接泛洪
+                    val seen = HashSet<Int>()
+                    val stack = ArrayDeque<Int>()
+                    seen.add(cells[0])
+                    stack.addLast(cells[0])
+                    while (stack.isNotEmpty()) {
+                        val cur = stack.removeLast()
+                        val r = cur / n
+                        val c = cur % n
+                        val around = buildList {
+                            if (r > 0) add((r - 1) * n + c)
+                            if (r < n - 1) add((r + 1) * n + c)
+                            if (c > 0) add(r * n + c - 1)
+                            if (c < n - 1) add(r * n + c + 1)
+                        }
+                        for (x in around) {
+                            if (reg[x] == k && seen.add(x)) stack.addLast(x)
+                        }
+                    }
+                    assertEquals(
+                        "${n}×$n 第 $pi 题区域 $k 四不连通（只靠角相接看起来是断的）",
+                        cells.size, seen.size
+                    )
+                }
+            }
+        }
+    }
+
     fun `puzzle regions are exactly n groups`() {
         for (n in listOf(6, 8, 10)) {
             for (p in StarPuzzles.of(n)) {

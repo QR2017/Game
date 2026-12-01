@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -241,21 +242,27 @@ class HomeActivity : AppCompatActivity() {
     private fun renderRank() {
         body.addView(sub("只记在这台手机上 · 不上传"))
 
-        // ---------- 第一排：选游戏 ----------
+        // ---------- 第一排：选游戏（横向滚动） ----------
+        // 原来是等分宽度，五个游戏时"俄罗斯方块"被压成两行。
+        // 游戏只会越来越多，等分迟早全部换行 —— 改成横向滚动，
+        // 每个标签按内容占宽，加多少游戏都不会挤。
         val gameRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(12), 0, 0)
         }
         for ((i, g) in Games.withRecords.withIndex()) {
-            val on = i == rankGame
-            gameRow.addView(tabChip("${g.emoji} ${g.name}", on) {
+            gameRow.addView(tabChip("${g.emoji} ${g.name}", i == rankGame, hpad = true) {
                 rankGame = i
                 rankBoard = 0
                 show(TAB_RANK)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            })
             if (i < Games.withRecords.size - 1) gameRow.addView(hgap(dp(6)))
         }
-        body.addView(gameRow)
+        val gameScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, dp(12), 0, 0)
+            addView(gameRow)
+        }
+        body.addView(gameScroll)
 
         val g = Games.withRecords.getOrNull(rankGame) ?: return
 
@@ -292,13 +299,25 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    /** 标签按钮。选中的用主色，未选中的灰下去。 */
-    private fun tabChip(label: String, on: Boolean, small: Boolean = false, onClick: () -> Unit): TextView =
+    /**
+     * 标签按钮。选中的用主色，未选中的灰下去。
+     *
+     * `hpad` 用于横向滚动的场景：那种地方不能等分，必须靠左右内边距撑开，
+     * 否则 wrap_content 会贴着文字，看着像一坨。
+     */
+    private fun tabChip(
+        label: String,
+        on: Boolean,
+        small: Boolean = false,
+        hpad: Boolean = false,
+        onClick: () -> Unit
+    ): TextView =
         TextView(this).apply {
             text = label
             textSize = if (small) 12f else 13f
             gravity = Gravity.CENTER
-            setPadding(0, dp(if (small) 7 else 9), 0, dp(if (small) 7 else 9))
+            val h = if (hpad) dp(14) else 0
+            setPadding(h, dp(if (small) 7 else 9), h, dp(if (small) 7 else 9))
             setTextColor(
                 if (on) Color.parseColor("#EDC22E") else Color.parseColor("#9A98A6")
             )
@@ -432,7 +451,7 @@ class HomeActivity : AppCompatActivity() {
 
         body.addView(sectionTitle("关于"), topMargin(dp(22)))
         body.addView(TextView(this).apply {
-            text = "小游戏合集 · 四个都在一个应用里\n不联网、不收集任何数据，没有广告。"
+            text = "小游戏合集 · ${Games.all.size} 个都在一个应用里\n不联网、不收集任何数据，没有广告。"
             setTextColor(Color.parseColor("#6E6C7A"))
             textSize = 12f
             setLineSpacing(dp(4).toFloat(), 1f)
