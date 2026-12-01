@@ -44,7 +44,11 @@ class Sudoku(givens: String, val answer: String) {
      */
     fun set(i: Int, v: Int): Boolean {
         if (i !in 0 until SIZE) return false
-        if (v < 0 || v > N) return false
+        // **只接受 1..9**，不接受 0。
+        // 让 `set(i, 0)` 也能清空的话，清空就有两条路（set 0 和 clear），
+        // 两条路迟早会有一条没人维护 —— 而 0 在这里既不是"数字"也不是"命令"，
+        // 是个语义含糊的值。清空只走 clear()。
+        if (v < 1 || v > N) return false
         if (fixed[i]) return false
         cells[i] = v
         return true
