@@ -89,8 +89,17 @@ class BoardView(ctx: Context) : View(ctx) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        // 棋盘是正方形，取可用宽高中较小的那个
-        setMeasuredDimension(w, w)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        // 棋盘是正方形，取可用宽高中较小的那个。
+        //
+        // 只看宽度是不够的：横屏或小屏时高度不够，棋盘会溢出去盖住底部按钮。
+        // 父容器给的是 AT_MOST（FrameLayout + WRAP_CONTENT），所以能拿到真实上限。
+        val size = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            w
+        } else {
+            minOf(w, h)
+        }
+        setMeasuredDimension(size, size)
     }
 
     private fun layoutGrid() {

@@ -12,6 +12,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 /**
  * 2048 的游戏界面。
@@ -20,6 +22,10 @@ import androidx.appcompat.app.AppCompatActivity
  * 而棋盘尺寸必须跟屏幕宽度精确联动（正方形），XML 反而不如直接算。
  */
 class GameActivity : AppCompatActivity() {
+
+    private companion object {
+        const val KEY_SCORES = "scores"
+    }
 
     private lateinit var board: Board2048
     private lateinit var view: BoardView
@@ -31,6 +37,11 @@ class GameActivity : AppCompatActivity() {
 
     private val sp by lazy { getSharedPreferences("game2048", Context.MODE_PRIVATE) }
 
+    /** 本局开始时间。存榜时用作同分排序依据，一局只算一次。 */
+    private var roundStart = System.currentTimeMillis()
+    /** 本局是否已经记入排行榜。防止 onOver 被多次触发（比如开弹窗再旋转屏幕）重复记分。 */
+    private var roundRecorded = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -41,6 +52,9 @@ class GameActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#16151A"))
+            // 顶栏不贴状态栏，但左右/底部留白。
+            // 上边距在 setDecorFitsSystemWindows 之后由 fitsSystemWindows 处理，
+            // 这里只给视觉留白。
             setPadding(dp(16), dp(12), dp(16), dp(16))
         }
 
@@ -68,23 +82,34 @@ class GameActivity : AppCompatActivity() {
         header.addView(bestBoxView)
 
         root.addView(header)
-        root.addView(space(dp(12)))
 
         // ---------- 棋盘 ----------
-        val boardWrap = FrameLayout(this)
-        boardWrap.addView(view)
-        root.addView(
-            boardWrap,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        // 关键：用 weight=1 的容器把棋盘**垂直撑开并居中**。
+        // 之前直接 addView(view) 且不留 weight，内容就全部堆在顶部，
+        // 长屏手机上下面空一大块，拇指够不到 —— 这是真机上最难受的那种「看着没问题」。
+        val boardHolder = FrameLayout(this).apply {
+            foregroundGravity = Gravity.CENTER
+        }
+        boardHolder.addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
         )
-
-        root.addView(space(dp(14)))
+        root.addView(
+            boardHolder,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
 
         // ---------- 底部按钮 ----------
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
         bar.addView(actionBtn("撤销") { undo() }, weight())
+        bar.addView(space(dp(10)))
+        bar.addView(actionBtn("排行榜") { showLeaderboard() }, weight())
         bar.addView(space(dp(10)))
         bar.addView(actionBtn("重新开始") { confirmRestart() }, weight())
         root.addView(bar)
@@ -98,6 +123,14 @@ class GameActivity : AppCompatActivity() {
         }
         root.addView(hint)
 
+        // 内容需要避开导航栏：不用 fitsSystemWindows（它会把 padding 全吃掉），
+        // 直接给根布局加底部 inset。
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(dp(16), dp(12) + bars.top, dp(16), dp(16) + bars.bottom)
+            insets
+        }
+
         setContentView(root)
 
         // 每次移动前抓一张快照，撤销才有东西可回。
@@ -107,10 +140,8 @@ class GameActivity : AppCompatActivity() {
 
         view.onStateChanged = {
             tvScore.text = board.score.toString()
-            if (board.score > best()) {
-                sp.edit().putInt("best", board.score).apply()
-            }
-            tvBest.text = best().toString()
+            // 最高分直接从榜单派生，不再单独存一份
+            tvBest.text = maxOf(best(), board.score).toString()
         }
         view.onWin = { showWin() }
         view.onOver = { showOver() }
@@ -139,6 +170,8 @@ class GameActivity : AppCompatActivity() {
     private fun newGame() {
         board = Board2048(4)
         undoSnap = null
+        roundStart = System.currentTimeMillis()
+        roundRecorded = false
         view.board = board
         view.resetAnimState()
         // 开局给两块，跟原版一致
@@ -149,7 +182,19 @@ class GameActivity : AppCompatActivity() {
         tvBest.text = best().toString()
     }
 
-    private fun best() = sp.getInt("best", 0)
+    private fun best(): Int {
+        // 最高分从排行榜算，**不再单独存一份 best**。
+        // 存两份就会出现"最高分 1024，排行榜第一名 512"这种自相矛盾的状态 ——
+        // 数据只该有一个真相来源。
+        val list = Scores.parse(sp.getString(KEY_SCORES, null))
+        return list.maxOfOrNull { it.score } ?: 0
+    }
+
+    private fun scores(): List<ScoreEntry> = Scores.parse(sp.getString(KEY_SCORES, null))
+
+    private fun saveScores(list: List<ScoreEntry>) {
+        sp.edit().putString(KEY_SCORES, Scores.format(list)).apply()
+    }
 
     // ---------- 交互 ----------
 
@@ -191,13 +236,71 @@ class GameActivity : AppCompatActivity() {
     }
 
     private fun showOver() {
+        // 只有真的没死格子才算一局结束。这里记一次榜，且只记一次 ——
+        // onOver 可能因为开弹窗、转屏而重复触发，重复记分会让同一局占好几行。
+        val list = scores()
+        val qualified = !roundRecorded && Scores.qualifies(list, board.score)
+        var rank = 0
+        if (!roundRecorded && board.score > 0) {
+            val updated = Scores.add(list, board.score, roundStart)
+            saveScores(updated)
+            roundRecorded = true
+            rank = Scores.rankOf(updated, board.score, roundStart)
+            tvBest.text = best().toString()
+        }
         AlertDialog.Builder(this)
             .setTitle("没有可以移动的格子了")
-            .setMessage("本局 ${board.score} 分" +
-                if (board.score >= best()) "（新纪录）" else "")
+            .setMessage(
+                "本局 ${board.score} 分" +
+                    if (rank == 1) "（新纪录！）"
+                    else if (qualified && rank > 0) "（第 $rank 名）"
+                    else ""
+            )
             .setCancelable(false)
+            .setNeutralButton("看排行榜") { _, _ -> showLeaderboard() }
             .setNegativeButton("退出") { _, _ -> finish() }
             .setPositiveButton("再来一局") { _, _ -> newGame() }
+            .show()
+    }
+
+    /** 本地排行榜。不联网、不上传，就是这台手机上打过的最好成绩。 */
+    private fun showLeaderboard() {
+        val list = scores()
+        if (list.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("排行榜")
+                .setMessage("还没有成绩。\n打完一局就会记下来。")
+                .setPositiveButton("好", null)
+                .show()
+            return
+        }
+        // 用字符串拼列表而不用 RecyclerView：最多 10 行，
+        // 就为了这个引一个 RecyclerView 不划算。
+        val sb = StringBuilder()
+        for ((i, e) in list.withIndex()) {
+            val mark = if (i == 0) "🥇 " else "  "
+            sb.append(mark).append(i + 1).append(".  ")
+                .append(e.score.toString().padStart(6))
+                .append("\n")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("排行榜 · 本机最好的 ${list.size} 局")
+            .setMessage(sb.toString().trimEnd())
+            .setPositiveButton("关闭", null)
+            .setNeutralButton("清空") { _, _ -> confirmClearScores() }
+            .show()
+    }
+
+    private fun confirmClearScores() {
+        AlertDialog.Builder(this)
+            .setTitle("清空排行榜？")
+            .setMessage("这 ${Scores.MAX} 条记录会消失，不可恢复。")
+            .setNegativeButton("不清", null)
+            .setPositiveButton("清空") { _, _ ->
+                sp.edit().remove(KEY_SCORES).apply()
+                tvBest.text = "0"
+                toast("已清空")
+            }
             .show()
     }
 
