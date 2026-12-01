@@ -53,6 +53,17 @@ class StarBattle(val n: Int, val regions: IntArray) {
         marks[i] = if (marks[i] == CROSS) EMPTY else CROSS
     }
 
+    /**
+     * 直接把一格设成指定状态（滑动批量标记用）。
+     *
+     * 不用 [cycle]：划过一格时不知道它现在是什么状态，
+     * 循环一次可能是星→叉→空，结果取决于运气。批量标记必须是幂等的 ——
+     * 划两遍和划一遍结果一样，否则手指顺着滑回去就全乱了。
+     */
+    fun setMark(r: Int, c: Int, state: Int) {
+        marks[r * n + c] = state
+    }
+
     fun clearMarks() {
         for (i in marks.indices) marks[i] = EMPTY
     }

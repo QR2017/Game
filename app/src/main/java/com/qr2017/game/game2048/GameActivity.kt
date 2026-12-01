@@ -88,29 +88,12 @@ class GameActivity : AppCompatActivity() {
 
         root.addView(header)
 
-        // ---------- 棋盘 ----------
-        // 关键：用 weight=1 的容器把棋盘**垂直撑开并居中**。
-        // 之前直接 addView(view) 且不留 weight，内容就全部堆在顶部，
-        // 长屏手机上下面空一大块，拇指够不到 —— 这是真机上最难受的那种「看着没问题」。
-        val boardHolder = FrameLayout(this).apply {
-            foregroundGravity = Gravity.CENTER
-        }
-        boardHolder.addView(
-            view,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            )
-        )
-        root.addView(
-            boardHolder,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        )
-
-        // ---------- 底部按钮 ----------
+        // ---------- 按钮条（放在棋盘上方）----------
+        // 用户反馈：按钮原来在底部，手指够不着要往下伸，
+        // 而棋盘贴在上面 —— 正好反了。现在按钮在上、棋盘沉到底。
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(12), 0, 0)
         }
         bar.addView(actionBtn("撤销") { undo() }, weight())
         bar.addView(space(dp(10)))
@@ -119,12 +102,32 @@ class GameActivity : AppCompatActivity() {
         bar.addView(actionBtn("重新开始") { confirmRestart() }, weight())
         root.addView(bar)
 
+        // ---------- 棋盘 ----------
+        // weight=1 的容器吃掉剩余高度，棋盘在**容器内底部**对齐。
+        // 这样棋盘永远贴着屏幕下沿，拇指自然落在格子上，
+        // 屏幕越高多余的空间就留在棋盘上方，而不是把人手支到半空。
+        val boardHolder = FrameLayout(this).apply {
+            foregroundGravity = Gravity.CENTER
+        }
+        boardHolder.addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            )
+        )
+        root.addView(
+            boardHolder,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
+
         val hint = TextView(this).apply {
             text = "滑动屏幕 · 相同数字合并成双倍"
             setTextColor(Color.parseColor("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, 0)
+            setPadding(0, dp(10), 0, 0)
         }
         root.addView(hint)
 

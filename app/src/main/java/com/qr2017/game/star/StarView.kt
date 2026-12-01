@@ -51,6 +51,20 @@ class StarView(ctx: android.content.Context) : android.view.View(ctx) {
     private var downX = 0f
     private var downY = 0f
     private var longFired = false
+
+    /**
+     * 滑动批量标记。用户反馈「能不能滑一下把经过的格子都标记」——
+     * 10×10 一格一格点太累，排除法经常要连划一整行。
+     *
+     * 做法：手指移动超过一格才算"刷"，此时先给**起始格**种上同一目标状态，
+     * 后面划过的每格都刷成那个状态。
+     *
+     * 为什么先种起始格：滑动必然先经过它，但 `ACTION_MOVE` 的第一个事件
+     * 往往已经离开起始格了，不补这一下会漏掉开头。
+     */
+    private var brushing = false
+    private var brushTarget = StarBattle.EMPTY
+    private val brushedCells = HashSet<Int>()
     private val longRunnable = Runnable {
         longFired = true
         val g = game ?: return@Runnable
@@ -204,19 +218,44 @@ class StarView(ctx: android.content.Context) : android.view.View(ctx) {
                 downX = e.x
                 downY = e.y
                 longFired = false
+                brushing = false
+                brushedCells.clear()
                 // 350ms：比系统的 500ms 跟手，又不会把"点一下"误判成长按
                 postDelayed(longRunnable, 350)
                 return true
             }
             android.view.MotionEvent.ACTION_MOVE -> {
-                // 手指移出原格就取消长按 —— 否则滑过去会误标一片
+                // 手指移出原格就取消长按
                 val moved = kotlin.math.abs(e.x - downX) > cell * 0.5f ||
                     kotlin.math.abs(e.y - downY) > cell * 0.5f
                 if (moved) removeCallbacks(longRunnable)
+
+                if (!moved || longFired) return true
+
+                if (!brushing) {
+                    // 进入滑动模式：目标状态由**起始格**决定。
+                    // 空格 → 刷成叉（排除法最常见）；已有标记 → 刷回空（撤销）。
+                    // 不做成"刷成星"：星是要推理的，不能顺手划出来，会白白失误。
+                    val (r0, c0) = cellAt(downX, downY) ?: return true
+                    val g0 = game ?: return true
+                    brushTarget =
+                        if (g0.markAt(r0, c0) == StarBattle.EMPTY) StarBattle.CROSS
+                        else StarBattle.EMPTY
+                    brushing = true
+                    applyBrush(r0, c0)
+                }
+                val (r, c) = cellAt(e.x, e.y) ?: return true
+                applyBrush(r, c)
                 return true
             }
             android.view.MotionEvent.ACTION_UP -> {
                 removeCallbacks(longRunnable)
+                if (brushing) {
+                    // 滑动结束：整个手势算一次标记，不是每格一次
+                    brushedCells.clear()
+                    brushing = false
+                    return true
+                }
                 if (!longFired) {
                     val (r, c) = cellAt(e.x, e.y) ?: return true
                     game?.cycle(r, c)
@@ -227,9 +266,28 @@ class StarView(ctx: android.content.Context) : android.view.View(ctx) {
             }
             android.view.MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(longRunnable)
+                brushedCells.clear()
+                brushing = false
                 return true
             }
         }
         return super.onTouchEvent(e)
+    }
+
+    /**
+     * 把一格刷成 brushTarget。
+     *
+     * `brushedCells` 保证同一格在一次滑动里只处理一次 ——
+     * 手指在格里抖动会反复触发 MOVE，不记已处理的格就会反复改。
+     * `onMark` 整个手势只在第一格触发一次，否则划一行会震二十下。
+     */
+    private fun applyBrush(r: Int, c: Int) {
+        val g = game ?: return
+        val idx = r * g.n + c
+        if (!brushedCells.add(idx)) return
+        g.setMark(r, c, brushTarget)
+        val first = brushedCells.size == 1
+        if (first) onMark?.invoke()
+        invalidate()
     }
 }

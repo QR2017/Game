@@ -65,6 +65,29 @@ class StarBattleTest {
         assertEquals(StarBattle.CROSS, g.markAt(2, 2))
     }
 
+    /**
+     * 滑动批量标记靠 setMark。关键在于它必须**幂等** ——
+     * 划两遍和划一遍结果一样。若用 cycle 实现，划回来就全乱了：
+     * 空格刷成叉，手指顺原路退回时又被打成叉→空。
+     */
+    @Test
+    fun `setMark is idempotent unlike cycle`() {
+        val g = small()
+        g.setMark(1, 1, StarBattle.CROSS)
+        g.setMark(1, 1, StarBattle.CROSS)
+        assertEquals("重复刷同一状态不该变", StarBattle.CROSS, g.markAt(1, 1))
+
+        // 同一格从星直接改成叉，不经过中间态
+        g.setMark(1, 1, StarBattle.STAR)
+        assertEquals(StarBattle.STAR, g.markAt(1, 1))
+        g.setMark(1, 1, StarBattle.CROSS)
+        assertEquals(StarBattle.CROSS, g.markAt(1, 1))
+
+        // 清回空
+        g.setMark(1, 1, StarBattle.EMPTY)
+        assertEquals(StarBattle.EMPTY, g.markAt(1, 1))
+    }
+
     @Test
     fun `correct answer solves the board`() {
         val g = small()
