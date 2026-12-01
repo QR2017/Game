@@ -17,6 +17,7 @@ object Games {
     const val ID_MEMORY = "memory"
     const val ID_SUDOKU = "sudoku"
     const val ID_SOKOBAN = "sokoban"
+    const val ID_LINK = "link"
 
     /**
      * 一个独立榜单。
@@ -83,6 +84,14 @@ object Games {
      * 推箱子 10 关，**每关一个榜** —— 第 1 关 5 步和第 10 关 5 步不是一回事。
      * key 用关卡下标，顺序必须和 SokobanLevels.ALL 一致。
      */
+    /** 连连看四档，用时越短越好。顺序必须和 LinkActivity 的 ROWS/COLS 一致。 */
+    val LINK_BOARDS: List<Board> = listOf(
+        Board("0", "简单 6×6"),
+        Board("1", "中等 8×10"),
+        Board("2", "较难 8×12"),
+        Board("3", "困难 10×12")
+    )
+
     val SOKOBAN_BOARDS: List<Board> = (0 until 10).map { Board("$it", "第 ${it + 1} 关") }
 
     val all: List<Info> = listOf(
@@ -118,6 +127,12 @@ object Games {
             boards = SOKOBAN_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.sokoban.SokobanActivity::class.java))
+        },
+        Info(
+            ID_LINK, "连连看", "找相同的牌，连线最多拐两个弯", "🔗", "秒", true, true,
+            boards = LINK_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.link.LinkActivity::class.java))
         },
         Info(ID_KLOTSKI, "华容道", "挪开棋子，送曹操出关", "🀄", "步", true, true) { host ->
             host.startActivity(Intent(host, com.qr2017.game.klotski.KlotskiActivity::class.java))
