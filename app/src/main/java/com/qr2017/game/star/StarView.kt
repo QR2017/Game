@@ -127,7 +127,9 @@ class StarView(ctx: android.content.Context) : android.view.View(ctx) {
 
         // 外框
         border.strokeWidth = kotlin.math.max(2.5f, cell * 0.07f)
-        border.color = 0x99FFFFFF
+        // 0x99FFFFFF 超过 Int.MAX_VALUE，Kotlin 会把它推断成 Long，
+        // 直接赋给 Paint.color 是编译错误，必须显式转 Int。
+        border.color = 0x99FFFFFF.toInt()
         canvas.drawRect(originX, originY, originX + cell * g.n, originY + cell * g.n, border)
 
         // 标记
