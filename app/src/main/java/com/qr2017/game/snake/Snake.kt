@@ -42,7 +42,10 @@ class Snake(val cols: Int = 20, val rows: Int = 20, private val rng: Random = Ra
      *
      * 队列还有个附带好处：连点三下不会攒成一堆拐弯，回来时蛇自己撞死。
      */
-    private val pending = java.util.ArrayDeque<Dir>()
+    // Kotlin 自带的 ArrayDeque（**不是 java.util.ArrayDeque**）：
+    // 后者不支持下标访问也没有 removeAt，而这里两样都要用。
+    // kotlin.collections.ArrayDeque 是纯 Kotlin 实现，任何 API 级别都可用。
+    private val pending = ArrayDeque<Dir>()
 
     init {
         require(cols in 5..60) { "列数必须在 5..60 之间" }
@@ -82,7 +85,7 @@ class Snake(val cols: Int = 20, val rows: Int = 20, private val rng: Random = Ra
     fun turn(d: Dir) {
         if (state != SnakeState.PLAYING) return
         if (pending.size >= 3) return
-        val last = if (pending.isEmpty()) dir else pending[pending.size - 1]
+        val last = if (pending.isEmpty()) dir else pending.last()
         if (d == last) return
         if (isOpposite(d, last)) return
         pending.addLast(d)
