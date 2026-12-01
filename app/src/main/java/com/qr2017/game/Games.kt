@@ -16,6 +16,7 @@ object Games {
     const val ID_KLOTSKI = "klotski"
     const val ID_MEMORY = "memory"
     const val ID_SUDOKU = "sudoku"
+    const val ID_SOKOBAN = "sokoban"
 
     /**
      * 一个独立榜单。
@@ -78,6 +79,12 @@ object Games {
         Board("2", "困难")
     )
 
+    /**
+     * 推箱子 10 关，**每关一个榜** —— 第 1 关 5 步和第 10 关 5 步不是一回事。
+     * key 用关卡下标，顺序必须和 SokobanLevels.ALL 一致。
+     */
+    val SOKOBAN_BOARDS: List<Board> = (0 until 10).map { Board("$it", "第 ${it + 1} 关") }
+
     val all: List<Info> = listOf(
         Info(ID_2048, "2048", "滑动合并，凑出 2048", "🔢", "分", false, true) { host ->
             host.startActivity(Intent(host, com.qr2017.game.game2048.GameActivity::class.java))
@@ -105,6 +112,12 @@ object Games {
             boards = SUDOKU_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.sudoku.SudokuActivity::class.java))
+        },
+        Info(
+            ID_SOKOBAN, "推箱子", "把箱子推到目标点", "📦", "步", true, true,
+            boards = SOKOBAN_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.sokoban.SokobanActivity::class.java))
         },
         Info(ID_KLOTSKI, "华容道", "挪开棋子，送曹操出关", "🀄", "步", true, true) { host ->
             host.startActivity(Intent(host, com.qr2017.game.klotski.KlotskiActivity::class.java))
