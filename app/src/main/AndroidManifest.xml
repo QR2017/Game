@@ -43,6 +43,12 @@
             android:exported="false"
             android:label="@string/game_tetris"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".star.StarBattleActivity"
+            android:exported="false"
+            android:label="@string/game_starbattle"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>

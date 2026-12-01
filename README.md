@@ -14,6 +14,7 @@
 | --- | --- |
 | 2048 | 可玩 |
 | 俄罗斯方块 | 可玩 |
+| 星之战 | 可玩 |
 | 扫雷 | 可玩 |
 | 贪吃蛇 | 可玩 |
 
@@ -45,6 +46,11 @@ app/src/main/java/com/qr2017/game/
     Records.kt             成绩排序/裁剪（纯 Kotlin，处理"分数越高越好"和"用时越短越好"两种方向）
     Prefs.kt               设置与成绩的存取
     Fx.kt                  震动与音效
+  star/
+    StarBattle.kt          规则层（纯 Kotlin：区域、三态标记、冲突检测）
+    StarPuzzles.kt         内置题库（90 题，全部验证唯一解）
+    StarView.kt            自绘棋盘（区域分界 + 五星 + 叉）
+    StarBattleActivity.kt  界面、三档难度、计时
   tetris/
     Tetris.kt              全部规则（纯 Kotlin，7-bag 随机 + 踢墙）
     PieceArt.kt            形状与颜色（规则层和绘制层共用一份）
@@ -62,6 +68,7 @@ app/src/test/java/com/qr2017/game/
   SnakeTest.kt             17 条贪吃蛇测试
   TetrisTest.kt            24 条俄罗斯方块测试
   GamesTest.kt             5 条榜单键测试
+  StarBattleTest.kt        17 条星之战测试（含全部题库自检）
   RecordsTest.kt           15 条成绩逻辑测试
 tools/make_icon.py         生成图标（改配色后重跑）
 ```

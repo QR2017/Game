@@ -12,6 +12,7 @@ object Games {
     const val ID_MINES = "minesweeper"
     const val ID_SNAKE = "snake"
     const val ID_TETRIS = "tetris"
+    const val ID_STAR = "starbattle"
 
     /**
      * 一个独立榜单。
@@ -49,6 +50,13 @@ object Games {
         Board("2", "高级")
     )
 
+    /** 星之战三档，顺序必须和 StarBattleActivity.SIZES 一致。 */
+    val STAR_BOARDS = listOf(
+        Board("0", "6×6"),
+        Board("1", "8×8"),
+        Board("2", "10×10")
+    )
+
     val all: List<Info> = listOf(
         Info(ID_2048, "2048", "滑动合并，凑出 2048", "🔢", "分", false, true) { host ->
             host.startActivity(Intent(host, com.qr2017.game.game2048.GameActivity::class.java))
@@ -64,6 +72,12 @@ object Games {
         },
         Info(ID_SNAKE, "贪吃蛇", "越吃越长，别撞自己", "🐍", "分", false, true) { host ->
             host.startActivity(Intent(host, com.qr2017.game.snake.SnakeActivity::class.java))
+        },
+        Info(
+            ID_STAR, "星之战", "每行每列每色各一颗星", "⭐", "秒", true, true,
+            boards = STAR_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.star.StarBattleActivity::class.java))
         }
     )
 
