@@ -191,20 +191,11 @@ class TetrisActivity : AppCompatActivity() {
 
     // ---------- 局面 ----------
 
+    /**
+     * 每次进来都是新局，**不恢复上次的盘面**（理由同 2048/扫雷/贪吃蛇：
+     * 玩家点开是想玩一局，不该先看到上次的残局）。
+     */
     private fun restoreOrNew() {
-        // 中途存档跟成绩分开存：成绩要在「排行榜」页跨页面读，
-        // 中途盘面只有这个游戏自己用得上。
-        val sp = getSharedPreferences("tetris", Context.MODE_PRIVATE)
-        val saved = sp.getString("board", null)
-        val g = Tetris()
-        if (saved != null && g.deserialize(saved) && !g.over) {
-            game = g
-            view.game = g
-            paused = true
-            btnPause.text = "继续"
-            refreshLabels()
-            return
-        }
         startNew()
     }
 
@@ -330,13 +321,9 @@ class TetrisActivity : AppCompatActivity() {
         super.onPause()
         running = false
         ticker.removeCallbacks(tick)
-        val sp = getSharedPreferences("tetris", Context.MODE_PRIVATE)
-        // 只存没结束的局；结束的留着会让下次进来复活一具尸体
-        if (::game.isInitialized && !game.over) {
-            sp.edit().putString("board", game.serialize()).apply()
-        } else if (::game.isInitialized) {
-            sp.edit().remove("board").apply()
-        }
+        // 不存档了（理由见 restoreOrNew）。顺手清掉历史遗留的
+        getSharedPreferences("tetris", Context.MODE_PRIVATE)
+            .edit().remove("board").apply()
     }
 
     override fun onDestroy() {

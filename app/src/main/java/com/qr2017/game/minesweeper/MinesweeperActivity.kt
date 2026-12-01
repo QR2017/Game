@@ -39,7 +39,11 @@ class MinesweeperActivity : AppCompatActivity() {
     private val levels = listOf(
         Level("初级", 9, 9, 10),
         Level("中级", 16, 16, 40),
-        Level("高级", 16, 20, 99)
+        // 高级用**竖版** 20 行 × 16 列，不是横版 16×20。
+        // 格子数是方的（320），雷数不变，但竖屏下宽度才是短板：
+        // 横版被 20 列平分，格子只能到 ~16dp；竖版只要分 16 列，能到 ~21dp。
+        // 同一块屏幕，换个方向摆就能大一圈。
+        Level("高级", 20, 16, 99)
     )
 
     private var levelIndex = 0
@@ -147,30 +151,14 @@ class MinesweeperActivity : AppCompatActivity() {
         view.fx = fx
         view.onStateChanged = { onBoardChanged() }
 
-        // 优先读回上次没打完的盘面，没有才开新局。
-        // 注意：只在**同难度**下成立（read 的是 board_$levelIndex），
-        // 所以换难度不会把旧难度的盘面塞进新棋盘。
-        if (!tryRestore()) newGame()
-    }
-
-    /**
-     * 读回上次的盘面。读不成返回 false，由调用方开新局。
-     *
-     * 计时不恢复：关了三天回来发现计时还在跑，还不如重算。
-     */
-    private fun tryRestore(): Boolean {
-        val lv = levels[levelIndex]
-        val raw = sp.getString("board_$levelIndex", null) ?: return false
-        val g = Minesweeper(lv.rows, lv.cols, lv.mines)
-        if (!g.deserialize(raw)) return false
-        // 已经结束的局不要恢复——否则一进来就卡在“扫完了”或“踩到雷”的状态
-        if (g.gameState != GameState.PLAYING) return false
-        game = g
-        view.newGame(g)
-        tvMines.text = fmt(g.minesLeft)
-        tvTime.text = fmt(0)
-        seconds = 0
-        return true
+        // 每次都开新局，**不恢复上次的盘面**。
+        //
+        // 原来会读回上次没打完的局，但它和 2048 是同一个毛病：
+        // 玩家打开游戏想"开始一局"，结果看到的是上一次的残局，
+        // 计时还从 0 重新算 —— 一局跨好几天的话，那个"用时"根本没有意义。
+        // 2048 已经改成只恢复能接着玩的盘面；扫雷干脆不恢复：
+        // 它的局面价值全在"当下这局"，隔天接着扫不是需求。
+        newGame()
     }
 
     // ---------- 计时 ----------
@@ -268,9 +256,14 @@ class MinesweeperActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         stopTimer()
-        // 退出即存。计时不存 —— 回来重算比"关了三天还在计时"合理。
-        val s = game.serialize()
-        if (s.isNotEmpty()) sp.edit().putString("board_$levelIndex", s).apply()
+        // 不再存档：既然恢复盘面已经去掉，存了也没人读。
+        // 更要紧的是**旧写法有个真 bug**：换难度时 setLevel() 先把 levelIndex
+        // 改成新的，recreate() 才触发 onPause，于是"旧难度的盘面"
+        // 被以"新难度的 key"存进了 SP —— 谁将来把恢复加回来就会读到错位的盘。
+        // 一并清掉历史遗留的存档，避免旧数据留在机器上。
+        sp.edit()
+            .remove("board_0").remove("board_1").remove("board_2")
+            .apply()
     }
 
     // ---------- 控件 ----------

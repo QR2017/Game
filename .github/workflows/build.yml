@@ -72,7 +72,19 @@ jobs:
           chmod +x gradlew
           ./gradlew --version
 
-      # 先跑测试：游戏规则全是纯 Kotlin（合并顺序、结束判定、存档往返），
+      # 清单核对必须排在测试前面。
+      #
+      # 教训（0.1.14~0.1.17）：连着加了 5 个游戏，212 条测试全绿、CI 全过，
+      # 但真机一打开就闪退 —— 那 5 个 Activity 都没写进 AndroidManifest.xml。
+      # 单元测试只跑纯 Kotlin 规则层，清单文件在测试里根本不存在，
+      # 所以这类错误**测试永远抓不到**。一个没人执行的检查，
+      # 和一个不存在的检查一样糟。
+      - name: Manifest check
+        run: |
+          set -euo pipefail
+          python3 tools/check_manifest.py
+
+      # 再跑测试：游戏规则全是纯 Kotlin（合并顺序、结束判定、存档往返），
       # 它们红了就没必要去打一个玩起来会算错的包。
       - name: Unit tests
         run: |

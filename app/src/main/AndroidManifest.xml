@@ -49,6 +49,36 @@
             android:exported="false"
             android:label="@string/game_starbattle"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".memory.MatchActivity"
+            android:exported="false"
+            android:label="@string/game_memory"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".klotski.KlotskiActivity"
+            android:exported="false"
+            android:label="@string/game_klotski"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".sudoku.SudokuActivity"
+            android:exported="false"
+            android:label="@string/game_sudoku"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".sokoban.SokobanActivity"
+            android:exported="false"
+            android:label="@string/game_sokoban"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".link.LinkActivity"
+            android:exported="false"
+            android:label="@string/game_link"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>

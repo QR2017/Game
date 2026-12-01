@@ -174,20 +174,15 @@ class SnakeActivity : AppCompatActivity() {
 
     // ---------- 生命周期 ----------
 
+    /**
+     * 每次进来都是新局，**不恢复上次的盘面**。
+     *
+     * 原来会读回没打完的局。但和 2048/扫雷 是同一个问题：
+     * 玩家点开游戏是想"玩一局"，结果一进来就是上次的残局，
+     * 还得再点一次"继续"才动。蛇这种游戏尤其怪 ——
+     * 它没有"跨天存档"的价值，只有"当下这一局"。
+     */
     private fun restoreOrNew() {
-        val raw = sp.getString("board", null)
-        val g = Snake()
-        if (raw != null && g.deserialize(raw) && g.state == SnakeState.PLAYING) {
-            snake = g
-            view.snake = g
-            tvScore.text = g.score.toString()
-            // 读回来的局是暂停状态，等玩家点一下再动 ——
-            // 一进页面蛇就自己跑，用户还没看清就撞墙了
-            paused = true
-            btnPause.text = "继续"
-            tvState.text = "继续"
-            return
-        }
         snake = Snake()
         view.snake = snake
         paused = true
@@ -294,14 +289,8 @@ class SnakeActivity : AppCompatActivity() {
         super.onPause()
         running = false
         ticker.removeCallbacks(tick)
-        // 存的是"暂停前"的盘面，回来时是暂停状态，玩家点一下才继续
-        if (::snake.isInitialized && snake.state == SnakeState.PLAYING) {
-            sp.edit().putString("board", snake.serialize()).apply()
-        }
-        // 局已结束就别留了，否则下次进来复活一具尸体
-        if (::snake.isInitialized && snake.state != SnakeState.PLAYING) {
-            sp.edit().remove("board").apply()
-        }
+        // 不存档了（理由见 restoreOrNew）。顺手清掉历史遗留的，别留在机器上
+        sp.edit().remove("board").apply()
     }
 
     /**

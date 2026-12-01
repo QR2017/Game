@@ -165,39 +165,23 @@ class GameActivity : AppCompatActivity() {
         view.onWin = { showWin() }
         view.onOver = { showOver() }
 
-        restore()
+        // 每次打开都是新局，不读旧盘面（理由见 onPause）
+        newGame()
     }
 
     // ---------- 存档 ----------
 
     override fun onPause() {
         super.onPause()
-        // 退出即存。用户从后台回来接着玩，而不是发现盘面没了。
-        sp.edit().putString("board", board.serialize()).apply()
-    }
-
-    /**
-     * 读档。
-     *
-     * **必须检查盘面还能不能走**：上一局的死棋会被 onPause 原样存下来，
-     * 下次打开就恢复出一个走不动的盘面 —— 玩家看到的是"一打开就输了"，
-     * 而且怎么滑都没反应（`move()` 发现没变化直接 return，连提示都没有）。
-     * 这不是玄学，是每次玩到死局退出后必然复现。
-     *
-     * 读档成功但已死，就当作上一局结束了：清掉存档、开新局。
-     */
-    private fun restore() {
-        val raw = sp.getString("board", null)
-        if (raw != null && board.deserialize(raw) && board.canMove()) {
-            tvScore.text = board.score.toString()
-            tvBest.text = maxOf(best(), board.score).toString()
-            return
-        }
-        if (raw != null) {
-            // 死盘或者坏档，别留着：下次打开又会被读出来
-            sp.edit().remove("board").apply()
-        }
-        newGame()
+        // **不再存档**。
+        //
+        // 原来退出即存、下次打开读回。两个问题：
+        // ① 玩家点开游戏是想"玩一局"，结果看到的是上次的残局，
+        //    第一反应是"怎么一打开就输了"——用户明确把它当 bug 报过；
+        // ② 存了就得保证读出来能接着玩，于是 restore() 要额外判 canMove()，
+        //    判完还得区分"死盘"和"坏档"——为一个没人要的功能养一条容易出错的路径。
+        // 直接不存，那条路径连同隐患一起消失。清掉历史遗留的存档。
+        sp.edit().remove("board").apply()
     }
 
     private fun newGame() {

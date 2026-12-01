@@ -5,4 +5,9 @@
     <string name="game_snake">贪吃蛇</string>
     <string name="game_tetris">俄罗斯方块</string>
     <string name="game_starbattle">星之战</string>
+    <string name="game_memory">记忆翻牌</string>
+    <string name="game_klotski">华容道</string>
+    <string name="game_sudoku">数独</string>
+    <string name="game_sokoban">推箱子</string>
+    <string name="game_link">连连看</string>
 </resources>
