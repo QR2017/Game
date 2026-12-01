@@ -24,11 +24,24 @@ class StarView(ctx: android.content.Context) : android.view.View(ctx) {
     private val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val border = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
-    /** 每区一种颜色，按编号取。用低饱和色，星和叉才压得住。 */
+    /**
+     * 每区一种颜色，按编号取。
+     *
+     * 这组色用 Lab 色彩空间量过两两距离，最小间距 31（<10 基本分不出）。
+     * 原来手搝的 12 个全是低饱和深色（#2E3B4E 这类），色相不同但看着都是
+     * "深灰蓝"，10×10 小格子上根本分不清 —— 用户真机反馈过。
+     *
+     * 三条约束（选色脚本里都验了）：
+     * 1. **只要 10 色**：最大盘 10×10 就 10 个区，多的色只会摊溥间距
+     * 2. 离星的亮黄 #FFD54F 至少 42，否则星看不见
+     * 3. 离冲突红 #EF5350 至少 38，否则冲突标不出来
+     *
+     * 亮度特意拉了层次（不是同一亮度换色相）——
+     * 只靠色相区分在色弱和小屏上不可靠，亮度差是最后一道保险。
+     */
     private val REGION_COLORS = intArrayOf(
-        0xFF2E3B4E.toInt(), 0xFF3B2E4E.toInt(), 0xFF2E4E3B.toInt(), 0xFF4E3B2E.toInt(),
-        0xFF2E4A4E.toInt(), 0xFF4E2E3B.toInt(), 0xFF3B4E2E.toInt(), 0xFF33415C.toInt(),
-        0xFF5C3341.toInt(), 0xFF415C33.toInt(), 0xFF3A3A4E.toInt(), 0xFF4E4E3A.toInt()
+        0xFF6C160D.toInt(), 0xFF432D0F.toInt(), 0xFF80872D.toInt(), 0xFF24A327.toInt(), 0xFF184E2D.toInt(),
+        0xFF458790.toInt(), 0xFF1F3157.toInt(), 0xFF16109C.toInt(), 0xFF6C1380.toInt(), 0xFF5C133A.toInt()
     )
 
     private var cell = 0f

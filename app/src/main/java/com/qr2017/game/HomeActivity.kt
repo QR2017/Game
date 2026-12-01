@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -15,7 +14,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Prefs
-import com.qr2017.game.core.Records
 
 /**
  * 主界面。三个 tab：游戏 / 排行榜 / 我的。
@@ -35,8 +33,6 @@ class HomeActivity : AppCompatActivity() {
     private var tab = TAB_GAMES
 
     /** 排行榜当前选中的游戏下标 / 榜内分组下标（扫雷的难度）。 */
-    private var rankGame = 0
-    private var rankBoard = 0
 
     private lateinit var prefs: Prefs
 
@@ -233,128 +229,58 @@ class HomeActivity : AppCompatActivity() {
     // ---------- 排行榜 ----------
 
     /**
-     * 排行榜页：顶部一排游戏标签，选谁看谁。
+     * 排行榜页：每个游戏一张卡片，竖向排下去。
      *
-     * 原来是四个游戏纵向堆成四张卡片，滑下去才知道后面还有什么，
-     * 而且扫雷三档用时的记录全混在一张榜里 —— 初级 10 秒和高级 40 秒
-     * 根本不是一回事，排在一起就没有意义。
+     * 原来是顶部一排游戏标签、选谁看谁，还有第二排难度标签。
+     * 问题有两个：游戏多了标签会挤（五个的时候"俄罗斯方块"就换行了），
+     * 而且得点开才知道那个游戏有没有成绩。
+     *
+     * 改成一屏列出全部：游戏名、难度、前几名、最好成绩都在卡片里。
+     * 想看某个游戏的完整榜单，点卡片进去 —— 那时候才需要"详情页"。
      */
     private fun renderRank() {
         body.addView(sub("只记在这台手机上 · 不上传"))
 
-        // ---------- 第一排：选游戏（横向滚动） ----------
-        // 原来是等分宽度，五个游戏时"俄罗斯方块"被压成两行。
-        // 游戏只会越来越多，等分迟早全部换行 —— 改成横向滚动，
-        // 每个标签按内容占宽，加多少游戏都不会挤。
-        val gameRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        for ((i, g) in Games.withRecords.withIndex()) {
-            gameRow.addView(tabChip("${g.emoji} ${g.name}", i == rankGame, hpad = true) {
-                rankGame = i
-                rankBoard = 0
-                show(TAB_RANK)
-            })
-            if (i < Games.withRecords.size - 1) gameRow.addView(hgap(dp(6)))
-        }
-        val gameScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            setPadding(0, dp(12), 0, 0)
-            addView(gameRow)
-        }
-        body.addView(gameScroll)
-
-        val g = Games.withRecords.getOrNull(rankGame) ?: return
-
-        // ---------- 第二排：只有多榜的游戏才需要（目前是扫雷） ----------
-        if (g.boards.size > 1) {
-            val boardRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(8), 0, 0)
-            }
-            for ((i, b) in g.boards.withIndex()) {
-                val on = i == rankBoard
-                boardRow.addView(tabChip(b.label, on, small = true) {
-                    rankBoard = i
-                    show(TAB_RANK)
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                if (i < g.boards.size - 1) boardRow.addView(hgap(dp(6)))
-            }
-            body.addView(boardRow)
-        }
-
-        val board = g.boards.getOrNull(rankBoard) ?: g.boards.first()
-        val list = prefs.records(Games.key(g.id, board))
-        body.addView(rankCard(g, board, list), topMargin(dp(12)))
-
-        // ---------- 玩法提示 ----------
-        // 空榜时给一句怎么玩的，比只有"还没有成绩"有信息量
-        if (list.isEmpty()) {
-            body.addView(TextView(this).apply {
-                text = g.desc
-                setTextColor(Color.parseColor("#6E6C7A"))
-                textSize = 12f
-                setPadding(dp(4), dp(10), 0, 0)
-            })
+        for (g in Games.withRecords) {
+            body.addView(rankCard(g), topMargin(dp(10)))
         }
     }
 
     /**
-     * 标签按钮。选中的用主色，未选中的灰下去。
+     * 一个游戏的榜单卡片。
      *
-     * `hpad` 用于横向滚动的场景：那种地方不能等分，必须靠左右内边距撑开，
-     * 否则 wrap_content 会贴着文字，看着像一坨。
+     * 多榜游戏（扫雷三档、星之战三档）每一档各占一行 ——
+     * 初级 10 秒和高级 40 秒根本不是一回事，混在一条榜里没有意义。
+     * 但也不需要先选档再看，直接全列出来。
      */
-    private fun tabChip(
-        label: String,
-        on: Boolean,
-        small: Boolean = false,
-        hpad: Boolean = false,
-        onClick: () -> Unit
-    ): TextView =
-        TextView(this).apply {
-            text = label
-            textSize = if (small) 12f else 13f
-            gravity = Gravity.CENTER
-            val h = if (hpad) dp(14) else 0
-            setPadding(h, dp(if (small) 7 else 9), h, dp(if (small) 7 else 9))
-            setTextColor(
-                if (on) Color.parseColor("#EDC22E") else Color.parseColor("#9A98A6")
-            )
-            setBackgroundColor(
-                if (on) Color.parseColor("#3A3140") else Color.parseColor("#232229")
-            )
-            typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            isClickable = true
-            setOnClickListener { onClick() }
-        }
-
-    private fun rankCard(
-        g: Games.Info,
-        board: Games.Board,
-        list: List<com.qr2017.game.core.ScoreEntry>
-    ): View {
+    private fun rankCard(g: Games.Info): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#232229"))
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
 
+        // ---- 标题行 ----
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val title = if (board.label.isEmpty()) g.name else "${g.name} · ${board.label}"
         head.addView(TextView(this).apply {
-            text = title
+            text = g.emoji
+            textSize = 20f
+            setPadding(0, 0, dp(10), 0)
+        })
+        head.addView(TextView(this).apply {
+            text = g.name
             setTextColor(Color.parseColor("#F2F1F5"))
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        val best = Records.best(list, g.lowerIsBetter)
-        if (best > 0) {
-            head.addView(TextView(this).apply {
+        // 单榜游戏把最好成绩放标题右侧；多榜的放各档那一行
+        if (g.boards.size == 1) {
+            val best = prefs.best(Games.key(g.id, g.boards.first()), g.lowerIsBetter)
+            if (best > 0) head.addView(TextView(this).apply {
                 text = "最好 " + bestText(best, g.unit)
                 setTextColor(Color.parseColor("#EDC22E"))
                 textSize = 12f
@@ -362,51 +288,59 @@ class HomeActivity : AppCompatActivity() {
         }
         card.addView(head)
 
-        if (list.isEmpty()) {
-            card.addView(TextView(this).apply {
-                text = "还没有成绩"
-                setTextColor(Color.parseColor("#6E6C7A"))
-                textSize = 12f
-                setPadding(0, dp(8), 0, 0)
-            })
-            return card
-        }
-
-        // 最多显示 5 条，再多卡片会挤满整屏。想看全部去点卡片。
-        for ((i, e) in list.take(5).withIndex()) {
-            val line = LinearLayout(this).apply {
+        // ---- 每一档一行 ----
+        for (b in g.boards) {
+            val list = prefs.records(Games.key(g.id, b))
+            val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(7), 0, 0)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(11), 0, 0)
             }
-            line.addView(TextView(this).apply {
-                text = if (i == 0) "🥇" else "  ${i + 1}"
-                setTextColor(Color.parseColor("#9A98A6"))
-                textSize = 13f
-                gravity = Gravity.CENTER
-                width = dp(28)
-            })
-            line.addView(TextView(this).apply {
-                text = bestText(e.value, g.unit)
-                setTextColor(if (i == 0) Color.parseColor("#EDC22E") else Color.parseColor("#D8D7DE"))
-                textSize = 14f
-                typeface = if (i == 0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                setPadding(dp(6), 0, 0, 0)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            line.addView(TextView(this).apply {
-                text = agoText(e.at)
-                setTextColor(Color.parseColor("#6E6C7A"))
-                textSize = 11f
-            })
-            card.addView(line)
-        }
 
-        if (list.size > 5) {
-            card.addView(TextView(this).apply {
-                text = "还有 ${list.size - 5} 条…"
-                setTextColor(Color.parseColor("#6E6C7A"))
-                textSize = 11f
-                setPadding(0, dp(6), 0, 0)
-            })
+            // 档位名（单榜游戏没有名字，留空占位对齐）
+            if (g.boards.size > 1) {
+                row.addView(TextView(this).apply {
+                    text = b.label
+                    setTextColor(Color.parseColor("#9A98A6"))
+                    textSize = 12f
+                    width = dp(52)
+                })
+            }
+
+            if (list.isEmpty()) {
+                row.addView(TextView(this).apply {
+                    text = "还没有成绩"
+                    setTextColor(Color.parseColor("#5A5866"))
+                    textSize = 12f
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            } else {
+                // 前三名一行显示完，不铺开五行 ——
+                // 五个游戏 × 三档 × 五行 = 七十五行，谁也不想滑。
+                val brief = StringBuilder()
+                for ((i, e) in list.take(3).withIndex()) {
+                    if (i > 0) brief.append("  ")
+                    val medal = when (i) {
+                        0 -> "🥇"
+                        1 -> "🥈"
+                        else -> "🥉"
+                    }
+                    brief.append(medal).append(bestText(e.value, g.unit))
+                }
+                row.addView(TextView(this).apply {
+                    text = brief.toString()
+                    setTextColor(Color.parseColor("#D8D7DE"))
+                    textSize = 13f
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+                if (list.size > 3) {
+                    row.addView(TextView(this).apply {
+                        text = "共 ${list.size} 条"
+                        setTextColor(Color.parseColor("#5A5866"))
+                        textSize = 11f
+                    })
+                }
+            }
+            card.addView(row)
         }
         return card
     }
