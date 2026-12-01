@@ -188,7 +188,11 @@ class SnakeTest {
     fun `deserialize failure leaves board untouched`() {
         val s = snakeAt()
         val before = s.serialize()
-        assertFalse(s.deserialize("20|20|99|PLAYING|RIGHT|5|200;201;202"))
+        // 用的是"食物压在蛇身上"这种**最后一步才查出来**的非法数据。
+        // 前半段字段全都合法，胜在测的是"查到一半出错时不能把盘面改了一半"。
+        // （原先拿 99 当非法分数是错的：20×20 最多 400 分，99 完全合法，
+        //   所以那次读档是成功的，断言失败错在测试而不在代码。）
+        assertFalse(s.deserialize("20|20|0|PLAYING|RIGHT|105|105;104;103"))
         assertEquals(before, s.serialize())
     }
 
