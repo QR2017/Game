@@ -15,6 +15,7 @@ object Games {
     const val ID_STAR = "starbattle"
     const val ID_KLOTSKI = "klotski"
     const val ID_MEMORY = "memory"
+    const val ID_SUDOKU = "sudoku"
 
     /**
      * 一个独立榜单。
@@ -70,6 +71,13 @@ object Games {
         Board("3", "6×6")
     )
 
+    /** 数独三档，顺序必须和 SudokuActivity 里的 levels 一致。 */
+    val SUDOKU_BOARDS = listOf(
+        Board("0", "简单"),
+        Board("1", "中等"),
+        Board("2", "困难")
+    )
+
     val all: List<Info> = listOf(
         Info(ID_2048, "2048", "滑动合并，凑出 2048", "🔢", "分", false, true) { host ->
             host.startActivity(Intent(host, com.qr2017.game.game2048.GameActivity::class.java))
@@ -91,6 +99,12 @@ object Games {
             boards = STAR_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.star.StarBattleActivity::class.java))
+        },
+        Info(
+            ID_SUDOKU, "数独", "每行每列每宫，1 到 9 各一次", "🔲", "秒", true, true,
+            boards = SUDOKU_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.sudoku.SudokuActivity::class.java))
         },
         Info(ID_KLOTSKI, "华容道", "挪开棋子，送曹操出关", "🀄", "步", true, true) { host ->
             host.startActivity(Intent(host, com.qr2017.game.klotski.KlotskiActivity::class.java))
