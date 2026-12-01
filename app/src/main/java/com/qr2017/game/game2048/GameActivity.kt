@@ -359,18 +359,20 @@ class GameActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(Color.parseColor("#2C2A33"))
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         val l = TextView(this).apply {
             text = label
             setTextColor(Color.parseColor("#9A98A6"))
-            textSize = 10f
+            textSize = 11f
             gravity = Gravity.CENTER
         }
         val v = TextView(this).apply {
             text = value.toString()
             setTextColor(Color.parseColor("#F2F1F5"))
-            textSize = 17f
+            // 分数是这个界面最该看清的东西 —— 玩的时候余光扫一眼就要认出来，
+            // 17f 要凑近看。放大到 26f，同时不抢棋盘的视觉重心。
+            textSize = 26f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }

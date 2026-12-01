@@ -107,11 +107,16 @@ class MinesweeperActivity : AppCompatActivity() {
         // ---------- 棋盘 ----------
         view = MinesweeperView(this)
         val holder = FrameLayout(this).apply { foregroundGravity = Gravity.CENTER }
+        // 必须是 MATCH_PARENT 高度，不能用 WRAP_CONTENT。
+        // 用 WRAP_CONTENT 时 FrameLayout 先量子 View、再拿子 View 的尺寸撑自己，
+        // 传下去的是 AT_MOST —— 棋盘在测量时**根本不知道剩余高度是多少**，
+        // 只能按宽度算格子，于是上下那片白永远用不上。
+        // 改成撑满容器，高度才会被真实下发，棋盘才能按高宽两边取小的铺满。
         holder.addView(
             view,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 Gravity.CENTER
             )
         )
