@@ -1,6 +1,7 @@
 package com.qr2017.game
 
 import com.qr2017.game.tetris.Piece
+import com.qr2017.game.tetris.PieceBag
 import com.qr2017.game.tetris.Spin
 import com.qr2017.game.tetris.Tetris
 import org.junit.Assert.assertEquals
@@ -95,45 +96,50 @@ class TetrisTest {
     }
 
     @Test
-    fun `seven bag never gives three of a kind in a row window`() {
-        // 7-bag 的承诺是**每个袋子内部**七种各一次，不是"任意连续七次都不同" ——
-        // 跨袋边界时上一袋末尾和下一袋开头可以是同一种，那是合法的。
+    fun `seven bag deals each kind once per bag`() {
+        // 直接测随机器本身，不走 Tetris。
         //
-        // 所以断言要用 7-bag 的严格推论：
-        // 任意连续 7 个里，同种最多出现 2 次
-        // （袋 A 贡献 a 个、袋 B 贡献 7-a 个，每种在每个袋内最多 1 次）。
-        // 这个断言不依赖袋子边界对齐，随便从哪开始都成立。
-        val t = Tetris(10, 20, Random(42))
-        val seq = ArrayList<Piece>()
-        repeat(15) {
-            seq.add(t.next)
-            if (!t.over) t.hardDrop()
-        }
-        assertTrue("样本太少了", seq.size >= 10)
+        // 之前两次都栽在这里：想通过"玩一局"间接验证随机性，
+        // 但从不左右移动的话每块都硬降在中间四列，**六块左右就堆满结束**，
+        // 结束后 t.next 不再变化，抽样里自然出现三个 T。
+        // 那是盘面容量的问题，不是随机器的问题 —— 两件事混在一个测试里就查不清。
+        val bag = PieceBag(Random(42))
+        val seq = (0 until 140).map { bag.next() }
 
-        for (i in 0..seq.size - 7) {
-            val win = seq.subList(i, i + 7)
+        // 每 7 个是一袋，袋内必须七种齐全、各一次
+        for (start in seq.indices step 7) {
+            val win = seq.subList(start, start + 7)
+            assertEquals("第 ${start / 7} 袋应该是七种各一次", 7, win.toSet().size)
             for (p in Piece.values()) {
-                val n = win.count { it == p }
-                assertTrue(
-                    "第 $i 起的七块里 ${p.name} 出现了 $n 次（最多只该 2 次）",
-                    n <= 2
-                )
+                assertEquals("第 ${start / 7} 袋里 ${p.name} 应该正好一次", 1, win.count { it == p })
             }
         }
     }
 
     @Test
-    fun `seven bag deals all seven kinds over one bag`() {
-        // 再钉一条更直观的：取足够多块之后，七种都必须出现过。
-        // 纯随机也可能满足，但配合上一条"同种不扎堆"才排除了"运气好"。
-        val t = Tetris(10, 20, Random(7))
-        val seen = HashSet<Piece>()
-        repeat(14) {
-            seen.add(t.next)
-            if (!t.over) t.hardDrop()
+    fun `seven bag never gives three of a kind in a row window`() {
+        // 任意连续 7 个里，同种最多 2 次。
+        // 证明：袋 A 贡献前 a 个、袋 B 贡献后 7-a 个，每种在每袋内最多 1 次。
+        // 这条不依赖袋子边界对齐，从任何位置取窗口都成立。
+        val bag = PieceBag(Random(1))
+        val seq = (0 until 200).map { bag.next() }
+        for (i in 0..seq.size - 7) {
+            val win = seq.subList(i, i + 7)
+            for (p in Piece.values()) {
+                val n = win.count { it == p }
+                assertTrue("第 $i 起的七块里 ${p.name} 出现了 $n 次（最多只该 2 次）", n <= 2)
+            }
         }
-        assertEquals("连续十四块里应该见全七种", 7, seen.size)
+    }
+
+    @Test
+    fun `bag reset starts a fresh bag`() {
+        val bag = PieceBag(Random(3))
+        bag.next()
+        bag.next()
+        bag.reset()
+        val seven = (0 until 7).map { bag.next() }
+        assertEquals("reset 之后应该是一整袋新的", 7, seven.toSet().size)
     }
 
     @Test

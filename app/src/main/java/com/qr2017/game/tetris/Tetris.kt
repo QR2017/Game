@@ -12,6 +12,30 @@ enum class Piece { I, O, T, S, Z, J, L }
 enum class Spin { CW, CCW }
 
 /**
+ * 7-bag 随机器，单独成一个类。
+ *
+ * 为什么要拆出来：塞在 [Tetris] 里就只能"玩一局"间接验证它，
+ * 而一局受盘面容量限制 —— 几块就堆满，根本凑不出足够长的抽样。
+ * 写成独立的类，随机性本身就能被直接断言。
+ */
+class PieceBag(private val rng: Random = Random.Default) {
+
+    private val bag = ArrayList<Piece>(7)
+
+    /** 取下一块。袋空时打乱新的一袋。 */
+    fun next(): Piece {
+        if (bag.isEmpty()) {
+            bag.addAll(Piece.values())
+            bag.shuffle(rng)
+        }
+        return bag.removeAt(0)
+    }
+
+    /** 清掉当前袋。重开时用，避免把旧局剩下的块带进新局。 */
+    fun reset() = bag.clear()
+}
+
+/**
  * 俄罗斯方块规则层。不碰任何 Android 类，一行断言就能钉死行为。
  *
  * 坐标系：`board[r][c]`，r 从上往下（0 = 顶），c 从左往右。
@@ -55,12 +79,12 @@ class Tetris(
      * 纯随机取样的老问题是**可能连着给你五个 S**，玩家会觉得被针对。
      * 官方做法是把七种打乱成一袋依次取出，每七块保证各来一次。
      */
-    private val bag = ArrayList<Piece>()
+    private val bag = PieceBag(rng)
 
     init {
         require(cols in 4..20) { "列数必须在 4..20 之间" }
         require(rows in 8..40) { "行数必须在 8..40 之间" }
-        next = drawFromBag()
+        next = bag.next()
         spawn()
     }
 
@@ -107,18 +131,10 @@ class Tetris(
 
     // ---------- 生成 ----------
 
-    private fun drawFromBag(): Piece {
-        if (bag.isEmpty()) {
-            bag.addAll(Piece.values())
-            bag.shuffle(rng)
-        }
-        return bag.removeAt(0)
-    }
-
     /** 出新方块。放不下就是游戏结束。 */
     private fun spawn() {
         cur = next
-        next = drawFromBag()
+        next = bag.next()
         rot = 0
         curR = 0
         // 水平居中。用包围盒中心算，不是用形状宽度算 ——
@@ -263,8 +279,8 @@ class Tetris(
         lines = 0
         level = 1
         over = false
-        bag.clear()
-        next = drawFromBag()
+        bag.reset()
+        next = bag.next()
         spawn()
     }
 
@@ -333,7 +349,7 @@ class Tetris(
         curC = cc
         next = nx
         over = false
-        bag.clear()
+        bag.reset()
         return true
     }
 }
