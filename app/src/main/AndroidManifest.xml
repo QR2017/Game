@@ -25,6 +25,12 @@
             android:exported="false"
             android:label="@string/game_2048"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".minesweeper.MinesweeperActivity"
+            android:exported="false"
+            android:label="@string/game_minesweeper"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>

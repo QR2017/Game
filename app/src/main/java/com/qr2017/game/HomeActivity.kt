@@ -12,6 +12,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.qr2017.game.game2048.GameActivity as Game2048Activity
+import com.qr2017.game.minesweeper.MinesweeperActivity
 
 /**
  * 首页：游戏列表。
@@ -37,7 +38,9 @@ class HomeActivity : AppCompatActivity() {
             startActivity(Intent(this@HomeActivity, Game2048Activity::class.java))
         },
         Game("俄罗斯方块", "消行得分，越往后越快", "🧱", false),
-        Game("扫雷", "排雷，别踩到那一个", "💣", false),
+        Game("扫雷", "点开格子，避开地雷", "💣", true) {
+            startActivity(Intent(this@HomeActivity, MinesweeperActivity::class.java))
+        },
         Game("贪吃蛇", "越吃越长，别撞自己", "🐍", false)
     )
 

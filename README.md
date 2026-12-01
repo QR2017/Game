@@ -14,7 +14,7 @@
 | --- | --- |
 | 2048 | 可玩 |
 | 俄罗斯方块 | 计划中 |
-| 扫雷 | 计划中 |
+| 扫雷 | 可玩 |
 | 贪吃蛇 | 计划中 |
 
 ## 结构
@@ -26,8 +26,16 @@ app/src/main/java/com/qr2017/game/
     Board2048.kt           全部规则（纯 Kotlin，不碰 Android，可单测）
     BoardView.kt           自绘棋盘 + 滑动/合并动画
     GameActivity.kt        界面、分数、最高分、撤销、存档
+  game2048/
+    Scores.kt              本地排行榜逻辑（纯 Kotlin）
+  minesweeper/
+    Minesweeper.kt         全部规则（纯 Kotlin，首点必不炸）
+    MinesweeperView.kt     自绘棋盘 + 长按插旗
+    MinesweeperActivity.kt 界面、三种难度、计时
 app/src/test/java/com/qr2017/game/
   Board2048Test.kt         25 条规则测试
+  ScoresTest.kt            11 条排行榜测试
+  MinesweeperTest.kt       19 条扫雷测试
 tools/make_icon.py         生成图标（改配色后重跑）
 ```
 
