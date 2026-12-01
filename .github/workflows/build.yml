@@ -1,0 +1,191 @@
+name: Game build
+
+# 本机没有 JDK/Android SDK，产物只有 CI 出。
+# 配置照搬 GrowBook（已在 30 多个版本上验证过）——
+# 这里每一行注释都是一个已经踩过的坑，别随意简化。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '覆盖版本号（可空，空则用 app/build.gradle.kts 里的）'
+        required: false
+        default: ''
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # 日志里看不到这行，说明 GitHub 跑的是旧版 workflow
+  GAME_WORKFLOW_VERSION: v1-gradle-agp8
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Verify environment
+        run: |
+          set -euo pipefail
+          echo "== marker: $GAME_WORKFLOW_VERSION"
+          java -version
+          ls -la gradle/wrapper/ || true
+          grep distributionUrl gradle/wrapper/gradle-wrapper.properties
+
+      # 不用 android-actions/setup-android@v3：runner 镜像的 cmdline-tools 太新，
+      # 它要装的 legacy "tools" 包已经不存在，必然失败。
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          [ -n "$SDKMANAGER" ] || SDKMANAGER="$(find "$SDK_ROOT" -maxdepth 6 -type f -name sdkmanager -print -quit)"
+          [ -n "$SDKMANAGER" ] || { echo "::error::sdkmanager not found under $SDK_ROOT"; ls -la "$SDK_ROOT" || true; exit 1; }
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
+          test -f "$SDK_ROOT/platforms/android-35/android.jar" \
+            || { echo "::error::android.jar missing"; ls -la "$SDK_ROOT/platforms" || true; exit 1; }
+          echo "ANDROID_SDK=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Prepare gradlew
+        run: |
+          set -euo pipefail
+          # Windows checkout 带 CRLF 会让 Linux 报 "./gradlew: No such file or directory"
+          sed -i 's/\r$//' gradlew
+          sed -i 's/\r$//' gradle/wrapper/gradle-wrapper.properties || true
+          chmod +x gradlew
+          ./gradlew --version
+
+      # 先跑测试：游戏规则全是纯 Kotlin（合并顺序、结束判定、存档往返），
+      # 它们红了就没必要去打一个玩起来会算错的包。
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:testDebugUnitTest 2>&1 | tee test.log
+
+      - name: Build debug APK
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:assembleDebug 2>&1 | tee build.log
+
+      - name: Resolve version and collect APK
+        id: stage
+        run: |
+          set -euo pipefail
+          VER="${{ github.event.inputs.version }}"
+          if [ -z "$VER" ]; then
+            VER="$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | sed -E 's/.*"(.*)"/\1/')"
+          fi
+          CODE="$(grep -oE 'versionCode = [0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')"
+          mkdir -p artifacts
+          # 英文文件名：中文名在部分手机文件管理器和飞书里会被转义/丢字
+          OUT="Game-${VER}-${CODE}-debug.apk"
+          cp "app/build/outputs/apk/debug/app-debug.apk" "artifacts/$OUT"
+          echo "APK_NAME=$OUT" >> "$GITHUB_ENV"
+          echo "APK_VER=$VER" >> "$GITHUB_ENV"
+          echo "APK_CODE=$CODE" >> "$GITHUB_ENV"
+          ls -lh artifacts
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.APK_NAME || 'Game-unknown.apk' }}
+          path: artifacts/*.apk
+          if-no-files-found: warn
+
+      - name: Release
+        # 注意：**不要**写成 `if: success() && env.APK_NAME != ''`。
+        # env.APK_NAME 是前面步骤写进 $GITHUB_ENV 的，求值 if 时还没进 env 上下文，
+        # 条件永远为假 → 整个发布步骤被静默跳过，job 仍报 success，看着像"已经发了"。
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # 第一行就把 stdout/stderr 全部接进 release.log，否则任何在 tee 之前
+          # 退出的失败都不会留下痕迹，ci-log 里只能写"被跳过或未执行"，等于零信息。
+          exec > >(tee release.log) 2>&1
+          set -euo pipefail
+          echo "[1/5] 版本号"
+          VER="$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | sed -E 's/.*"(.*)"/\1/')"
+          CODE="$(grep -oE 'versionCode = [0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')"
+          echo "  VER=$VER CODE=$CODE"
+          echo "[2/5] 找 APK"
+          APK="artifacts/Game-${VER}-${CODE}-debug.apk"
+          echo "  期望 $APK"
+          ls -lh artifacts || echo "  (artifacts 不存在)"
+          test -f "$APK" || { echo "::error::APK not found: $APK"; exit 1; }
+          echo "[3/5] 算 tag"
+          TAG="v${VER}-${CODE}"
+          echo "  TAG=$TAG"
+          echo "[4/5] gh 可用性"
+          gh --version | head -1
+          echo "[5/5] 发布"
+          # --clobber 是 `gh release upload` 的参数，`gh release create` 不认。
+          # create 撞已有 tag 会报错，所以先查后删再建。
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "  $TAG 已存在，先删再建"
+            gh release delete "$TAG" -y --cleanup-tag
+          fi
+          NOTES="$(printf '自动构建：%s\n\n不联网、不申请任何权限。\n\ncommit: %s' \
+            "$(basename "$APK")" "${GITHUB_SHA}")"
+          gh release create "$TAG" "$APK" \
+            --title "小游戏 ${VER} (${CODE})" \
+            --notes "$NOTES"
+          echo "released: $TAG"
+
+      # 仓库是私有的：未认证的 GitHub API 看不到 Actions 日志，没 token 就没人肉排查。
+      # 所以每次把日志推到 ci-log 分支（只删只建，不碰 main），用 deploy key 就能 fetch。
+      - name: Publish build log to ci-log branch
+        if: always()
+        run: |
+          set -o pipefail
+          {
+            echo "# Game build log"
+            echo
+            echo "- run: ${{ github.run_id }}"
+            echo "- attempt: ${{ github.run_attempt }}"
+            echo "- job: ${{ job.status }}"
+            echo "- sha: ${{ github.sha }}"
+            echo "- workflow: $GAME_WORKFLOW_VERSION"
+            echo
+            echo '## test.log (tail)'
+            echo '```'
+            tail -c 60000 test.log 2>/dev/null || echo "(no test.log)"
+            echo '```'
+            echo
+            echo '## release.log'
+            echo '```'
+            tail -c 4000 release.log 2>/dev/null || echo "(no release.log — Release 步骤被跳过或未执行)"
+            echo '```'
+            echo
+            echo '## build.log (tail)'
+            echo '```'
+            tail -c 80000 build.log 2>/dev/null || echo "(no build.log)"
+            echo '```'
+          } > /tmp/ci-log.md
+          cd "$(mktemp -d)"
+          git init -q .
+          cp /tmp/ci-log.md build.log
+          git checkout -q -b ci-log
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add build.log
+          git commit -q -m "ci-log: run ${{ github.run_id }} (${{ job.status }})" || true
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-log || \
+            echo "::warning::推送 ci-log 失败（不影响构建结果）"
