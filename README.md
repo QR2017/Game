@@ -14,7 +14,7 @@
 | --- | --- |
 | 2048 | 可玩 |
 | 俄罗斯方块 | 可玩 |
-| 星之战 | 可玩 |
+| 星之战 | 可玩（单星 + 双星） |
 | 扫雷 | 可玩 |
 | 贪吃蛇 | 可玩 |
 
@@ -48,7 +48,8 @@ app/src/main/java/com/qr2017/game/
     Fx.kt                  震动与音效
   star/
     StarBattle.kt          规则层（纯 Kotlin：区域、三态标记、冲突检测）
-    StarPuzzles.kt         内置题库（90 题，全部验证唯一解）
+    StarPuzzles.kt         单星内置题库（90 题，全部验证唯一解）
+    StarPuzzles2.kt        双星内置题库（30 题，8×8）
     StarView.kt            自绘棋盘（区域分界 + 五星 + 叉）
     StarBattleActivity.kt  界面、三档难度、计时
   tetris/

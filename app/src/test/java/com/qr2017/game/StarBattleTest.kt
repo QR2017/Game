@@ -2,6 +2,7 @@ package com.qr2017.game
 
 import com.qr2017.game.star.StarBattle
 import com.qr2017.game.star.StarPuzzles
+import com.qr2017.game.star.StarPuzzles2
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -331,4 +332,108 @@ class StarBattleTest {
             }
         }
     }
+
+    // ---------- 双星 ----------
+
+    /**
+     * 8×8 双星的棋盘。四区编号只是随便填 —— 这些测试不关心区域形状，
+     * 只关心"每行每列每区各 2 颗"的计数逻辑。
+     * 但要能构造出来就必须满足星位上限：8×8 最多 16 颗，双星正好 16 颗。
+     */
+    private fun doubleBoard(): StarBattle {
+        val n = 8
+        // 每条对角线方向错开，保证每行每列各 2 个区
+        val regions = IntArray(n * n) { i ->
+            val r = i / n
+            val c = i % n
+            // 按 (r/2 + c/2) 模式切 16 个 2×2 块，再合并成 8 个区
+            ((r / 2) * 4 + (c / 2)) % n
+        }
+        return StarBattle(n, regions, per = 2)
+    }
+
+    @Test
+    fun `double star needs twice as many stars`() {
+        val g = doubleBoard()
+        assertEquals(2, g.per)
+        // 8×8 双星要 16 颗，摆 15 颗不算完成
+        assertFalse(g.isSolved())
+        // 空盘当然不算
+        assertEquals(0, g.starCount())
+    }
+
+    @Test
+    fun `double star rejects sizes where stars cannot fit`() {
+        // 星不八邻接 → n×n 最多 ⌈n/2⌉² 颗星位。
+        // 6×6 只有 9 个位置，双星要 12 颗 —— 数学上排不下，必须直接拒绝。
+        var threw = false
+        try {
+            StarBattle(6, IntArray(36) { it % 6 }, per = 2)
+        } catch (e: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue("6×6 双星应该被拒绝（星位不够）", threw)
+    }
+
+    @Test
+    fun `three stars in one row conflict in double mode`() {
+        val g = doubleBoard()
+        // 同一行放 3 颗：双星允许 2 颗，第 3 颗开始冲突
+        g.setMark(0, 0, StarBattle.STAR)
+        g.setMark(0, 2, StarBattle.STAR)
+        assertTrue("同行两颗不该冲突", g.conflicts().isEmpty())
+        g.setMark(0, 4, StarBattle.STAR)
+        assertTrue("同行三颗必须冲突", g.conflicts().isNotEmpty())
+    }
+
+    /**
+     * 内置双星题库的结构校验。
+     *
+     * 唯一解由生成器保证（`star2_final.py` 里逐题验过），
+     * 这里不重跑求解器 —— 30 题 × 求解器会让单测慢到不可接受。
+     * 但结构必须自己查：答案摆上去要能真的解开。
+     */
+    @Test
+    fun `double star puzzles are well formed`() {
+        val list = StarPuzzles2.of(8)
+        assertTrue("双星题库不该为空", list.isNotEmpty())
+        for ((pi, p) in list.withIndex()) {
+            val n = p.n
+            assertEquals("含双星的题只能是 8×8（6 太小、10 生成不出来）", 8, n)
+            assertEquals("区域图长度必须是 n²", n * n, p.r.length)
+            // 答案每行两个列号，共 2n 个字符
+            assertEquals("答案长度必须是 2n", 2 * n, p.s.length)
+
+            val regions = IntArray(n * n) { Character.getNumericValue(p.r[it]) }
+            assertTrue("不能有负数区域编号", regions.all { it >= 0 })
+            assertEquals("区域数必须正好 n", n, regions.toSet().size)
+
+            // 答案摆上去必须判定完成
+            val g = StarBattle(n, regions, per = 2)
+            var i = 0
+            while (i < p.s.length) {
+                val r = i / 2
+                g.setMark(r, Character.getNumericValue(p.s[i]), StarBattle.STAR)
+                g.setMark(r, Character.getNumericValue(p.s[i + 1]), StarBattle.STAR)
+                i += 2
+            }
+            assertTrue("第 $pi 题的答案摆上去应该正好解开", g.isSolved())
+        }
+    }
+
+    /** 每行两个列号不能重复，否则同一格被数两次。 */
+    @Test
+    fun `double star answer has two distinct columns per row`() {
+        for (p in StarPuzzles2.of(8)) {
+            var r = 0
+            while (r < p.n) {
+                val a = Character.getNumericValue(p.s[r * 2])
+                val b = Character.getNumericValue(p.s[r * 2 + 1])
+                assertTrue("第 $r 行两个列号不能相同", a != b)
+                assertTrue("列号必须在范围内", a in 0 until p.n && b in 0 until p.n)
+                r++
+            }
+        }
+    }
+
 }

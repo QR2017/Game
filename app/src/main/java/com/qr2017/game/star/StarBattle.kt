@@ -3,21 +3,32 @@ package com.qr2017.game.star
 /**
  * 星之战规则层。纯 Kotlin，不碰 Android —— 一行断言就能钉死行为。
  *
- * 规则（单星）：
+ * 规则：
  * - 棋盘 n×n，划分为 n 个连通区域，一区一色
- * - 每行、每列、每区域**恰好一颗星**
+ * - 每行、每列、每区域**恰好 [per]** 颗星（单星 per=1，双星 per=2）
  * - 星与星不能八邻接（含斜角）
  *
- * 由"每行恰好一颗"可推总星数 = n，所以区域数也必须正好 n。
+ * 总星数 = n × per，区域数始终是 n。
+ *
+ * 双星不是"把 1 改成 2"那么简单：每行有两个位置，组合数从 n 涨到
+ * C(n,2)²，排除推理的难度是数量级上的差别。但规则层的判定逻辑是同一套，
+ * 只是把"恰好一颗"换成"恰好 per 颗"，所以对外仍是一个类。
  */
-class StarBattle(val n: Int, val regions: IntArray) {
+class StarBattle(val n: Int, val regions: IntArray, val per: Int = 1) {
 
     init {
-        require(n in 4..12) { "尺寸必须在 4..12 之间" }
+        require(per in 1..3) { "每行星数只能是 1、2 或 3" }
+        // 双星要从 8 起：星不八邻接，棋盘最多 ⌈n/2⌉² 个星位，
+        // 6×6 只有 9 个位置而双星要 12 颗 —— 数学上排不下。
+        val minSize = if (per == 1) 4 else 6
+        require(n in minSize..12) { "尺寸必须在 $minSize..12 之间" }
         require(regions.size == n * n) { "区域数组长度必须是 n²" }
         for (i in regions.indices) {
             require(regions[i] in 0 until n) { "区域编号必须在 0..${n - 1}" }
         }
+        // 星位数上限：⌈n/2⌉²，因为星不能八邻接（相当于在 2×2 块里最多一个）
+        val maxStars = ((n + 1) / 2) * ((n + 1) / 2)
+        require(n * per <= maxStars) { "星数超出上限：${n * per} > $maxStars" }
     }
 
     companion object {
@@ -89,8 +100,9 @@ class StarBattle(val n: Int, val regions: IntArray) {
             byCol.getOrPut(i % n) { ArrayList() }.add(i)
             byReg.getOrPut(regions[i]) { ArrayList() }.add(i)
         }
+        // 单星时超过 1 个就冲突，双星时超过 2 个才冲突
         for (g in listOf(byRow, byCol, byReg)) {
-            for ((_, list) in g) if (list.size > 1) bad.addAll(list)
+            for ((_, list) in g) if (list.size > per) bad.addAll(list)
         }
         // 八邻接：只可能是相邻两行之间
         for (a in s) {
@@ -107,18 +119,23 @@ class StarBattle(val n: Int, val regions: IntArray) {
         return bad
     }
 
-    /** 是否已经完成（n 颗星，行列区各一颗，互不邻接）。 */
+    /** 是否已经完成（n×per 颗星，行列区各 per 颗，互不邻接）。 */
     fun isSolved(): Boolean {
         val s = stars()
-        if (s.size != n) return false
-        val rows = HashSet<Int>()
-        val cols = HashSet<Int>()
-        val regs = HashSet<Int>()
+        if (s.size != n * per) return false
+        // 不能用 HashSet 去重判断了：双星时同一行允许两颗，
+        // 改为计数，每行/列/区都必须正好 per 颗
+        val rows = IntArray(n)
+        val cols = IntArray(n)
+        val regs = IntArray(n)
         for (i in s) {
-            if (!rows.add(i / n)) return false
-            if (!cols.add(i % n)) return false
-            if (!regs.add(regions[i])) return false
+            rows[i / n]++
+            cols[i % n]++
+            regs[regions[i]]++
         }
+        if (rows.any { it != per }) return false
+        if (cols.any { it != per }) return false
+        if (regs.any { it != per }) return false
         for (a in s) {
             for (b in s) {
                 if (a >= b) continue
@@ -138,9 +155,9 @@ class StarBattle(val n: Int, val regions: IntArray) {
      * 只做一层最简单的推理，够用于"提示"功能的第一步；
      * 完整求解器在 [StarSolver] 里。
      */
-    fun rowFilled(r: Int): Boolean = stars().any { it / n == r }
+    fun rowFilled(r: Int): Boolean = stars().count { it / n == r } >= per
 
-    fun colFilled(c: Int): Boolean = stars().any { it % n == c }
+    fun colFilled(c: Int): Boolean = stars().count { it % n == c } >= per
 
-    fun regionFilled(reg: Int): Boolean = stars().any { regions[it] == reg }
+    fun regionFilled(reg: Int): Boolean = stars().count { regions[it] == reg } >= per
 }

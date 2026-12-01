@@ -33,8 +33,11 @@ class StarBattleActivity : AppCompatActivity() {
         const val KEY_STAR = "starbattle"
 
         /** 三档难度。顺序必须和 [Games.STAR_BOARDS] 一致。 */
-        val SIZES = intArrayOf(6, 8, 10)
-        val NAMES = arrayOf("6×6 入门", "8×8 标准", "10×10 高级")
+        val SIZES = intArrayOf(6, 8, 10, 8)
+        // 每行/每列/每区放几颗星。双星是独立玩法，不是难度档 ——
+        // 每行两个位置让组合数从 n 涨到 C(n,2)²，推理方式完全不同。
+        val PER = intArrayOf(1, 1, 1, 2)
+        val NAMES = arrayOf("6×6 入门", "8×8 标准", "10×10 高级", "8×8 双星")
     }
 
     private var levelIndex = 0
@@ -50,6 +53,9 @@ class StarBattleActivity : AppCompatActivity() {
      * 表现就是"点了 8×8，棋盘变了，但高亮还停在 6×6"。
      */
     private val levelChips = ArrayList<TextView>()
+
+    /** 底部规则说明。切难度时要跟着改文案（单星一颗 / 双星两颗）。 */
+    private lateinit var tvRule: TextView
 
     /** 秒表。第一颗星落下才开始走。 */
     private var seconds = 0
@@ -83,7 +89,7 @@ class StarBattleActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        tvStars = stat("0/" + SIZES[levelIndex])
+        tvStars = stat("0/" + (SIZES[levelIndex] * PER[levelIndex]))
         tvTime = stat("000")
         header.addView(tvStars, weight())
         header.addView(TextView(this).apply {
@@ -124,20 +130,22 @@ class StarBattleActivity : AppCompatActivity() {
 
         // ---------- 提示 ----------
         root.addView(TextView(this).apply {
-            text = "点一下放星 · 再点变叉 · 按住快速打叉"
+            text = "点一下放星 · 再点变叉 · 按住打叉 · 滑动批量标记"
             setTextColor(Color.parseColor("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, 0)
         })
-        root.addView(TextView(this).apply {
-            text = "每行、每列、每个颜色区各一颗星\n两颗星不能相邻（斜角也不行）"
+        // 规则提示必须随难度变 —— 只建一次的话，切到双星还写着"各一颗星"，
+        // 玩家会按错规则做，而且完全不报错。所以存成字段，切档时刷新。
+        tvRule = TextView(this).apply {
             setTextColor(Color.parseColor("#4E4C58"))
             textSize = 11f
             gravity = Gravity.CENTER
             setLineSpacing(dp(3).toFloat(), 1f)
             setPadding(0, dp(4), 0, 0)
-        })
+        }
+        root.addView(tvRule)
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -162,7 +170,8 @@ class StarBattleActivity : AppCompatActivity() {
         solved = false
 
         val n = SIZES[levelIndex]
-        val list = StarPuzzles.of(n)
+        val per = PER[levelIndex]
+        val list = puzzleList()
         if (list.isEmpty()) {
             // 题库缺失时别崩 —— 说清楚怎么回事比白屏好
             AlertDialog.Builder(this)
@@ -176,17 +185,39 @@ class StarBattleActivity : AppCompatActivity() {
         // 按"上次玩到第几题"往下走，而不是每次随机 ——
         // 随机会出现连续抽到同一题，玩家会以为卡住了
         val total = list.size
-        puzzleIndex = sp.getInt("puzzle_$n", 0).coerceIn(0, total - 1)
-        val pz = list[puzzleIndex]
+        puzzleIndex = sp.getInt(puzzleKey(), 0).coerceIn(0, total - 1)
+        val (regionStr, _) = list[puzzleIndex]
 
-        val regions = IntArray(n * n) { Character.getNumericValue(pz.r[it]) }
+        val regions = IntArray(n * n) { Character.getNumericValue(regionStr[it]) }
         // 内置题的编号是 0..n-1，但不必连续；按出现顺序重编号，
         // 否则颜色表可能取到不连续的槽位，视觉上两区同色
-        game = StarBattle(n, normalize(regions, n))
+        game = StarBattle(n, normalize(regions, n), per)
         view.game = game
         view.invalidate()
         refreshStars()
     }
+
+    /**
+     * 题库进度用的键。
+     *
+     * **必须按 levelIndex 而不是 n**：8×8 单星和 8×8 双星都是 8×8，
+     * 用 n 做键会共用同一份进度 —— 在单星里玩到第 20 题，
+     * 切到双星直接跳到第 20 题，而且切换回去进度也乱了。
+     */
+    private fun puzzleKey(): String = "puzzle_$levelIndex"
+
+    /**
+     * 当前档位的题库。
+     *
+     * 必须按 **per** 分流，不能只看 n：8×8 单星和 8×8 双星都是 n=8，
+     * 按 n 取会把双星档接到单星题库上。两份题库碰巧都是 30 题，
+     * 所以取错了也不越界、不报错，只是题目和规则对不上 —— 最难查的那种。
+     */
+    private fun puzzleList(): List<Pair<String, String>> =
+        if (PER[levelIndex] == 1)
+            StarPuzzles.of(SIZES[levelIndex]).map { it.r to it.s }
+        else
+            StarPuzzles2.of(SIZES[levelIndex]).map { it.r to it.s }
 
     /** 把区域编号映射成 0..n-1 的连续编号。 */
     private fun normalize(regions: IntArray, n: Int): IntArray {
@@ -202,7 +233,8 @@ class StarBattleActivity : AppCompatActivity() {
     }
 
     private fun refreshStars() {
-        tvStars.text = "${game.starCount()}/${game.n}"
+        // 双星时总数是 n*per，不是 n
+        tvStars.text = "${game.starCount()}/${game.n * game.per}"
     }
 
     private fun startTimerIfNeeded() {
@@ -236,6 +268,12 @@ class StarBattleActivity : AppCompatActivity() {
             b.setBackgroundColor(
                 Color.parseColor(if (on) "#3A3140" else "#00000000")
             )
+        }
+        if (::tvRule.isInitialized) {
+            tvRule.text = if (PER[levelIndex] == 1)
+                "每行、每列、每个颜色区各一颗星\n两颗星不能相邻（斜角也不行）"
+            else
+                "每行、每列、每个颜色区各两颗星\n任意两颗星都不能相邻（斜角也不行）"
         }
     }
 
@@ -272,10 +310,9 @@ class StarBattleActivity : AppCompatActivity() {
             .setCancelable(false)
             .setNegativeButton("退出") { _, _ -> finish() }
             .setPositiveButton("下一题") { _, _ ->
-                val n = SIZES[levelIndex]
-                val total = StarPuzzles.of(n).size
+                val total = puzzleList().size
                 val next = (puzzleIndex + 1) % total
-                sp.edit().putInt("puzzle_$n", next).apply()
+                sp.edit().putInt(puzzleKey(), next).apply()
                 newPuzzle()
             }
             .show()
@@ -291,11 +328,10 @@ class StarBattleActivity : AppCompatActivity() {
             .setMessage("当前进度会丢失，换一道新题。")
             .setNegativeButton("继续解", null)
             .setPositiveButton("换题") { _, _ ->
-                val n = SIZES[levelIndex]
-                val total = StarPuzzles.of(n).size
+                val total = puzzleList().size
                 if (total > 1) {
                     val next = (puzzleIndex + 1) % total
-                    sp.edit().putInt("puzzle_$n", next).apply()
+                    sp.edit().putInt(puzzleKey(), next).apply()
                 }
                 newPuzzle()
             }

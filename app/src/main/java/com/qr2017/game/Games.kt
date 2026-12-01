@@ -50,11 +50,14 @@ object Games {
         Board("2", "高级")
     )
 
-    /** 星之战三档，顺序必须和 StarBattleActivity.SIZES 一致。 */
+    /** 星之战四档，顺序必须和 StarBattleActivity.SIZES / PER 一致。 */
     val STAR_BOARDS = listOf(
         Board("0", "6×6"),
         Board("1", "8×8"),
-        Board("2", "10×10")
+        Board("2", "10×10"),
+        // 双星是独立玩法不是难度档：每行两颗，组合数从 n 涨到 C(n,2)²，
+        // 推理方式完全不同，成绩当然要单独排
+        Board("3", "8×8 双星")
     )
 
     val all: List<Info> = listOf(
