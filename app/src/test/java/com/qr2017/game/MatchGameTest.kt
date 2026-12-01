@@ -139,17 +139,50 @@ class MatchGameTest {
     }
 
     @Test
-    fun `solved when all pairs matched`() {
+    fun `solved when every pair is matched`() {
+        // **不能"按顺序翻一遍"** —— 2×2 可能是 [0,1,0,1] 这种交错排布，
+        // 顺着翻 0,1,2,3 张永远配不上。必须真的按花色成对翻。
+        // （这条测试第一版就栽在这，CI 红在 `solved when all pairs matched`）
         val g = MatchGame(2, 2, Random(29))
-        // 2×2 只有两对，全翻一遍必然解开
-        g.flip(0)
-        g.flip(1)
-        if (g.open.size == 2) g.closeMismatch()
-        g.flip(2)
-        g.flip(3)
-        if (g.open.size == 2) g.closeMismatch()
-        assertTrue("4 格最多两步就该全消", g.isSolved())
-        assertTrue("步数不该超过 2", g.moves <= 2)
+
+        // 按花色归组，每个花色正好两格
+        val byFace = HashMap<Int, MutableList<Int>>()
+        for (i in 0 until g.size) {
+            byFace.getOrPut(g.faceAt(i)) { ArrayList() }.add(i)
+        }
+        assertEquals("2×2 应该有两对", 2, byFace.size)
+
+        for (cells in byFace.values) {
+            assertEquals("每对两个格子", 2, cells.size)
+            assertEquals(MatchGame.Result.OPENED, g.flip(cells[0]))
+            assertEquals(MatchGame.Result.MATCHED, g.flip(cells[1]))
+        }
+        assertTrue("全部成对之后应该解开", g.isSolved())
+        assertEquals("两对就是两步", 2, g.moves)
+        assertTrue("不该有牌还开着", g.open.isEmpty())
+    }
+
+    /**
+     * 交错排布也能解开 —— 钉住"配对只看花色，不看位置"。
+     * 上面那条按花色配对，这条反过来确认交错盘面里同样成立。
+     */
+    @Test
+    fun `interleaved layout is solvable by pairing faces`() {
+        var checked = 0
+        for (seed in 1..20) {
+            val g = MatchGame(2, 2, Random(seed))
+            val byFace = HashMap<Int, MutableList<Int>>()
+            for (i in 0 until g.size) {
+                byFace.getOrPut(g.faceAt(i)) { ArrayList() }.add(i)
+            }
+            for (cells in byFace.values) {
+                g.flip(cells[0])
+                g.flip(cells[1])
+            }
+            assertTrue("seed=$seed 应该能解开", g.isSolved())
+            checked++
+        }
+        assertEquals("20 个种子全都要能解开", 20, checked)
     }
 
     @Test
