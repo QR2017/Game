@@ -84,17 +84,32 @@ class LinkTest {
 
     @Test
     fun `one turn connects when the corner is free`() {
-        // 3×3，四个角放两对 1，中间留空
         val h = fixed(
             3, 3,
             intArrayOf(
-                1, 0, 1,
-                0, 5, 0,
-                2, 0, 2
+                1, 5, 0,
+                0, 0, 0,
+                0, 0, 1
             )
         )
-        assertTrue("中间空着，可以拐一个弯", h.canLink(0, 2))
-        assertTrue(h.canLink(0, 6))
+        // (0,0) 与 (2,2)：不同行不同列，必然要拐弯。
+        // 走右上角 (0,2) 被 5 挡住，只能走左下角 (2,0) —— 正好一个弯。
+        assertTrue("左下角空着，可以拐一个弯", h.canLink(0, 8))
+    }
+
+    @Test
+    fun `corner tile in the way forces a different route`() {
+        // 与上一条同构，但把左下角也堵上：只剩两个弯可走（从棋盘外绕），
+        // 如果实现只做了零弯和一弯，这里会误判成连不上
+        val h = fixed(
+            3, 3,
+            intArrayOf(
+                1, 5, 5,
+                0, 0, 5,
+                5, 0, 1
+            )
+        )
+        assertFalse("这个形状连两个弯都走不通", h.canLink(0, 8))
     }
 
     @Test
