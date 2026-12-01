@@ -95,18 +95,45 @@ class TetrisTest {
     }
 
     @Test
-    fun `seven bag gives each piece before repeating`() {
-        // 7-bag 的核心承诺：每七块里七种各来一次。
-        // 纯随机会出现连着五个 S，玩家会觉得被针对。
+    fun `seven bag never gives three of a kind in a row window`() {
+        // 7-bag 的承诺是**每个袋子内部**七种各一次，不是"任意连续七次都不同" ——
+        // 跨袋边界时上一袋末尾和下一袋开头可以是同一种，那是合法的。
+        //
+        // 所以断言要用 7-bag 的严格推论：
+        // 任意连续 7 个里，同种最多出现 2 次
+        // （袋 A 贡献 a 个、袋 B 贡献 7-a 个，每种在每个袋内最多 1 次）。
+        // 这个断言不依赖袋子边界对齐，随便从哪开始都成立。
         val t = Tetris(10, 20, Random(42))
-        val seen = HashSet<Piece>()
-        // 从 next 开始收集，再硬降七次换七块
-        seen.add(t.next)
-        repeat(7) {
-            t.hardDrop()
-            seen.add(t.next)
+        val seq = ArrayList<Piece>()
+        repeat(15) {
+            seq.add(t.next)
+            if (!t.over) t.hardDrop()
         }
-        assertEquals("七块之内应该见全七种", 7, seen.size)
+        assertTrue("样本太少了", seq.size >= 10)
+
+        for (i in 0..seq.size - 7) {
+            val win = seq.subList(i, i + 7)
+            for (p in Piece.values()) {
+                val n = win.count { it == p }
+                assertTrue(
+                    "第 $i 起的七块里 ${p.name} 出现了 $n 次（最多只该 2 次）",
+                    n <= 2
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `seven bag deals all seven kinds over one bag`() {
+        // 再钉一条更直观的：取足够多块之后，七种都必须出现过。
+        // 纯随机也可能满足，但配合上一条"同种不扎堆"才排除了"运气好"。
+        val t = Tetris(10, 20, Random(7))
+        val seen = HashSet<Piece>()
+        repeat(14) {
+            seen.add(t.next)
+            if (!t.over) t.hardDrop()
+        }
+        assertEquals("连续十四块里应该见全七种", 7, seen.size)
     }
 
     @Test
