@@ -88,21 +88,32 @@ class MinesweeperView(ctx: Context) : View(ctx) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        val h = MeasureSpec.getSize(heightMeasureSpec)
-        val n = maxOf(game.cols, game.rows)
-        // 正方形棋盘，边长 = min(可用宽, 可用高)。不变量：格子必须是方的，
-        // 否则数字会被拉扁，看着很难受。
-        val side = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) w
-        else min(w, h)
-        setMeasuredDimension(side, side)
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED)
+            (w * game.rows / game.cols) else MeasureSpec.getSize(heightMeasureSpec)
+
+        // 格子必须是方的（否则数字被拉扁），但**不能按正方形棋盘算**。
+        // 旧写法边长取 min(w, h)，高级是 16 行 × 20 列的非方形盘，
+        // 竖屏下宽度一卡，格子就按 20 列平分 —— 高度方向空出一大片没人用，
+        // 玩家看到的就是"格子又小又挤，上下却留着白"。
+        //
+        // 正确做法：宽、高各算一次"能容纳的最大格子边长"，取小的那个。
+        // 哪一边是短板就用哪一边铺满，另一边自然用完。
+        val cellByW = w.toFloat() / game.cols
+        val cellByH = h.toFloat() / game.rows
+        val cellSize = min(cellByW, cellByH)
+        setMeasuredDimension(
+            (cellSize * game.cols).toInt().coerceAtMost(w),
+            (cellSize * game.rows).toInt().coerceAtMost(h)
+        )
     }
 
     private fun layoutGrid() {
-        val n = maxOf(game.cols, game.rows)
-        cell = width.toFloat() / n
-        originX = 0f
-        originY = 0f
-        // 行列不等时居中（当前配置永远是正方形，留着防以后加非方形盘面）
+        // 行列分别算，非方形盘面才不会把格子压扁
+        cell = min(
+            width.toFloat() / game.cols,
+            height.toFloat() / game.rows
+        )
+        // 铺不满的那一维居中，空隙左右/上下对半分，看着不偏
         originX = (width - cell * game.cols) / 2f
         originY = (height - cell * game.rows) / 2f
     }

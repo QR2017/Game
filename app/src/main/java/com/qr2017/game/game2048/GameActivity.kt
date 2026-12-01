@@ -77,15 +77,6 @@ class GameActivity : AppCompatActivity() {
         }
         header.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        val scoreBoxView = scoreBox("分数", 0)
-        val bestBoxView = scoreBox("最高", 0)
-        // scoreBox 返回的是容器，真正要更新的数字在里面
-        tvScore = valueOf(scoreBoxView)
-        tvBest = valueOf(bestBoxView)
-        header.addView(scoreBoxView)
-        header.addView(space(dp(8)))
-        header.addView(bestBoxView)
-
         root.addView(header)
 
         // ---------- 按钮条（放在棋盘上方）----------
@@ -102,6 +93,25 @@ class GameActivity : AppCompatActivity() {
         bar.addView(space(dp(10)))
         bar.addView(actionBtn("重新开始") { confirmRestart() }, weight())
         root.addView(bar)
+
+        // ---------- 分数行（在按钮下面）----------
+        // 用户要求：分数和最高分挪到两个按钮下面。
+        // 好处是拇指够得着的下半屏只放"看的东西"，上半屏放"点的东西"，
+        // 玩的时候视线不用在两个角落之间来回跳。
+        val scoreRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        val scoreBoxView = scoreBox("分数", 0)
+        val bestBoxView = scoreBox("最高", 0)
+        // scoreBox 返回的是容器，真正要更新的数字在里面
+        tvScore = valueOf(scoreBoxView)
+        tvBest = valueOf(bestBoxView)
+        // 等分两半，跟上面两个按钮对齐
+        scoreRow.addView(scoreBoxView, weight())
+        scoreRow.addView(space(dp(10)))
+        scoreRow.addView(bestBoxView, weight())
+        root.addView(scoreRow)
 
         // ---------- 棋盘 ----------
         // weight=1 的容器吃掉剩余高度，棋盘在**容器内底部**对齐。
