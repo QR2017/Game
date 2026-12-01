@@ -291,9 +291,9 @@ class GameActivity : AppCompatActivity() {
         recordRound()
         val list = scores()
 
-        // 标记出"本局"那一行。按 (score, at) 精确匹配 ——
+        // 标记出"本局"那一行。按 (值, 时间) 精确匹配 ——
         // 只比分数的话，同分时会标到别人的记录上。
-        val myRank = list.indexOfFirst { it.score == board.score && it.at == roundStart } + 1
+        val myRank = list.indexOfFirst { it.value == board.score && it.at == roundStart } + 1
 
         if (list.isEmpty()) {
             AlertDialog.Builder(this)
@@ -310,7 +310,7 @@ class GameActivity : AppCompatActivity() {
             val mark = if (i == 0) "🥇 " else "  "
             val mine = if (i + 1 == myRank) " ←本局" else ""
             sb.append(mark).append(i + 1).append(".  ")
-                .append(e.score.toString().padStart(6))
+                .append(e.value.toString().padStart(6))
                 .append(mine)
                 .append("\n")
         }
