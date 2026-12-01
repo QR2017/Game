@@ -13,9 +13,17 @@
 | 游戏 | 状态 |
 | --- | --- |
 | 2048 | 可玩 |
-| 俄罗斯方块 | 计划中 |
+| 俄罗斯方块 | 可玩 |
 | 扫雷 | 可玩 |
 | 贪吃蛇 | 可玩 |
+
+## 界面结构
+
+底部三个 tab：
+
+- **游戏** —— 四个游戏的入口，卡片上直接显示各自最高成绩
+- **排行榜** —— 每个游戏单独一栏，各记各的（2048/方块的分数越高越好，扫雷用时越短越好）
+- **我的** —— 震动、音效开关，清除所有记录
 
 ## 结构
 
@@ -32,6 +40,14 @@ app/src/main/java/com/qr2017/game/
     Minesweeper.kt         全部规则（纯 Kotlin，首点必不炸）
     MinesweeperView.kt     自绘棋盘 + 长按插旗
     MinesweeperActivity.kt 界面、三种难度、计时
+  core/
+    Records.kt             成绩排序/裁剪（纯 Kotlin，处理"分数越高越好"和"用时越短越好"两种方向）
+    Prefs.kt               设置与成绩的存取
+    Fx.kt                  震动与音效
+  tetris/
+    Tetris.kt              全部规则（纯 Kotlin，7-bag 随机 + 踢墙）
+    TetrisView.kt          自绘棋盘 + 幽灵方块
+    TetrisActivity.kt      界面、下一个预览、等级
   snake/
     Snake.kt               全部规则（纯 Kotlin，转向队列）
     SnakeView.kt           自绘棋盘 + 滑动手势
@@ -41,6 +57,8 @@ app/src/test/java/com/qr2017/game/
   ScoresTest.kt            11 条排行榜测试
   MinesweeperTest.kt       19 条扫雷测试
   SnakeTest.kt             17 条贪吃蛇测试
+  TetrisTest.kt            22 条俄罗斯方块测试
+  RecordsTest.kt           15 条成绩逻辑测试
 tools/make_icon.py         生成图标（改配色后重跑）
 ```
 

@@ -3,4 +3,5 @@
     <string name="game_2048">2048</string>
     <string name="game_minesweeper">扫雷</string>
     <string name="game_snake">贪吃蛇</string>
+    <string name="game_tetris">俄罗斯方块</string>
 </resources>

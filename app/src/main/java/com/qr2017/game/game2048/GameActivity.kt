@@ -14,6 +14,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.qr2017.game.core.Prefs
+import com.qr2017.game.core.ScoreEntry
 
 /**
  * 2048 的游戏界面。
@@ -24,7 +26,7 @@ import androidx.core.view.WindowInsetsCompat
 class GameActivity : AppCompatActivity() {
 
     private companion object {
-        const val KEY_SCORES = "scores"
+        const val GAME_ID = "2048"
     }
 
     private lateinit var board: Board2048
@@ -36,6 +38,9 @@ class GameActivity : AppCompatActivity() {
     private var undoSnap: Snapshot? = null
 
     private val sp by lazy { getSharedPreferences("game2048", Context.MODE_PRIVATE) }
+
+    /** 成绩统一存到 core.Prefs，排行榜页才读得到；中途盘面仍放本地的 sp。 */
+    private val prefs by lazy { Prefs(this) }
 
     /** 本局开始时间。存榜时用作同分排序依据，一局只算一次。 */
     private var roundStart = System.currentTimeMillis()
@@ -186,15 +191,10 @@ class GameActivity : AppCompatActivity() {
         // 最高分从排行榜算，**不再单独存一份 best**。
         // 存两份就会出现"最高分 1024，排行榜第一名 512"这种自相矛盾的状态 ——
         // 数据只该有一个真相来源。
-        val list = Scores.parse(sp.getString(KEY_SCORES, null))
-        return list.maxOfOrNull { it.score } ?: 0
+        return prefs.best(GAME_ID, lowerIsBetter = false)
     }
 
-    private fun scores(): List<ScoreEntry> = Scores.parse(sp.getString(KEY_SCORES, null))
-
-    private fun saveScores(list: List<ScoreEntry>) {
-        sp.edit().putString(KEY_SCORES, Scores.format(list)).apply()
-    }
+    private fun scores(): List<ScoreEntry> = prefs.records(GAME_ID)
 
     // ---------- 交互 ----------
 
@@ -241,11 +241,10 @@ class GameActivity : AppCompatActivity() {
      */
     private fun recordRound(): Int {
         if (roundRecorded || board.score <= 0) return 0
-        val updated = Scores.add(scores(), board.score, roundStart)
-        saveScores(updated)
+        val rank = prefs.addRecord(GAME_ID, board.score, roundStart, lowerIsBetter = false)
         roundRecorded = true
         tvBest.text = best().toString()
-        return Scores.rankOf(updated, board.score, roundStart)
+        return rank
     }
 
     private fun showWin() {
@@ -261,7 +260,8 @@ class GameActivity : AppCompatActivity() {
     private fun showOver() {
         // 只有真的没死格子才算一局结束。这里记一次榜，且只记一次 ——
         // onOver 可能因为开弹窗、转屏而重复触发，重复记分会让同一局占好几行。
-        val qualified = !roundRecorded && Scores.qualifies(scores(), board.score)
+        val qualified = !roundRecorded &&
+            com.qr2017.game.core.Records.qualifies(scores(), board.score, lowerIsBetter = false)
         val rank = recordRound()
         AlertDialog.Builder(this)
             .setTitle("没有可以移动的格子了")
@@ -278,7 +278,12 @@ class GameActivity : AppCompatActivity() {
             .show()
     }
 
-    /** 本地排行榜。不联网、不上传，就是这台手机上打过的最好成绩。 */
+    /**
+     * 本地排行榜。
+     *
+     * 0.1.4 起主界面有了「排行榜」tab，这里保留一个弹窗是为了游戏中途
+     * 想看一眼不用退出去。两处读的是同一份数据，不会出现两个数。
+     */
     private fun showLeaderboard() {
         // 打开榜单先把当前这局记进去。
         // 不记的话，用户玩到 300 分点开榜单看到"还没有成绩"，
@@ -313,20 +318,7 @@ class GameActivity : AppCompatActivity() {
             .setTitle("排行榜 · 本机最好的 ${list.size} 局")
             .setMessage(sb.toString().trimEnd())
             .setPositiveButton("关闭", null)
-            .setNeutralButton("清空") { _, _ -> confirmClearScores() }
-            .show()
-    }
-
-    private fun confirmClearScores() {
-        AlertDialog.Builder(this)
-            .setTitle("清空排行榜？")
-            .setMessage("这 ${Scores.MAX} 条记录会消失，不可恢复。")
-            .setNegativeButton("不清", null)
-            .setPositiveButton("清空") { _, _ ->
-                sp.edit().remove(KEY_SCORES).apply()
-                tvBest.text = "0"
-                toast("已清空")
-            }
+            .setNeutralButton("去排行榜页") { _, _ -> finish() }
             .show()
     }
 

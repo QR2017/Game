@@ -16,6 +16,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.qr2017.game.core.Fx
+import com.qr2017.game.core.Prefs
 
 /**
  * 扫雷界面。
@@ -27,6 +29,7 @@ class MinesweeperActivity : AppCompatActivity() {
 
     private companion object {
         const val KEY_MINES = "minesweeper"
+        const val GAME_ID = "minesweeper"
     }
 
     /** 一档难度。 */
@@ -57,6 +60,10 @@ class MinesweeperActivity : AppCompatActivity() {
     }
 
     private val sp by lazy { getSharedPreferences(KEY_MINES, Context.MODE_PRIVATE) }
+
+    /** 成绩统一存这里，「排行榜」页才读得到。 */
+    private val prefs by lazy { Prefs(this) }
+    private lateinit var fx: Fx
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -130,6 +137,8 @@ class MinesweeperActivity : AppCompatActivity() {
 
         setContentView(root)
 
+        fx = Fx(this)
+        view.fx = fx
         view.onStateChanged = { onBoardChanged() }
 
         // 优先读回上次没打完的盘面，没有才开新局。
@@ -214,17 +223,22 @@ class MinesweeperActivity : AppCompatActivity() {
     }
 
     private fun showResult(won: Boolean) {
-        val key = "best_$levelIndex"
-        val best = sp.getInt(key, 0)
+        // 只有赢了才记成绩。输掉的一局用时再短也没意义 ——
+        // 记进去会让榜上出现"3 秒"这种根本不可能的成绩。
+        val best = if (won) prefs.best(GAME_ID, lowerIsBetter = true) else 0
         val isRecord = won && (best == 0 || seconds < best)
-        if (isRecord) sp.edit().putInt(key, seconds).apply()
+        if (won && seconds > 0) {
+            prefs.addRecord(GAME_ID, seconds, System.currentTimeMillis(), lowerIsBetter = true)
+        }
 
         // 赢了弹窗；输了只提示一句 —— 输的时候盘面本身就在展示"错在哪"，
         // 再弹个遮住全屏的对话框，反而看不到自己想看的那一格。
         if (!won) {
+            fx.beep(Fx.Kind.OVER)
             toast("踩到雷了，用时 ${fmt(seconds)}")
             return
         }
+        fx.beep(Fx.Kind.SCORE)
         AlertDialog.Builder(this)
             .setTitle("扫完了")
             .setMessage(
@@ -235,6 +249,11 @@ class MinesweeperActivity : AppCompatActivity() {
             .setNegativeButton("退出") { _, _ -> finish() }
             .setPositiveButton("再来一局") { _, _ -> newGame() }
             .show()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (::fx.isInitialized) fx.release()
     }
 
     override fun onPause() {

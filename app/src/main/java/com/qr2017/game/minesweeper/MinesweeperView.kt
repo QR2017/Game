@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
+import com.qr2017.game.core.Fx
 import kotlin.math.min
 
 /**
@@ -50,6 +51,9 @@ class MinesweeperView(ctx: Context) : View(ctx) {
 
     /** 状态变化（翻开了、输了、赢了）时通知上层更新计数和计时。 */
     var onStateChanged: (() -> Unit)? = null
+
+    /** 震动/音效。为 null 时退化成系统默认反馈。 */
+    var fx: Fx? = null
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -293,8 +297,13 @@ class MinesweeperView(ctx: Context) : View(ctx) {
 
     /** 每次有效操作给一下轻震动。没有反馈的扫雷玩起来很"闷"。 */
     private fun feedback() {
-        runCatching {
-            performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+        val f = fx
+        if (f != null) {
+            f.buzz(12)
+        } else {
+            runCatching {
+                performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+            }
         }
     }
 

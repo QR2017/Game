@@ -37,6 +37,12 @@
             android:exported="false"
             android:label="@string/game_snake"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".tetris.TetrisActivity"
+            android:exported="false"
+            android:label="@string/game_tetris"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>
