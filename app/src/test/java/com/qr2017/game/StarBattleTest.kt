@@ -239,7 +239,6 @@ class StarBattleTest {
         }
     }
 
-    @Test
     /**
      * 每个区域必须**四邻接**连通。
      *
@@ -285,6 +284,7 @@ class StarBattleTest {
         }
     }
 
+    @Test
     fun `puzzle regions are exactly n groups`() {
         for (n in listOf(6, 8, 10)) {
             for (p in StarPuzzles.of(n)) {
