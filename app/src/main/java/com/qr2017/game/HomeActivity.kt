@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import com.qr2017.game.game2048.GameActivity as Game2048Activity
 
 /**
  * 首页：游戏列表。
@@ -31,7 +32,9 @@ class HomeActivity : AppCompatActivity() {
 
     private val games = listOf(
         Game("2048", "滑动合并，凑出 2048", "🔢", true) {
-            startActivity(Intent(this, game2048.GameActivity::class.java))
+            // 子包必须显式 import：Kotlin 不像 Java 那样把子包名当相对限定符解析，
+            // 直接写 game2048.GameActivity 会被当成变量名而报「找不到引用」。
+            startActivity(Intent(this@HomeActivity, Game2048Activity::class.java))
         },
         Game("俄罗斯方块", "消行得分，越往后越快", "🧱", false),
         Game("扫雷", "排雷，别踩到那一个", "💣", false),
