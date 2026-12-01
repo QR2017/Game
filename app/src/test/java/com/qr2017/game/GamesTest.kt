@@ -1,0 +1,54 @@
+package com.qr2017.game
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 榜单键的拼接。
+ *
+ * 这类逻辑最容易出的错不是崩溃，而是**写和读拼出不同的字符串** ——
+ * 表现是"成绩记了，排行榜上却没有"，而且完全不报错，很难查。
+ * 所以把契约定成测试。
+ */
+class GamesTest {
+
+    @Test
+    fun `single board game uses plain id as key`() {
+        val g = Games.byId(Games.ID_2048)!!
+        assertEquals("2048", Games.key(g.id, g.boards.first()))
+        assertEquals(listOf("2048"), Games.keysOf(g))
+    }
+
+    @Test
+    fun `multi board game separates each board`() {
+        val g = Games.byId(Games.ID_MINES)!!
+        assertEquals(3, g.boards.size)
+        assertEquals(listOf("minesweeper/0", "minesweeper/1", "minesweeper/2"), Games.keysOf(g))
+    }
+
+    @Test
+    fun `board keys are all distinct`() {
+        // 键撞了就会两个难度共用一个榜，玩家会觉得"成绩乱了"
+        val all = Games.all.flatMap { Games.keysOf(it) }
+        assertEquals("所有榜单键必须唯一", all.size, all.toSet().size)
+    }
+
+    @Test
+    fun `every ready game has at least one board`() {
+        for (g in Games.withRecords) {
+            assertTrue("${g.name} 没有榜单分组", g.boards.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun `minesweeper boards match activity difficulty count`() {
+        // 扫雷界面里的 levels 有三档，榜单分组也必须是三档。
+        // 多一档会出现永远空的榜，少一档会有一段成绩无处可存。
+        val g = Games.byId(Games.ID_MINES)!!
+        assertEquals(3, g.boards.size)
+        assertEquals("初级", g.boards[0].label)
+        assertEquals("中级", g.boards[1].label)
+        assertEquals("高级", g.boards[2].label)
+    }
+}

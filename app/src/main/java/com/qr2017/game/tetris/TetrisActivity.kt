@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -29,6 +30,12 @@ class TetrisActivity : AppCompatActivity() {
 
     private companion object {
         const val GAME_ID = "tetris"
+
+        /** 按住多久之后开始连发。太短会把"挪一格"变成"冲出去三格"。 */
+        const val DELAY_START = 220L
+
+        /** 连发间隔。约 12 格/秒，比最高下落速度(80ms)略慢。 */
+        const val DELAY_REPEAT = 80L
     }
 
     private lateinit var game: Tetris
@@ -36,7 +43,7 @@ class TetrisActivity : AppCompatActivity() {
     private lateinit var tvScore: TextView
     private lateinit var tvLines: TextView
     private lateinit var tvLevel: TextView
-    private lateinit var tvNext: TextView
+    private lateinit var nextView: NextPieceView
     private lateinit var btnPause: TextView
 
     private val ticker = Handler(Looper.getMainLooper())
@@ -47,6 +54,7 @@ class TetrisActivity : AppCompatActivity() {
 
     private lateinit var prefs: Prefs
     private lateinit var fx: Fx
+
 
     private val tick = object : Runnable {
         override fun run() {
@@ -125,16 +133,11 @@ class TetrisActivity : AppCompatActivity() {
             textSize = 11f
             gravity = Gravity.CENTER
         })
-        tvNext = TextView(this).apply {
-            setTextColor(Color.parseColor("#EDC22E"))
-            textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
+        // 真画方块，不是写字母 —— 拼速度时没人有空把 T 翻译成形状
+        nextView = NextPieceView(this).apply {
             setBackgroundColor(Color.parseColor("#232229"))
-            setPadding(dp(8), dp(10), dp(8), dp(10))
-            text = "T"
         }
-        side.addView(tvNext, LinearLayout.LayoutParams(
+        side.addView(nextView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(4) })
 
@@ -157,11 +160,11 @@ class TetrisActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(8), 0, 0)
         }
-        row2.addView(bigBtn("◀") { doMove(-1) }, weight())
+        row2.addView(repeatBtn("◀") { doMove(-1) }, weight())
         row2.addView(hgap())
-        row2.addView(bigBtn("▼") { doMove(0) }, weight())
+        row2.addView(repeatBtn("▼") { doMove(0) }, weight())
         row2.addView(hgap())
-        row2.addView(bigBtn("▶") { doMove(1) }, weight())
+        row2.addView(repeatBtn("▶") { doMove(1) }, weight())
         root.addView(row2)
 
         // 第三行：暂停 / 重开
@@ -222,7 +225,7 @@ class TetrisActivity : AppCompatActivity() {
         tvScore.text = game.score.toString()
         tvLines.text = game.lines.toString()
         tvLevel.text = game.level.toString()
-        tvNext.text = game.next.name
+        nextView.piece = game.next
     }
 
     private fun startRun() {
@@ -363,6 +366,51 @@ class TetrisActivity : AppCompatActivity() {
         isClickable = true
         setPadding(0, dp(16), 0, dp(16))
         setOnClickListener { onClick() }
+    }
+
+    /**
+     * 可长按连续触发的按键。
+     *
+     * 左/下/右三键原来只绑了 `setOnClickListener` —— 按住不动只走一格，
+     * 想把方块挪到边上得连点七八次。这种"每格一次点击"的操作
+     * 在高等级下根本来不及。
+     *
+     * 两段延迟：先等 [DELAY_START]，再按 [DELAY_REPEAT] 连发。
+     * 一按就跑会让"想挪一格"变成"冲出去三格"，那是另一种难受。
+     */
+    private fun repeatBtn(label: String, action: () -> Unit): TextView {
+        val h = Handler(Looper.getMainLooper())
+        val fire = object : Runnable {
+            override fun run() {
+                action()
+                h.postDelayed(this, DELAY_REPEAT)
+            }
+        }
+        return bigBtn(label) { action() }.apply {
+            // 这个 OnClick 是给无障碍服务（TalkBack）用的：它们直接调 performClick。
+            // 手指操作走下面的 OnTouch，两条路各走各的，不重叠。
+            setOnTouchListener { v, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.isPressed = true
+                        // 按下立刻走一格。等 220ms 再动的话，
+                        // 玩家会以为没按到，然后松开重按 —— 那才是真的慢。
+                        action()
+                        h.postDelayed(fire, DELAY_START)
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        h.removeCallbacks(fire)
+                        v.isPressed = false
+                        // 这里**不能**再调 performClick()：按下时已经走过一格了，
+                        // 抬手再补一次就变成"点一下跑两格"。返回 true 表示这次手势
+                        // 已经消费掉，系统不会再派发 click。
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
     }
 
     private fun weight() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)

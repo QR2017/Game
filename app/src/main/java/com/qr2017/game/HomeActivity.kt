@@ -32,6 +32,11 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private var tab = TAB_GAMES
+
+    /** 排行榜当前选中的游戏下标 / 榜内分组下标（扫雷的难度）。 */
+    private var rankGame = 0
+    private var rankBoard = 0
+
     private lateinit var prefs: Prefs
 
     private lateinit var body: LinearLayout
@@ -202,7 +207,11 @@ class HomeActivity : AppCompatActivity() {
 
         if (g.ready) {
             // 顺手把最高成绩显示在卡片上，不用点进排行榜才知道
-            val best = prefs.best(g.id, g.lowerIsBetter)
+            // 多榜的游戏（扫雷）取三档里最好的那个显示
+            val best = Games.keysOf(g)
+                .map { prefs.best(it, g.lowerIsBetter) }
+                .filter { it > 0 }
+                .let { if (it.isEmpty()) 0 else if (g.lowerIsBetter) it.min() else it.max() }
             if (best > 0) {
                 row.addView(TextView(this).apply {
                     text = bestText(best, g.unit)
@@ -222,15 +231,90 @@ class HomeActivity : AppCompatActivity() {
 
     // ---------- 排行榜 ----------
 
+    /**
+     * 排行榜页：顶部一排游戏标签，选谁看谁。
+     *
+     * 原来是四个游戏纵向堆成四张卡片，滑下去才知道后面还有什么，
+     * 而且扫雷三档用时的记录全混在一张榜里 —— 初级 10 秒和高级 40 秒
+     * 根本不是一回事，排在一起就没有意义。
+     */
     private fun renderRank() {
         body.addView(sub("只记在这台手机上 · 不上传"))
-        for (g in Games.withRecords) {
-            val list = prefs.records(g.id)
-            body.addView(rankCard(g, list), topMargin(dp(12)))
+
+        // ---------- 第一排：选游戏 ----------
+        val gameRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(12), 0, 0)
+        }
+        for ((i, g) in Games.withRecords.withIndex()) {
+            val on = i == rankGame
+            gameRow.addView(tabChip("${g.emoji} ${g.name}", on) {
+                rankGame = i
+                rankBoard = 0
+                show(TAB_RANK)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (i < Games.withRecords.size - 1) gameRow.addView(hgap(dp(6)))
+        }
+        body.addView(gameRow)
+
+        val g = Games.withRecords.getOrNull(rankGame) ?: return
+
+        // ---------- 第二排：只有多榜的游戏才需要（目前是扫雷） ----------
+        if (g.boards.size > 1) {
+            val boardRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(8), 0, 0)
+            }
+            for ((i, b) in g.boards.withIndex()) {
+                val on = i == rankBoard
+                boardRow.addView(tabChip(b.label, on, small = true) {
+                    rankBoard = i
+                    show(TAB_RANK)
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (i < g.boards.size - 1) boardRow.addView(hgap(dp(6)))
+            }
+            body.addView(boardRow)
+        }
+
+        val board = g.boards.getOrNull(rankBoard) ?: g.boards.first()
+        val list = prefs.records(Games.key(g.id, board))
+        body.addView(rankCard(g, board, list), topMargin(dp(12)))
+
+        // ---------- 玩法提示 ----------
+        // 空榜时给一句怎么玩的，比只有"还没有成绩"有信息量
+        if (list.isEmpty()) {
+            body.addView(TextView(this).apply {
+                text = g.desc
+                setTextColor(Color.parseColor("#6E6C7A"))
+                textSize = 12f
+                setPadding(dp(4), dp(10), 0, 0)
+            })
         }
     }
 
-    private fun rankCard(g: Games.Info, list: List<com.qr2017.game.core.ScoreEntry>): View {
+    /** 标签按钮。选中的用主色，未选中的灰下去。 */
+    private fun tabChip(label: String, on: Boolean, small: Boolean = false, onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = if (small) 12f else 13f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(if (small) 7 else 9), 0, dp(if (small) 7 else 9))
+            setTextColor(
+                if (on) Color.parseColor("#EDC22E") else Color.parseColor("#9A98A6")
+            )
+            setBackgroundColor(
+                if (on) Color.parseColor("#3A3140") else Color.parseColor("#232229")
+            )
+            typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+
+    private fun rankCard(
+        g: Games.Info,
+        board: Games.Board,
+        list: List<com.qr2017.game.core.ScoreEntry>
+    ): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#232229"))
@@ -241,8 +325,9 @@ class HomeActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val title = if (board.label.isEmpty()) g.name else "${g.name} · ${board.label}"
         head.addView(TextView(this).apply {
-            text = "${g.emoji} ${g.name}"
+            text = title
             setTextColor(Color.parseColor("#F2F1F5"))
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
@@ -406,10 +491,10 @@ class HomeActivity : AppCompatActivity() {
     private fun confirmClear() {
         AlertDialog.Builder(this)
             .setTitle("清除所有记录？")
-            .setMessage("四个游戏的成绩都会消失，不可恢复。震动和音效设置不受影响。")
+            .setMessage("所有游戏的成绩都会消失（含扫雷三档难度），不可恢复。震动和音效设置不受影响。")
             .setNegativeButton("不清", null)
             .setPositiveButton("清除") { _, _ ->
-                prefs.clearAllRecords(Games.all.map { it.id })
+                prefs.clearAllRecords(Games.all.flatMap { Games.keysOf(it) })
                 toast("记录已清除")
                 show(TAB_RANK)
             }
@@ -444,6 +529,11 @@ class HomeActivity : AppCompatActivity() {
         text = t
         setTextColor(Color.parseColor("#6E6C7A"))
         textSize = 12f
+    }
+
+    /** 横向间距。用 View 撑开而不是 margin —— margin 在 weight 布局里会被均分掉。 */
+    private fun hgap(v: Int) = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(v, 1)
     }
 
     private fun topMargin(v: Int) = LinearLayout.LayoutParams(

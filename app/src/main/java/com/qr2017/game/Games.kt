@@ -14,9 +14,21 @@ object Games {
     const val ID_TETRIS = "tetris"
 
     /**
+     * 一个独立榜单。
+     *
+     * 扫雷三档难度的用时没法放在一起比（初级 10 秒和高级 10 秒不是一回事），
+     * 所以它有三份成绩，各排各的。其余游戏只有一份。
+     *
+     * @param key 存成绩用的后缀，空串表示"这个游戏就一份榜"。
+     * @param label 界面上显示的名字。
+     */
+    class Board(val key: String, val label: String)
+
+    /**
      * @param unit       成绩单位。扫雷是"秒"，其余是"分"。
      * @param lowerIsBetter 扫雷用时越短越好，其余分数越高越好。
      * @param ready      没做完的显示灰、点了提示，且不进排行榜。
+     * @param boards     榜单分组。默认一份，key 为空。
      */
     class Info(
         val id: String,
@@ -26,7 +38,15 @@ object Games {
         val unit: String,
         val lowerIsBetter: Boolean,
         val ready: Boolean,
+        val boards: List<Board> = listOf(Board("", "")),
         val open: ((HomeActivity) -> Unit)? = null
+    )
+
+    /** 扫雷三档，顺序必须和 MinesweeperActivity 里的 levels 一致。 */
+    val MINE_BOARDS = listOf(
+        Board("0", "初级"),
+        Board("1", "中级"),
+        Board("2", "高级")
     )
 
     val all: List<Info> = listOf(
@@ -36,7 +56,10 @@ object Games {
         Info(ID_TETRIS, "俄罗斯方块", "消行得分，越往后越快", "🧱", "分", false, true) { host ->
             host.startActivity(Intent(host, com.qr2017.game.tetris.TetrisActivity::class.java))
         },
-        Info(ID_MINES, "扫雷", "点开格子，避开地雷", "💣", "秒", true, true) { host ->
+        Info(
+            ID_MINES, "扫雷", "点开格子，避开地雷", "💣", "秒", true, true,
+            boards = MINE_BOARDS
+        ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.minesweeper.MinesweeperActivity::class.java))
         },
         Info(ID_SNAKE, "贪吃蛇", "越吃越长，别撞自己", "🐍", "分", false, true) { host ->
@@ -48,4 +71,16 @@ object Games {
 
     /** 只有做完的游戏才进排行榜，否则会出现一排空榜。 */
     val withRecords: List<Info> get() = all.filter { it.ready }
+
+    /**
+     * 成绩存储键。`扫雷/初级` 与 `扫雷` 是两份互不干扰的记录。
+     *
+     * 集中算这个键，是为了让"写"和"读"不可能拼出不同的字符串 ——
+     * 拼错一处的表现是"成绩记了但排行榜看不到"，很难查。
+     */
+    fun key(id: String, board: Board): String =
+        if (board.key.isEmpty()) id else "$id/${board.key}"
+
+    /** 某游戏的所有存储键，「清除记录」要按这个清，漏一个就会残留。 */
+    fun keysOf(info: Info): List<String> = info.boards.map { key(info.id, it) }
 }

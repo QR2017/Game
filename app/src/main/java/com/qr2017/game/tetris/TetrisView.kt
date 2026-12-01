@@ -19,16 +19,6 @@ class TetrisView(ctx: Context) : View(ctx) {
     companion object {
         private const val BG = "#1B1A20"
         private const val GRID = "#26242C"
-        /** 七种方块的颜色，索引 = 枚举 ordinal。 */
-        private val COLORS = intArrayOf(
-            0xFF4FC3F7.toInt(), // I 浅蓝
-            0xFFFFD54F.toInt(), // O 黄
-            0xFFBA68C8.toInt(), // T 紫
-            0xFF81C784.toInt(), // S 绿
-            0xFFE57373.toInt(), // Z 红
-            0xFF64B5F6.toInt(), // J 蓝
-            0xFFFFB74D.toInt()  // L 橙
-        )
     }
 
     var game: Tetris? = null
@@ -96,7 +86,7 @@ class TetrisView(ctx: Context) : View(ctx) {
         for (r in 0 until g.rows) {
             for (c in 0 until g.cols) {
                 val v = g.cellAt(r, c)
-                if (v > 0) drawCell(canvas, r, c, COLORS[(v - 1).coerceIn(0, 6)], 255)
+                if (v > 0) drawCell(canvas, r, c, PieceArt.COLORS[(v - 1).coerceIn(0, 6)], 255)
             }
         }
 
@@ -104,45 +94,23 @@ class TetrisView(ctx: Context) : View(ctx) {
         // 这不是"简单模式"，是"能不能玩"的区别。
         if (!g.over) {
             val ghostR = g.ghostRow()
-            for ((r, c) in shapeAt(g.cur, g.rot)) {
+            for ((r, c) in PieceArt.cells(g.cur, g.rot)) {
                 val rr = ghostR + r
                 val cc = g.curC + c
                 if (rr >= 0 && rr < g.rows) {
-                    drawCell(canvas, rr, cc, COLORS[g.cur.ordinal], 55)
+                    drawCell(canvas, rr, cc, PieceArt.color(g.cur), 55)
                 }
             }
 
             // 当前方块
-            for ((r, c) in shapeAt(g.cur, g.rot)) {
+            for ((r, c) in PieceArt.cells(g.cur, g.rot)) {
                 val rr = g.curR + r
                 val cc = g.curC + c
                 if (rr >= 0 && rr < g.rows) {
-                    drawCell(canvas, rr, cc, COLORS[g.cur.ordinal], 255)
+                    drawCell(canvas, rr, cc, PieceArt.color(g.cur), 255)
                 }
             }
         }
-    }
-
-    /**
-     * 取形状。这里复制了一份 [Tetris] 的形状表 —— 因为它是 private，
-     * 而公开它会让规则层的内部结构泄漏到绘制层。
-     * 复制少量纯数据，比把封装打开代价小。
-     */
-    private fun shapeAt(piece: Piece, rot: Int): List<Pair<Int, Int>> {
-        var shape = when (piece) {
-            Piece.I -> listOf(1 to 0, 1 to 1, 1 to 2, 1 to 3)
-            Piece.O -> listOf(0 to 1, 0 to 2, 1 to 1, 1 to 2)
-            Piece.T -> listOf(0 to 1, 1 to 0, 1 to 1, 1 to 2)
-            Piece.S -> listOf(0 to 1, 0 to 2, 1 to 0, 1 to 1)
-            Piece.Z -> listOf(0 to 0, 0 to 1, 1 to 1, 1 to 2)
-            Piece.J -> listOf(0 to 0, 1 to 0, 1 to 1, 1 to 2)
-            Piece.L -> listOf(0 to 2, 1 to 0, 1 to 1, 1 to 2)
-        }
-        if (piece == Piece.O) return shape
-        repeat(((rot % 4) + 4) % 4) {
-            shape = shape.map { (r, c) -> c to (3 - r) }
-        }
-        return shape
     }
 
     /** 画一格。带一点内缩和顶部高光，让方块有块状感而不是色块。 */

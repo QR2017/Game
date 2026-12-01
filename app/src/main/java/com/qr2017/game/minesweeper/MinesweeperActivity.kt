@@ -16,6 +16,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.qr2017.game.Games
 import com.qr2017.game.core.Fx
 import com.qr2017.game.core.Prefs
 
@@ -223,12 +224,15 @@ class MinesweeperActivity : AppCompatActivity() {
     }
 
     private fun showResult(won: Boolean) {
+        // 三档难度各记各的。混在一起排的话，初级 10 秒会把高级 40 秒挤下去 ——
+        // 那两件事没法比，榜就没有意义了。
+        val boardKey = Games.key(GAME_ID, Games.MINE_BOARDS[levelIndex])
         // 只有赢了才记成绩。输掉的一局用时再短也没意义 ——
         // 记进去会让榜上出现"3 秒"这种根本不可能的成绩。
-        val best = if (won) prefs.best(GAME_ID, lowerIsBetter = true) else 0
+        val best = if (won) prefs.best(boardKey, lowerIsBetter = true) else 0
         val isRecord = won && (best == 0 || seconds < best)
         if (won && seconds > 0) {
-            prefs.addRecord(GAME_ID, seconds, System.currentTimeMillis(), lowerIsBetter = true)
+            prefs.addRecord(boardKey, seconds, System.currentTimeMillis(), lowerIsBetter = true)
         }
 
         // 赢了弹窗；输了只提示一句 —— 输的时候盘面本身就在展示"错在哪"，

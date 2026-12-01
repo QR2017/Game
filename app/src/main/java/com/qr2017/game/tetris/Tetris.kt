@@ -91,35 +91,18 @@ class Tetris(
     // ---------- 形状 ----------
 
     companion object {
-        /**
-         * 每种方块的初始形状（4×4 包围盒内的格坐标）。
-         * 用 SRS 的生成态，玩家学到的踢墙手感才是对的。
-         */
-        private val SPAWN: Map<Piece, List<Pair<Int, Int>>> = mapOf(
-            Piece.I to listOf(1 to 0, 1 to 1, 1 to 2, 1 to 3),
-            Piece.O to listOf(0 to 1, 0 to 2, 1 to 1, 1 to 2),
-            Piece.T to listOf(0 to 1, 1 to 0, 1 to 1, 1 to 2),
-            Piece.S to listOf(0 to 1, 0 to 2, 1 to 0, 1 to 1),
-            Piece.Z to listOf(0 to 0, 0 to 1, 1 to 1, 1 to 2),
-            Piece.J to listOf(0 to 0, 1 to 0, 1 to 1, 1 to 2),
-            Piece.L to listOf(0 to 2, 1 to 0, 1 to 1, 1 to 2)
-        )
-
         /** 每格多少分（乘等级）。一次消四行 800 是官方的量级。 */
         private val LINE_SCORE = intArrayOf(0, 100, 300, 500, 800)
     }
 
-    /** 某种方块在某个旋转态下的格子。O 不旋转。 */
-    private fun cellsOf(p: Piece, r: Int): List<Pair<Int, Int>> {
-        var shape = SPAWN.getValue(p)
-        // O 转了也一样，跳过省事，也避免把 O 转出包围盒
-        if (p == Piece.O) return shape
-        repeat(((r % 4) + 4) % 4) {
-            // 顺时针 90°：(行, 列) -> (列, 3-行)
-            shape = shape.map { (rr, cc) -> cc to (3 - rr) }
-        }
-        return shape
-    }
+    /**
+     * 某种方块在某个旋转态下的格子。
+     *
+     * 形状表在 [PieceArt] 里，绘制层取的是同一份 ——
+     * 复制一份给界面用的话，改了一边忘了另一边，
+     * 玩家看到的落点就跟实际对不上，而这种 bug 单测抓不到。
+     */
+    private fun cellsOf(p: Piece, r: Int): List<Pair<Int, Int>> = PieceArt.cells(p, r)
 
     /** 当前方块落在棋盘上的绝对格坐标。 */
     fun currentCells(): List<Pair<Int, Int>> =
