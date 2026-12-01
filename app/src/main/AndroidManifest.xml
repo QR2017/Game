@@ -31,6 +31,12 @@
             android:exported="false"
             android:label="@string/game_minesweeper"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".snake.SnakeActivity"
+            android:exported="false"
+            android:label="@string/game_snake"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>

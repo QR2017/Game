@@ -214,15 +214,38 @@ class GameActivity : AppCompatActivity() {
     private fun confirmRestart() {
         // 分数高的时候重开是要心疼的，问一句。
         if (board.score < 100) {
+            // 就算不问，重开前也该把这一局记进榜 —— 否则它就这样无声无息不见了
+            recordRound()
             newGame()
             return
         }
         AlertDialog.Builder(this)
             .setTitle("重新开始？")
-            .setMessage("当前 $${board.score} 分会清空。")
+            .setMessage("当前 ${board.score} 分会清空。")
             .setNegativeButton("再想想", null)
-            .setPositiveButton("重开") { _, _ -> newGame() }
+            .setPositiveButton("重开") { _, _ ->
+                recordRound()
+                newGame()
+            }
             .show()
+    }
+
+    /**
+     * 把当前这一局记进榜。只记一次，且只在分数 > 0 时记。
+     *
+     * 三处会调：游戏结束、手动重开、点开排行榜。
+     * 后两个是必须的 —— 真正的玩家很少打到"死局"，大多是玩累了主动重开或退出。
+     * 只在 game over 时记，等于绝大部分对局都不会上榜，用户会觉得"排行榜是坏的"。
+     *
+     * @return 本局在榜上的名次（1 起）；没记或有 0 分返回 0。
+     */
+    private fun recordRound(): Int {
+        if (roundRecorded || board.score <= 0) return 0
+        val updated = Scores.add(scores(), board.score, roundStart)
+        saveScores(updated)
+        roundRecorded = true
+        tvBest.text = best().toString()
+        return Scores.rankOf(updated, board.score, roundStart)
     }
 
     private fun showWin() {
@@ -238,16 +261,8 @@ class GameActivity : AppCompatActivity() {
     private fun showOver() {
         // 只有真的没死格子才算一局结束。这里记一次榜，且只记一次 ——
         // onOver 可能因为开弹窗、转屏而重复触发，重复记分会让同一局占好几行。
-        val list = scores()
-        val qualified = !roundRecorded && Scores.qualifies(list, board.score)
-        var rank = 0
-        if (!roundRecorded && board.score > 0) {
-            val updated = Scores.add(list, board.score, roundStart)
-            saveScores(updated)
-            roundRecorded = true
-            rank = Scores.rankOf(updated, board.score, roundStart)
-            tvBest.text = best().toString()
-        }
+        val qualified = !roundRecorded && Scores.qualifies(scores(), board.score)
+        val rank = recordRound()
         AlertDialog.Builder(this)
             .setTitle("没有可以移动的格子了")
             .setMessage(
@@ -265,11 +280,20 @@ class GameActivity : AppCompatActivity() {
 
     /** 本地排行榜。不联网、不上传，就是这台手机上打过的最好成绩。 */
     private fun showLeaderboard() {
+        // 打开榜单先把当前这局记进去。
+        // 不记的话，用户玩到 300 分点开榜单看到"还没有成绩"，
+        // 会认为功能坏了 —— 他的成绩明明就在眼前。
+        recordRound()
         val list = scores()
+
+        // 标记出"本局"那一行。按 (score, at) 精确匹配 ——
+        // 只比分数的话，同分时会标到别人的记录上。
+        val myRank = list.indexOfFirst { it.score == board.score && it.at == roundStart } + 1
+
         if (list.isEmpty()) {
             AlertDialog.Builder(this)
                 .setTitle("排行榜")
-                .setMessage("还没有成绩。\n打完一局就会记下来。")
+                .setMessage("还没有成绩。\n玩一会儿再来，随便滑几步也算一局。")
                 .setPositiveButton("好", null)
                 .show()
             return
@@ -279,8 +303,10 @@ class GameActivity : AppCompatActivity() {
         val sb = StringBuilder()
         for ((i, e) in list.withIndex()) {
             val mark = if (i == 0) "🥇 " else "  "
+            val mine = if (i + 1 == myRank) " ←本局" else ""
             sb.append(mark).append(i + 1).append(".  ")
                 .append(e.score.toString().padStart(6))
+                .append(mine)
                 .append("\n")
         }
         AlertDialog.Builder(this)

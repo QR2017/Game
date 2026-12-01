@@ -2,4 +2,5 @@
     <string name="app_name">小游戏</string>
     <string name="game_2048">2048</string>
     <string name="game_minesweeper">扫雷</string>
+    <string name="game_snake">贪吃蛇</string>
 </resources>
