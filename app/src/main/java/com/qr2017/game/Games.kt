@@ -13,6 +13,8 @@ object Games {
     const val ID_SNAKE = "snake"
     const val ID_TETRIS = "tetris"
     const val ID_STAR = "starbattle"
+    const val ID_KLOTSKI = "klotski"
+    const val ID_MEMORY = "memory"
 
     /**
      * 一个独立榜单。
@@ -60,6 +62,14 @@ object Games {
         Board("3", "8×8 双星")
     )
 
+    /** 记忆翻牌四档，顺序必须和 MatchActivity 里的 levels 一致。 */
+    val MEMORY_BOARDS = listOf(
+        Board("0", "4×4"),
+        Board("1", "4×6"),
+        Board("2", "5×6"),
+        Board("3", "6×6")
+    )
+
     val all: List<Info> = listOf(
         Info(ID_2048, "2048", "滑动合并，凑出 2048", "🔢", "分", false, true) { host ->
             host.startActivity(Intent(host, com.qr2017.game.game2048.GameActivity::class.java))
@@ -81,6 +91,15 @@ object Games {
             boards = STAR_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.star.StarBattleActivity::class.java))
+        },
+        Info(ID_KLOTSKI, "华容道", "挪开棋子，送曹操出关", "🀄", "步", true, true) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.klotski.KlotskiActivity::class.java))
+        },
+        Info(
+            ID_MEMORY, "记忆翻牌", "翻两张，花色相同就消掉", "🃏", "步", true, true,
+            boards = MEMORY_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.memory.MatchActivity::class.java))
         }
     )
 
