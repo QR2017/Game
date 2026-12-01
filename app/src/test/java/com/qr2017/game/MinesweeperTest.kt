@@ -145,18 +145,23 @@ class MinesweeperTest {
     @Test
     fun `win requires all safe cells opened not all flags placed`() {
         // 关键：插错旗不该判赢。
-        // 用一个极小的盘面把雷逼到唯一位置，方便构造。
-        val g = Minesweeper(5, 5, 1, Random(1))
-        g.open(0, 0)   // 首点避开周围，雷在别处
+        //
+        // 用 9×9 十雷而不是 5×5 一雷：后者在首点展开后会把 24 个安全格
+        // 全开完直接通关（这恰恰说明展开是对的），根本走不到"插旗"那一步。
+        val g = Minesweeper(9, 9, 10, Random(1))
+        g.open(0, 0)
         assertEquals(GameState.PLAYING, g.gameState)
-        // 随便插个旗
-        outer@ for (r in 0 until 5) for (c in 0 until 5) {
+
+        // 把剩下的隐藏格**全部**插旗，且必然有一部分插错（雷只有 10 个）
+        var flagged = 0
+        for (r in 0 until 9) for (c in 0 until 9) {
             if (g.cellState(r, c) == CellState.HIDDEN) {
                 g.toggleFlag(r, c)
-                break@outer
+                flagged++
             }
         }
-        // 插完旗不等于赢
+        assertTrue("应该还有格子可插旗", flagged > 0)
+        // 插满旗不等于赢——真雷还在，安全格也没开完
         assertEquals(GameState.PLAYING, g.gameState)
     }
 
