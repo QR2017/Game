@@ -32,6 +32,7 @@ object Games {
     const val ID_CHESS = "chess"
     const val ID_BRIDGES = "bridges"
     const val ID_PEG = "pegsolitaire"
+    const val ID_SLITHER = "slither"
 
     /**
      * 一个独立榜单。
@@ -165,6 +166,13 @@ object Games {
     /** 独立钻石只有一局经典 33 孔，一份榜。 */
     val PEG_BOARDS: List<Board> = listOf(
         Board("", "经典 33 孔")
+    )
+
+    /** 数回三档盘面，顺序必须和 SlitherlinkPuzzles.levelNames 一致。 */
+    val SLITHER_BOARDS: List<Board> = listOf(
+        Board("0", "5×5"),
+        Board("1", "7×7"),
+        Board("2", "9×9")
     )
 
     /** 迷宫三档尺寸，顺序必须和 MazeActivity.levels 一致。 */
@@ -353,6 +361,14 @@ object Games {
             "只能上下左右跳，**不能斜着跳**，所以每次正好隔两格",
             "一局从 32 枚吃到 1 枚，必然是 31 步 —— 成绩比的是用时",
             "最后一枚停在**正中心**叫「完美」，会单独提示你"
+        ),
+        ID_SLITHER to listOf(
+            "沿格线画一条**闭合的单环**，且只能有一个环",
+            "格子里的数字 = 它周围四条边里有几条在环上",
+            "每个格点上，经过的线要么 0 条、要么 2 条 —— 不能有断头或三岔",
+            "点格线：空白 → 画线 → 打叉 → 空白，三态循环",
+            "长按格线直接打叉，用来标记「这条肯定不是」",
+            "数字变红说明这一格已经不可能满足了"
         )
     )
 
@@ -508,6 +524,13 @@ object Games {
             boards = PEG_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.solitaire.PegSolitaireActivity::class.java))
+        },
+        Info(
+            ID_SLITHER, "数回", "沿格线画出一个闭环", "🔷", "秒", true, true,
+            cat = Cat.PUZZLE,
+            boards = SLITHER_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.slither.SlitherlinkActivity::class.java))
         }
     )
 

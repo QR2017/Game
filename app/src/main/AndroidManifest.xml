@@ -146,6 +146,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
+            android:name=".slither.SlitherlinkActivity"
+            android:exported="false"
+            android:label="@string/game_slither"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".solitaire.PegSolitaireActivity"
             android:exported="false"
             android:label="@string/game_peg"
