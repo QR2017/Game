@@ -222,12 +222,47 @@ class JungleView(context: Context) : View(context) {
 
     private companion object {
         val BG: Int get() = Palette.i(0xFF241F2B.toInt())
-        val GRID: Int get() = Palette.i(0x66202830.toInt())
-        val WATER: Int get() = Palette.i(0xFF1F4E79.toInt())
-        val TRAP: Int get() = Palette.i(0xFF5A2A2A.toInt())
+
+        /**
+         * 网格线。
+         *
+         * 原来是 `Palette.i(0x66202830)` —— **40% 透明的深灰**。
+         * 深色模式下 `BG` 是 `#241F2B`，把 `#202830` 半透明叠上去，
+         * 混出来的颜色跟底盘差不到 1 个色阶，实测对比度 **1.03:1**，
+         * 手机上就是"一整个色块看不出格子"（用户 2026-12-02 报的）。
+         *
+         * 深底上的网格线必须是**比底更亮**的，不是更暗的。
+         * 这里直接用 `Palette.grid`（深色半透明白 / 浅色半透明黑），
+         * 和贪吃蛇、扫雷那些棋盘用的是同一条规则。
+         *
+         * 但 `Palette.grid` 是 0x33 透明度，在 7×8 的密格子上偏淡，
+         * 这里单独给 0x55 —— 斗兽棋格子少、线要看得清。
+         */
+        val GRID: Int get() = if (Palette.dark) 0x55FFFFFF else 0x75000000
+
+        val WATER: Int get() = if (Palette.dark) 0xFF356F9E.toInt() else 0xFF4580B0.toInt()
+
+        /**
+         * 陷阱格的底。原色 `#5A2A2A` 在 `#241F2B` 上只有 1.4:1，
+         * 等于"兽穴旁边的格子看上去跟普通格子一样"—— 而陷阱是规则里的关键地形
+         * （斗兽棋进陷阱就掉级），看不见等于规则没提示。提亮到能一眼认出。
+         */
+        val TRAP: Int get() = if (Palette.dark) 0xFFA34444.toInt() else 0xFFB05656.toInt()
+
         val DEN_EDGE: Int get() = Palette.p("#EDC22E")
-        val RED_DISC: Int get() = Palette.i(0xFFC0392B.toInt())
+        val RED_DISC: Int get() = if (Palette.dark) 0xFFD2453A.toInt() else 0xFFC0392B.toInt()
         val BLUE_DISC: Int get() = Palette.i(0xFF2E86AB.toInt())
-        val LAST: Int get() = Palette.i(0xFFE23B3B.toInt())
+
+        /**
+         * 最后一手的标记。
+         *
+         * `#E23B3B` 跟红方棋子的 `#C0392B` 只差 1.27:1 —— 红子旁边套一圈红框，
+         * 分不清“这是红子”还是“这是标记”。
+         * 两边分开取值：深色用亮青绿（vs 底 8.4:1），浅色用深绿（vs 底 4.2:1）。
+         *
+         * 颜色跟红/蓝子仍接近，但标记是**方框**、棋子是**圆**，
+         * 形状本身就是区分 —— 颜色只需要“看得见”。
+         */
+        val LAST: Int get() = if (Palette.dark) 0xFF2ED3A0.toInt() else 0xFF0A7A5C.toInt()
     }
 }
