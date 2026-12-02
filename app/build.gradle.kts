@@ -11,15 +11,47 @@ android {
         applicationId = "com.qr2017.game"
         minSdk = 23
         targetSdk = 34
-        versionCode = 39
-        versionName = "0.1.38"
+        versionCode = 40
+        versionName = "0.1.39"
     }
 
-    // 只发 debug 包：用 CI 现生成的 ~/.android/debug.keystore。
-    // 正式签名等真要上架再说 —— 不要把一个私钥提交进仓库。
+    // ## 签名（0.1.39）
+    //
+    // 签名库放在 `signing/game-release.p12`，**跟仓库一起走**，密码也写在下面。
+    // 这是有意的取舍，不是疏忽：
+    //   - 仓库是私有的，能读代码的人本来就能改代码，拿走签名库也只是同一权限级别；
+    //   - 不用 GitHub Secrets，是因为创建 Secret 需要 `admin` 权限的 token，
+    //     而 CI 里只有 `GITHUB_TOKEN`（读不了 Secrets 管理接口），
+    //     换成每次手工去网页配一遍，迟早会漏配、然后构建悄悄退回未签名。
+    //
+    // **换掉这个文件 = 换 App 身份**：Android 只允许同签名的包覆盖安装，
+    // 换了签名，所有老用户必须卸载重装，而且应用数据全丢。
+    // 所以这个文件一旦发出去就不能再动，别随手动。
+    signingConfigs {
+        create("app") {
+            storeFile = file("../signing/game-release.p12")
+            storeType = "PKCS12"
+            storePassword = "game-release-2026"
+            keyAlias = "game"
+            keyPassword = "game-release-2026"
+        }
+    }
+
+    // debug 和 release 签同一把钥匙。
+    //
+    // 原来的问题是：CI 每次都是全新 runner，`~/.android/debug.keystore` 每轮
+    // 现生成、每轮都不一样 —— 于是每个新包都装不上去，必须卸载重装。
+    // 固定签名之后，同一个包可以一路覆盖升级。
+    // 保留 debug 变体是有意的：它 `debuggable=true`，抓 logcat 方便。
     buildTypes {
-        getByName("debug") { isMinifyEnabled = false }
-        getByName("release") { isMinifyEnabled = false }
+        getByName("debug") {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("app")
+        }
+        getByName("release") {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("app")
+        }
     }
 
     compileOptions {
