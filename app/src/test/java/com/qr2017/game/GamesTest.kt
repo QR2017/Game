@@ -78,7 +78,7 @@ class GamesTest {
     fun `new board games are registered in the board category`() {
         // 斗兽棋、西洋跳棋、中国象棋都是两人对弈，必须落在「对弈」分类下，
         // 否则首页会把它们混进动脑区，用户找不着
-        for (id in listOf(Games.ID_JUNGLE, Games.ID_DRAUGHTS, Games.ID_XIANGQI)) {
+        for (id in listOf(Games.ID_JUNGLE, Games.ID_DRAUGHTS, Games.ID_XIANGQI, Games.ID_CHESS)) {
             val g = Games.byId(id)
             assertTrue("$id 没注册", g != null)
             assertEquals("$id 应在对弈分类", Games.Cat.BOARD, g!!.cat)

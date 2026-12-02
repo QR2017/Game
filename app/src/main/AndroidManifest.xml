@@ -122,6 +122,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
+            android:name=".chess.ChessActivity"
+            android:exported="false"
+            android:label="@string/game_chess"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".lightsout.LightsOutActivity"
             android:exported="false"
             android:label="@string/game_lightsout"
@@ -137,6 +143,12 @@
             android:name=".nonogram.NonogramActivity"
             android:exported="false"
             android:label="@string/game_nonogram"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".bridges.BridgesActivity"
+            android:exported="false"
+            android:label="@string/game_bridges"
             android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 

@@ -1,0 +1,421 @@
+package com.qr2017.game.chess
+
+import com.qr2017.game.core.Fx
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.Prefs
+import com.qr2017.game.core.Rules
+import com.qr2017.game.core.ThemedActivity
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+
+/**
+ * 国际象棋。玩家执白（下方），先手。
+ *
+ * 交互和中国象棋一致：先点自己的子选中，再点落点。
+ * 选中后画出所有合法落点 —— 国际象棋的"被牵制"（动了就送将）很反直觉，
+ * 不显示的话玩家会以为某个子坏了。
+ *
+ * 兵升变一律变后：变后几乎总是最优（极少数情况变马能强制和棋/将死），
+ * 为那 0.1% 弹四次选择框不值。这个决定写在规则说明里。
+ */
+class ChessActivity : ThemedActivity() {
+
+    private companion object {
+        const val GAME_ID = "chess"
+        const val TWO_PLAYER = 3
+    }
+
+    private val levelNames = listOf("简单", "普通", "困难", "双人")
+
+    private val twoPlayer get() = levelIndex == TWO_PLAYER
+
+    private var levelIndex = 1
+    private lateinit var game: Chess
+    private lateinit var view: ChessView
+    private lateinit var tvStatus: TextView
+    private lateinit var tvMoves: TextView
+    private lateinit var tvBest: TextView
+    private lateinit var tvHint: TextView
+    private val chips = ArrayList<TextView>()
+
+    private val sp by lazy { getSharedPreferences("chess", Context.MODE_PRIVATE) }
+    private val prefs by lazy { Prefs(this) }
+    private lateinit var fx: Fx
+    private val ui = Handler(Looper.getMainLooper())
+
+    private var roundAt = System.currentTimeMillis()
+    private var finished = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        fx = Fx(this)
+        levelIndex = sp.getInt("level", 1).coerceIn(0, levelNames.size - 1)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Palette.p("#16151A"))
+        }
+
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(6))
+        }
+        head.addView(textBtn("‹ 返回") { finish() })
+        tvStatus = TextView(this).apply {
+            setTextColor(Palette.p("#F2F1F5"))
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }
+        head.addView(tvStatus, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(textBtn("重开") { confirmNew() })
+        head.addView(textBtn("?") { Rules.show(this, GAME_ID) })
+        root.addView(head)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(14), 0, dp(14), dp(6))
+        }
+        for ((i, name) in levelNames.withIndex()) {
+            val c = chip(name) { setLevel(i) }
+            chips.add(c)
+            row.addView(
+                c,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (i == TWO_PLAYER - 1) rightMargin = dp(10)
+                }
+            )
+        }
+        root.addView(row)
+
+        tvMoves = TextView(this).apply {
+            setTextColor(Palette.p("#9A98A6"))
+            textSize = 13f
+            gravity = Gravity.CENTER
+        }
+        root.addView(tvMoves)
+
+        tvBest = TextView(this).apply {
+            setTextColor(Palette.p("#EDC22E"))
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(6))
+        }
+        root.addView(tvBest)
+
+        view = ChessView(this)
+        view.onTap = { r, c -> onTap(r, c) }
+        root.addView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(view, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                ))
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
+
+        tvHint = TextView(this).apply {
+            setTextColor(Palette.p("#6E6C7A"))
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, dp(10))
+        }
+        root.addView(tvHint)
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(0, b.top, 0, b.bottom)
+            insets
+        }
+        setContentView(root)
+
+        restoreOrNew()
+        refreshChips()
+        refreshHint()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (!this::game.isInitialized) return
+        if (!finished && !game.isOver) {
+            sp.edit().putString("board_$levelIndex", game.serialize()).apply()
+            sp.edit().putInt("last_from", view.lastFrom).putInt("last_to", view.lastTo).apply()
+        } else {
+            sp.edit().remove("board_$levelIndex").apply()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        ui.removeCallbacksAndMessages(null)
+        if (::fx.isInitialized) fx.release()
+    }
+
+    // ---------- 局面 ----------
+
+    private fun restoreOrNew() {
+        val g = Chess()
+        val saved = sp.getString("board_$levelIndex", null)
+        if (saved != null && g.deserialize(saved) && !g.isOver) {
+            game = g
+            finished = false
+            roundAt = System.currentTimeMillis()
+            view.game = game
+            view.markLast(sp.getInt("last_from", -1), sp.getInt("last_to", -1))
+            refreshLabels()
+            if (!twoPlayer && game.turn == Chess.BLACK) aiTurn()
+        } else {
+            newGame()
+        }
+    }
+
+    private fun newGame() {
+        game = Chess()
+        finished = false
+        roundAt = System.currentTimeMillis()
+        sp.edit().remove("board_$levelIndex").apply()
+        view.game = game
+        view.clearLast()
+        view.select(-1)
+        view.interactive = true
+        refreshLabels()
+    }
+
+    private fun onTap(r: Int, c: Int) {
+        if (finished || game.isOver || !view.interactive) return
+        if (!twoPlayer && game.turn != Chess.WHITE) return
+
+        val idx = r * Chess.COLS + c
+        val v = game.at(idx)
+        val sel = view.selected
+
+        if (v != 0 && game.sideOf(v) == game.turn) {
+            if (sel == idx) {
+                view.select(-1)
+                return
+            }
+            if (game.targetsFrom(idx).isEmpty()) {
+                tvStatus.text = "这颗子没处可走（可能一动就送将）"
+                fx.buzz(15)
+                return
+            }
+            view.select(idx)
+            fx.buzz(5)
+            return
+        }
+
+        if (sel < 0) {
+            tvStatus.text = "先点一颗自己的棋子"
+            fx.buzz(10)
+            return
+        }
+
+        if (!game.move(sel, idx)) {
+            tvStatus.text = "这步棋不能走"
+            fx.buzz(15)
+            return
+        }
+
+        view.select(-1)
+        view.markLast(sel, idx)
+        fx.buzz(8)
+        refreshLabels()
+        if (settle()) return
+        if (!twoPlayer && game.turn == Chess.BLACK) aiTurn()
+    }
+
+    private fun aiTurn() {
+        if (game.isOver || finished) return
+        view.interactive = false
+        tvStatus.text = "AI 思考中…"
+        ui.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            val m = game.aiMove(levelIndex, Chess.BLACK)
+            if (m >= 0) {
+                game.move(
+                    game.fromOf(m), game.toOf(m),
+                    if (game.promoOf(m) == 0) Chess.QUEEN else game.promoOf(m)
+                )
+                view.markLast(game.fromOf(m), game.toOf(m))
+                fx.buzz(5)
+            }
+            view.interactive = true
+            refreshLabels()
+            settle()
+        }, 60)
+    }
+
+    private fun settle(): Boolean {
+        if (game.draw) {
+            finished = true
+            view.invalidate()
+            sp.edit().remove("board_$levelIndex").apply()
+            AlertDialog.Builder(this)
+                .setTitle("和棋")
+                .setMessage(drawReason())
+                .setCancelable(false)
+                .setNegativeButton("退出") { _, _ -> finish() }
+                .setPositiveButton("再来") { _, _ -> newGame() }
+                .show()
+            return true
+        }
+
+        val w = game.winner
+        if (w == 0) return false
+
+        finished = true
+        view.invalidate()
+        sp.edit().remove("board_$levelIndex").apply()
+
+        if (twoPlayer) {
+            fx.beep(if (w == Chess.WHITE) Fx.Kind.SCORE else Fx.Kind.OVER)
+            AlertDialog.Builder(this)
+                .setTitle(if (w == Chess.WHITE) "白方赢" else "黑方赢")
+                .setMessage("${game.plies} 步结束。再来一局？")
+                .setCancelable(false)
+                .setNegativeButton("退出") { _, _ -> finish() }
+                .setPositiveButton("再来") { _, _ -> newGame() }
+                .show()
+            return true
+        }
+
+        if (w == Chess.WHITE) {
+            fx.beep(Fx.Kind.SCORE)
+            val steps = game.plies
+            val rank = prefs.addRecord(boardKey(), steps, roundAt, lowerIsBetter = true)
+            refreshLabels()
+            AlertDialog.Builder(this)
+                .setTitle("你赢了")
+                .setMessage(
+                    "$steps 步将死对手" +
+                        if (rank == 1) "（新纪录！）" else if (rank > 0) "（第 $rank 名）" else ""
+                )
+                .setCancelable(false)
+                .setNegativeButton("退出") { _, _ -> finish() }
+                .setPositiveButton("再来") { _, _ -> newGame() }
+                .show()
+        } else {
+            fx.beep(Fx.Kind.OVER)
+            AlertDialog.Builder(this)
+                .setTitle("AI 赢了")
+                .setMessage("这局不算成绩。再来一局？")
+                .setCancelable(false)
+                .setNegativeButton("退出") { _, _ -> finish() }
+                .setPositiveButton("再来") { _, _ -> newGame() }
+                .show()
+        }
+        return true
+    }
+
+    private fun drawReason(): String =
+        "局面重复三次、长时间没有进展，或双方子力不足，都判和。"
+
+    private fun refreshLabels() {
+        if (twoPlayer) {
+            tvStatus.text = when {
+                game.winner == Chess.WHITE -> "白方赢"
+                game.winner == Chess.BLACK -> "黑方赢"
+                game.draw -> "和棋"
+                game.turn == Chess.WHITE -> "轮到白方"
+                else -> "轮到黑方"
+            }
+            tvMoves.text =
+                "白 ${game.count(Chess.WHITE)} 子 · 黑 ${game.count(Chess.BLACK)} 子 · ${game.plies} 步"
+            tvBest.text = "双人同屏 · 不计成绩"
+        } else {
+            tvStatus.text = when {
+                game.winner == Chess.WHITE -> "你赢了"
+                game.winner == Chess.BLACK -> "AI 赢了"
+                game.draw -> "和棋"
+                game.turn == Chess.WHITE -> "轮到你"
+                else -> "AI 思考中…"
+            }
+            tvMoves.text =
+                "你 ${game.count(Chess.WHITE)} 子 · AI ${game.count(Chess.BLACK)} 子 · ${game.plies} 步"
+            val best = prefs.best(boardKey(), lowerIsBetter = true)
+            tvBest.text = "最好 ${if (best <= 0) "—" else "$best 步"}"
+        }
+    }
+
+    private fun setLevel(i: Int) {
+        if (i == levelIndex) return
+        if (!finished && !game.isOver) {
+            sp.edit().putString("board_$levelIndex", game.serialize()).apply()
+        }
+        levelIndex = i
+        sp.edit().putInt("level", i).apply()
+        refreshHint()
+        restoreOrNew()
+        refreshChips()
+    }
+
+    private fun refreshHint() {
+        tvHint.text = if (twoPlayer) {
+            "两人轮流 · 白先黑后 · 将死对方即胜"
+        } else {
+            "你执白先行 · 将死对方即胜 · 兵到底线升后"
+        }
+    }
+
+    private fun boardKey(): String =
+        if (twoPlayer) "$GAME_ID/2p"
+        else com.qr2017.game.Games.key(GAME_ID, com.qr2017.game.Games.AI_BOARDS[levelIndex])
+
+    private fun refreshChips() {
+        for ((i, c) in chips.withIndex()) {
+            c.setTextColor(Palette.p(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
+            c.setBackgroundColor(
+                if (i == levelIndex) Palette.p("#332C2A33") else Color.TRANSPARENT
+            )
+        }
+    }
+
+    private fun confirmNew() {
+        if (game.plies == 0) {
+            newGame()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("重新开局？")
+            .setMessage("当前进度会清空。")
+            .setNegativeButton("再想想", null)
+            .setPositiveButton("重开") { _, _ -> newGame() }
+            .show()
+    }
+
+    private fun chip(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
+        text = label
+        textSize = 13f
+        gravity = Gravity.CENTER
+        setPadding(0, dp(6), 0, dp(6))
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun textBtn(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
+        text = label
+        setTextColor(Palette.p("#9A98A6"))
+        textSize = 14f
+        setPadding(dp(8), dp(6), dp(8), dp(6))
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+}

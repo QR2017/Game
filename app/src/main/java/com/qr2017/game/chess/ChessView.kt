@@ -1,0 +1,226 @@
+package com.qr2017.game.chess
+
+import com.qr2017.game.core.Palette
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.view.MotionEvent
+import android.view.View
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * 国际象棋棋盘。8×8，棋子占格子（不是交叉点）。
+ *
+ * ## 颜色全部写死
+ *
+ * 浅格米色、深格褐色、白子白底黑字、黑子黑底白字 —— 都是**实物**。
+ * 这是 0.1.28「白棋变黑」的教训：只有页面背景跟主题走，
+ * 棋盘棋子本身不参与映射。
+ *
+ * ## 为什么用汉字不用 ♔♕♖
+ *
+ * Unicode 棋子符号在部分机型会被当成 emoji 渲染成彩色图标，
+ * 大小和基线都不受控，深浅主题下也无法统一。
+ * 汉字走系统字体，大小可控，而且和中国象棋那一版的观感一致。
+ */
+class ChessView(context: Context) : View(context) {
+
+    var game: Chess? = null
+        set(v) {
+            field = v
+            invalidate()
+        }
+
+    /** 点了一格。 */
+    var onTap: ((Int, Int) -> Unit)? = null
+
+    var interactive = true
+
+    var selected = -1
+        private set
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+
+    private var cell = 0f
+    private var originX = 0f
+    private var originY = 0f
+
+    var lastFrom = -1
+        private set
+    var lastTo = -1
+        private set
+
+    fun markLast(from: Int, to: Int) {
+        lastFrom = from
+        lastTo = to
+        invalidate()
+    }
+
+    fun clearLast() {
+        lastFrom = -1
+        lastTo = -1
+        invalidate()
+    }
+
+    fun select(idx: Int) {
+        selected = idx
+        invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec).let {
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED || it == 0) w else it
+        }
+        setMeasuredDimension(w, h)
+    }
+
+    private fun layoutGrid() {
+        // 棋盘是正方形：取能放下的最大边长
+        cell = min(width.toFloat(), height.toFloat()) / Chess.COLS
+        originX = (width - cell * Chess.COLS) / 2f
+        originY = (height - cell * Chess.ROWS) / 2f
+    }
+
+    private fun px(c: Int) = originX + c * cell
+    private fun py(r: Int) = originY + r * cell
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val g = game ?: return
+        layoutGrid()
+
+        // 页面底色跟随主题
+        fill.color = Palette.p("#16151A")
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+
+        // 棋盘格 + 边框阴影
+        fill.color = BORDER
+        canvas.drawRect(
+            originX - cell * 0.10f, originY - cell * 0.10f,
+            originX + cell * Chess.COLS + cell * 0.10f,
+            originY + cell * Chess.ROWS + cell * 0.10f,
+            fill
+        )
+
+        for (r in 0 until Chess.ROWS) {
+            for (c in 0 until Chess.COLS) {
+                fill.color = if ((r + c) % 2 == 0) LIGHT_SQ else DARK_SQ
+                canvas.drawRect(px(c), py(r), px(c) + cell, py(r) + cell, fill)
+            }
+        }
+
+        // 可走落点
+        val targets =
+            if (selected >= 0 && !g.isOver) g.targetsFrom(selected).toSet() else emptySet<Int>()
+
+        for (r in 0 until Chess.ROWS) {
+            for (c in 0 until Chess.COLS) {
+                val idx = r * Chess.COLS + c
+                val v = g.at(idx)
+                val cx = px(c) + cell / 2f
+                val cy = py(r) + cell / 2f
+
+                if (idx in targets) {
+                    if (v == 0) {
+                        // 空位画小圆点
+                        fill.color = DOT_EMPTY
+                        canvas.drawCircle(cx, cy, cell * 0.14f, fill)
+                    } else {
+                        // 能吃子画一圈红框
+                        line.color = DOT_CAPTURE
+                        line.strokeWidth = max(2.5f, cell * 0.06f)
+                        canvas.drawRect(
+                            px(c) + cell * 0.06f, py(r) + cell * 0.06f,
+                            px(c) + cell * 0.94f, py(r) + cell * 0.94f,
+                            line
+                        )
+                    }
+                }
+
+                if (idx == selected) {
+                    line.color = SELECT
+                    line.strokeWidth = max(2.5f, cell * 0.07f)
+                    canvas.drawRect(
+                        px(c) + cell * 0.04f, py(r) + cell * 0.04f,
+                        px(c) + cell * 0.96f, py(r) + cell * 0.96f,
+                        line
+                    )
+                }
+
+                if (v == 0) continue
+
+                // 棋子：白子白底、黑子黑底，都是为了在两种格子上都能看清
+                val white = v > 0
+                val rad = cell * 0.38f
+                fill.color = if (white) PIECE_WHITE else PIECE_BLACK
+                canvas.drawCircle(cx, cy, rad, fill)
+                line.color = if (white) WHITE_EDGE else BLACK_EDGE
+                line.strokeWidth = max(1.2f, cell * 0.03f)
+                canvas.drawCircle(cx, cy, rad, line)
+
+                text.color = if (white) INK_ON_WHITE else INK_ON_BLACK
+                text.textSize = rad * 1.28f
+                canvas.drawText(
+                    g.nameOf(v),
+                    cx,
+                    cy - (text.descent() + text.ascent()) / 2f,
+                    text
+                )
+            }
+        }
+
+        // 上一步：起点终点各铺一层半透明，比画框更不挡子
+        markCell(canvas, lastFrom)
+        markCell(canvas, lastTo)
+    }
+
+    private fun markCell(canvas: Canvas, idx: Int) {
+        if (idx < 0 || idx >= Chess.CELLS) return
+        val r = idx / Chess.COLS
+        val c = idx % Chess.COLS
+        fill.color = LAST
+        canvas.drawRect(px(c), py(r), px(c) + cell, py(r) + cell, fill)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!interactive) return true
+        if (event.actionMasked != MotionEvent.ACTION_UP) return true
+        if (cell <= 0f) return true
+
+        val c = ((event.x - originX) / cell).toInt()
+        val r = ((event.y - originY) / cell).toInt()
+        if (r !in 0 until Chess.ROWS || c !in 0 until Chess.COLS) return true
+        // 落在棋盘外那圈边距上也拒绝
+        if (event.x < originX || event.y < originY) return true
+
+        onTap?.invoke(r, c)
+        return true
+    }
+
+    private companion object {
+        // 棋盘是"实物"，颜色写死，不过主题映射
+        const val LIGHT_SQ = 0xFFE9DFC8.toInt()
+        const val DARK_SQ = 0xFF9C7B52.toInt()
+        const val BORDER = 0xFF5C4429.toInt()
+        const val PIECE_WHITE = 0xFFFDFBF4.toInt()
+        const val PIECE_BLACK = 0xFF2B2B2B.toInt()
+        const val WHITE_EDGE = 0xFF8A7D63.toInt()
+        const val BLACK_EDGE = 0xFF000000.toInt()
+        const val INK_ON_WHITE = 0xFF1B1B1B.toInt()
+        const val INK_ON_BLACK = 0xFFF6F2E8.toInt()
+        const val SELECT = 0xFFE8A33D.toInt()
+        const val DOT_EMPTY = 0x8C2E7D5B.toInt()
+        const val DOT_CAPTURE = 0x8CAE2118.toInt()
+        const val LAST = 0x33E8A33D
+    }
+}

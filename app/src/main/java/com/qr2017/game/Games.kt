@@ -29,6 +29,8 @@ object Games {
     const val ID_JUNGLE = "jungle"
     const val ID_DRAUGHTS = "draughts"
     const val ID_XIANGQI = "xiangqi"
+    const val ID_CHESS = "chess"
+    const val ID_BRIDGES = "bridges"
 
     /**
      * 一个独立榜单。
@@ -150,6 +152,13 @@ object Games {
         Board("0", "5×5"),
         Board("1", "10×10"),
         Board("2", "15×15")
+    )
+
+    /** 数桥三档尺寸，顺序必须和 BridgesPuzzles.LEVELS 一致。 */
+    val BRIDGE_BOARDS: List<Board> = listOf(
+        Board("0", "7×7"),
+        Board("1", "8×8"),
+        Board("2", "9×9")
     )
 
     /** 迷宫三档尺寸，顺序必须和 MazeActivity.levels 一致。 */
@@ -302,6 +311,17 @@ object Games {
             "升王后本回合立即结束，不能升完王再往回连跳",
             "吃光对手或把对手困死就赢；「双人」档不计成绩"
         ),
+        ID_CHESS to listOf(
+            "8×8 棋盘，白先黑后。你执白，先行",
+            "**兵**只能向前，从没动过的兵可以走两格；吃子是斜前方",
+            "**兵到底线必须升变**，默认变成后（变后几乎总是最强）",
+            "**马**走日字可以跳过其他子；**象**只走斜线",
+            "**车**走直线任意距离；**后**直线斜线都行；**王**只走一格",
+            "**王车易位**：王横走两格、车跳到另一边。王被将军或经过被攻击的格子时不能易位",
+            "**吃过路兵**：对方兵刚走两格停在你旁边时，可以立刻斜吃它（只有那一步有效）",
+            "**将死对手即胜**；轮到你却无子可走但**没被将军**时是和棋，不是输",
+            "「双人」档不计成绩"
+        ),
         ID_XIANGQI to listOf(
             "9 列 10 行，棋子走在**交叉点**上。你执红，先行",
             "**帅/将**只能在九宫内直走；**仕/士**只能斜走，也出不了九宫",
@@ -313,6 +333,13 @@ object Games {
             "**被将死、或者轮到你却无子可走（困毙），都算输** —— 没有逼和",
             "点自己的子选中，再点落点；选中后会画出所有能走的位置",
             "「双人」档不计成绩"
+        ),
+        ID_BRIDGES to listOf(
+            "岛上的数字 = 这个岛总共要连多少座桥",
+            "桥只能横着或竖着直连，中间不能隔着别的岛",
+            "两个岛之间最多连 **2 座**桥；双桥画成两条平行线",
+            "所有岛必须**连成一片** —— 分成两堆就算没完成",
+            "点一个岛再点另一个：连 1 座 → 2 座 → 取消，反复点同一对就行"
         )
     )
 
@@ -447,6 +474,20 @@ object Games {
             boards = AI_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.xiangqi.XiangqiActivity::class.java))
+        },
+        Info(
+            ID_CHESS, "国际象棋", "王车易位、吃过路兵、逼和是和棋", "♞", "步", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.chess.ChessActivity::class.java))
+        },
+        Info(
+            ID_BRIDGES, "数桥", "连桥让所有岛连成一片，数字=桥数", "🌉", "步", true, true,
+            cat = Cat.PUZZLE,
+            boards = BRIDGE_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.bridges.BridgesActivity::class.java))
         }
     )
 
