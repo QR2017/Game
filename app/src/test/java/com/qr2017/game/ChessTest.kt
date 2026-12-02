@@ -231,7 +231,10 @@ class ChessTest {
         val g = empty()
         g.board[idx(3, 4)] = Chess.PAWN     // 白兵在 r=3
         g.board[idx(3, 3)] = -Chess.PAWN    // 黑兵刚走两格到这里（从 r=1 到 r=3）
-        g.setEpForTest(idx(3, 3))           // 记下吃过路兵目标格
+        // epSquare 是**刚走两格那方兵身后那一格** —— 黑兵从 r=1 到 r=3，
+        // 身后是 r=2，也就是白兵斜吃过去会落脚的格子。
+        // 写成 idx(3,3) 就变成“黑兵站的那格”，白兵永远吃不到。
+        g.setEpForTest(idx(2, 3))
         g.turn = Chess.WHITE
 
         val t = targetsOf(g, idx(3, 4))
@@ -277,12 +280,13 @@ class ChessTest {
 
     @Test
     fun `将死就结束`() {
-        // 黑王被逼到角落，白后 + 白王配合将死
+        // 黑王被逼到角落 a8，白后 b7 贴身将军、白王 c6 保护后
+        // （白王换成“离得远”也行，但那样黑王就能吃后了，不是将死）
         val g = empty()
         g.board.fill(0)
         g.board[idx(0, 0)] = -Chess.KING    // 黑王 a8
-        g.board[idx(2, 1)] = Chess.QUEEN    // 白后 b6
-        g.board[idx(7, 4)] = Chess.KING     // 白王（离得远，不干扰）
+        g.board[idx(1, 1)] = Chess.QUEEN    // 白后 b7 —— 贴身在将军
+        g.board[idx(2, 2)] = Chess.KING     // 白王 c6 —— 护住 b7，黑王吃不掉
         g.turn = Chess.BLACK
 
         assertTrue("黑王被将军", g.isInCheck(Chess.BLACK))
@@ -296,7 +300,9 @@ class ChessTest {
         val g = empty()
         g.board.fill(0)
         g.board[idx(0, 0)] = -Chess.KING    // 黑王 a8
-        g.board[idx(2, 2)] = Chess.QUEEN    // 白后 c6 —— 控住 a8 的所有逃格，但不将军
+        // 白后必须在 **b6** 而不是 c6：c6 和 a8 在同一条斜线上，那就是将军了，
+        // 而逼和的前提正是“没被将军却一步也走不了”。
+        g.board[idx(2, 1)] = Chess.QUEEN    // 白后 b6 —— 控住 a7/b8/b7，但不将军
         g.board[idx(7, 4)] = Chess.KING
         g.turn = Chess.BLACK
 
@@ -310,7 +316,7 @@ class ChessTest {
         h.board[idx(7, 4)] = Chess.KING
         h.board[idx(5, 1)] = Chess.QUEEN    // 白后在 b3
         h.turn = Chess.WHITE
-        assertTrue("白后走到 c6 造成逼和", h.move(idx(5, 1), idx(2, 2)))
+        assertTrue("白后走到 b6 造成逼和", h.move(idx(5, 1), idx(2, 1)))
         assertTrue("逼和必须是和棋", h.draw)
         assertEquals("不能判成任何一方赢", 0, h.winner)
     }

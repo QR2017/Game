@@ -194,8 +194,13 @@ class Chess(private val rng: Random = Random.Default) {
             // **必须成对**：试走之后一定要撤回。
             // 第一版只写了一半 —— 没有 undo，棋盘被逐条着法污染，
             // 后面每一条合法性判断都基于一个已经被改坏的盘面。
+            //
+            // 还要注意 `makeForSearch` 会把 turn 翻给对手：
+            // 要判的是“**刚走的那一方**有没有把自己送将”，
+            // 翻完之后的 `-turn` 才是刚走的一方。写成 `turn` 就变成
+            // “对手是不是被我将军”，结果是所有将军着的着法全被判非法。
             val cap = makeForSearch(m)
-            val safe = !isInCheck(turn)
+            val safe = !isInCheck(-turn)
             undoForSearch(m, cap)
             if (safe) out.add(m)
         }
@@ -214,8 +219,9 @@ class Chess(private val rng: Random = Random.Default) {
         val out = ArrayList<Int>(pseudo.size)
         for (m in pseudo) {
             if (fromOf(m) != idx) continue
+            // 同上：`makeForSearch` 翻过 turn，刚走的一方是 `-turn`。
             val cap = makeForSearch(m)
-            val safe = !isInCheck(turn)
+            val safe = !isInCheck(-turn)
             undoForSearch(m, cap)
             if (safe) out.add(toOf(m))
         }
