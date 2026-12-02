@@ -154,6 +154,18 @@ class SpiderActivity : ThemedActivity() {
         saveNow()
     }
 
+    /**
+     * 当前档位对应的存储键。
+     *
+     * [Games.key] 要的是 `Board` 而不是字符串 —— 榜的键统一由 `Games.SPIDER_BOARDS`
+     * 生成，别处不能自己拼 `"spider/s1"` 这种字面量，否则改档位名就漏了旧榜。
+     */
+    private fun boardKey(): String {
+        val board = Games.SPIDER_BOARDS.firstOrNull { it.key == "s$suits" }
+            ?: Games.SPIDER_BOARDS[0]
+        return Games.key(GAME_ID, board)
+    }
+
     // ---------- 档位 ----------
 
     /**
@@ -266,7 +278,7 @@ class SpiderActivity : ThemedActivity() {
         tvRuns.text = "${game.done}/8"
         tvTime.text = "用时 ${elapsedSec()} 秒"
         tvDeals.text = "剩 ${game.dealsLeft()} 次发牌"
-        val best = prefs.best(Games.key(GAME_ID, "s$suits"), lowerIsBetter = false)
+        val best = prefs.best(boardKey(), lowerIsBetter = false)
         tvBest.text = "最高 ${if (best <= 0) "—" else "$best 分"}"
         view.invalidate()
     }
@@ -411,7 +423,7 @@ class SpiderActivity : ThemedActivity() {
         sp.edit().remove("board_$suits").remove("spent_$suits").apply()
 
         val rank = prefs.addRecord(
-            Games.key(GAME_ID, "s$suits"), score, startAt, lowerIsBetter = false
+            boardKey(), score, startAt, lowerIsBetter = false
         )
         refreshLabels()
 

@@ -31,3 +31,9 @@
 [1s] seed=31 WIN have=14/20 elapsed=558s
 [1s] seed=32 WIN have=15/20 elapsed=588s
 [1s] seed=33 WIN have=16/20 elapsed=589s
+[1s] seed=34 WIN have=17/20 elapsed=616s
+[1s] seed=35     have=18/20 elapsed=655s
+[1s] seed=36 WIN have=18/20 elapsed=655s
+[1s] seed=37     have=19/20 elapsed=707s
+[1s] seed=38 WIN have=19/20 elapsed=729s
+[1s] done: [2, 3, 6, 7, 8, 9, 10, 12, 21, 24, 26, 27, 28, 29, 31, 32, 33, 34, 36, 38]

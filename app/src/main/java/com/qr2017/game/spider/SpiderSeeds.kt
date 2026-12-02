@@ -21,7 +21,10 @@ package com.qr2017.game.spider
 object SpiderSeeds {
 
     /** 单花色：几乎局局能赢，表长一些。 */
-    val ONE = intArrayOf(2, 3, 6, 7, 8, 9, 10, 12, 21, 24, 26, 27, 28, 29, 31, 32, 33)
+    val ONE = intArrayOf(
+        2, 3, 6, 7, 8, 9, 10, 12, 21, 24,
+        26, 27, 28, 29, 31, 32, 33, 34, 36, 38
+    )
 
     /** 双花色。 */
     val TWO = intArrayOf()
