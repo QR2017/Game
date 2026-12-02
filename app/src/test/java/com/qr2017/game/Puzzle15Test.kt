@@ -105,10 +105,10 @@ class Puzzle15Test {
         val g = Puzzle15(4)
         // 往左滑（dc = -1）应把空格右边那块推过来；空格在 15，右边没有 -> 不动
         assertFalse(g.moveByDir(0, -1))
-        // 往右滑 -> 空格左边那块（14）被推过来
+        // 往右滑 -> 空格左边那块（15 号牌）被推进空格，空格落到 (3,2)
         assertTrue(g.moveByDir(0, 1))
-        assertEquals(15, g.at(3, 2))
-        assertEquals(0, g.at(3, 3))
+        assertEquals("空格应落到 (3,2)", 0, g.at(3, 2))
+        assertEquals("15 号牌应被推到 (3,3)", 15, g.at(3, 3))
     }
 
     @Test
