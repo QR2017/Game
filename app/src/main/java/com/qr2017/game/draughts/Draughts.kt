@@ -300,6 +300,20 @@ class Draughts(private val rng: Random = Random.Default) {
 
         board[from] = EMPTY
         board[to] = v
+
+        // **必须把被跳过的子拿掉。**
+        //
+        // 漏了这一步时，王会「跳过去再跳回来」反复吃同一颗子：
+        // 每层递归都认为还能吃，递归没有终点，最后 StackOverflowError
+        // 把整个 App 带走（用户看到的是「玩着玩着就退出了」）。
+        // 兵不会暴露这个问题 —— 兵只能往前跳，回不了头，天然终止；
+        // 所以这个 bug 只在**有王**的局里出现，而且往往要下到中盘才碰得上。
+        val dr = to / N - from / N
+        val dc = to % N - from % N
+        if (Math.abs(dr) == 2) {
+            board[(from / N + dr / 2) * N + (from % N + dc / 2)] = EMPTY
+        }
+
         val next = capturesFrom(to)
 
         if (!promoted && next.isNotEmpty()) {

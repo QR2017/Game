@@ -240,4 +240,49 @@ class DraughtsTest {
         assertTrue("这段局面 AI 必须吃子", seq.size > 2)
         assertEquals("从 (5,0) 起跳", idx(5, 0), seq[0])
     }
+
+    /**
+     * 回归：王连跳时把被吃的子也清掉。
+     *
+     * 这个局面的关键点是**王能回头**：(4,3) 吃 (3,4) 落 (2,5)，再吃 (1,4) 落 (0,3)。
+     * 修复前 `collectSequences` 在副本棋盘上推演连跳时没移走被跳过的子，
+     * 于是王可以「跳过去再跳回来」反复吃同一颗，递归永不终止，
+     * 最后 StackOverflowError 直接带走 App —— 用户看到的就是「玩着玩着就退出了」。
+     *
+     * 兵永远不会暴露这个问题（只能往前跳，天然终止），所以这个 bug 只在
+     * 下到有王的局面才会碰见，也就特别难复现。
+     */
+    @Test
+    fun `王连跳不会把被吃的子留在盘上`() {
+        val g = empty(
+            Triple(4, 3, Draughts.RED_KING),
+            Triple(3, 4, Draughts.BLUE_MAN),
+            Triple(1, 4, Draughts.BLUE_MAN),
+            Triple(0, 7, Draughts.BLUE_MAN)
+        )
+        assertTrue(g.move(idx(4, 3), idx(2, 5)))
+        assertEquals("还在连跳，应锁在新位置", idx(2, 5), g.forcedFrom)
+        assertTrue(g.move(idx(2, 5), idx(0, 3)))
+        assertEquals("跳完了该放开", -1, g.forcedFrom)
+        // 原本 3 颗蓝子，吃掉 (3,4) 和 (1,4) 两颗
+        assertEquals("被跳过的子必须真的消失", 1, g.count(Draughts.BLUE))
+        assertEquals(0, g.at(3, 4))
+        assertEquals(0, g.at(1, 4))
+    }
+
+    @Test
+    fun `王连跳的着法序列能正常返回`() {
+        // 同一个局面走 AI：修复前这里会递归到栈溢出（不是断言失败，是整条线程挂掉）
+        val g = empty(
+            Triple(4, 3, Draughts.RED_KING),
+            Triple(3, 4, Draughts.BLUE_MAN),
+            Triple(1, 4, Draughts.BLUE_MAN),
+            Triple(0, 7, Draughts.BLUE_MAN)
+        )
+        val seq = g.aiMove(1, Draughts.RED)
+        assertEquals("(4,3)→(2,5)→(0,3)，吃两颗", 3, seq.size)
+        assertEquals(idx(4, 3), seq[0])
+        assertEquals(idx(2, 5), seq[1])
+        assertEquals(idx(0, 3), seq[2])
+    }
 }
