@@ -107,14 +107,42 @@ class KlotskiView(context: Context) : View(context) {
             fill.color = colorOf(p)
             canvas.drawRoundRect(rect, radius, radius, fill)
 
-            // 棋子名字。曹操字号大一档 —— 它是目标，得一眼看得到
-            if (p.w >= 2 || p.h >= 2) {
-                text.textSize = if (p.id == Klotski.CAO) cell * 0.42f else cell * 0.34f
-                text.color = LABEL
-                val cy = rect.centerY() - (text.descent() + text.ascent()) / 2f
-                canvas.drawText(p.name, rect.centerX(), cy, text)
-            }
+            // 每块都描一道亮边。棋子底色和底盘都是深色，
+            // 不描边的话 1×1 的卒看起来就是背景里的一块阴影 ——
+            // 用户直接把它当成墙了（"我还以为是墙"）。
+            stroke.color = EDGE
+            stroke.strokeWidth = cell * 0.035f
+            canvas.drawRoundRect(rect, radius, radius, stroke)
+
+            // **所有棋子都画字**，包括 1×1 的卒。
+            // 以前只给 2×2 和 2×1 画，卒是一块纯色方块，
+            // 在深色底盘上完全没有"这是一块能拖的棋子"的暗示。
+            text.textSize = cell * sizeOf(p)
+            text.color = LABEL
+            val cy = rect.centerY() - (text.descent() + text.ascent()) / 2f
+            canvas.drawText(labelOf(p), rect.centerX(), cy, text)
         }
+    }
+
+    /**
+     * 棋子上的字。
+     *
+     * 竖将的宽度只有 1 格，写「竖将」会溢出，所以只留一个「将」。
+     * 卒写「卒」—— 两个字在 1×1 里挤不下。
+     */
+    private fun labelOf(p: Klotski.Piece): String = when {
+        p.id == Klotski.CAO -> "曹操"
+        p.w == 2 && p.h == 1 -> "关羽"
+        p.h == 2 -> "将"
+        else -> "卒"
+    }
+
+    /** 字号按棋子的**短板**算，否则竖将在 1 格宽里会超出边界。 */
+    private fun sizeOf(p: Klotski.Piece): Float = when {
+        p.id == Klotski.CAO -> 0.40f
+        p.w == 2 && p.h == 1 -> 0.36f   // 关羽：两字横排
+        p.h == 2 -> 0.46f               // 竖将：一字
+        else -> 0.50f                   // 卒：一字，格子小，得给足
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -205,8 +233,20 @@ class KlotskiView(context: Context) : View(context) {
         const val CAO = 0xFFC0392B.toInt()
         const val WIDE = 0xFF2E86AB.toInt()
         const val TALL = 0xFF6C5CE7.toInt()
-        const val PAWN = 0xFF4E4458.toInt()
-        const val LABEL = 0xFFF2F1F5.toInt()
+
+        /**
+         * 卒的底色。
+         *
+         * 原来是 0xFF4E4458，和底盘 0xFF241F2B 只差一点点亮度 ——
+         * 在手机上就是"背景里的一块暗影"，用户看成了墙。
+         * 现改成暖褐灰：和四个阵营的冷色调区分开，又明显亮于底盘。
+         */
+        const val PAWN = 0xFF9C8AA8.toInt()
+
+        const val LABEL = 0xFFFFFFFF.toInt()
+
+        /** 棋子描边。用半透明白，任何底色上都能浮起来，不需要为每种棋配一个边色。 */
+        const val EDGE = 0x40FFFFFF
         const val EXIT = 0xFFEDC22E.toInt()
     }
 }
