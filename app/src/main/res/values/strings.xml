@@ -27,6 +27,11 @@
     <string name="game_twentyfour">24 点</string>
     <string name="game_breakout">打砖块</string>
     <string name="game_akari">数方</string>
+    <string name="game_skyscraper">摩天楼</string>
+    <string name="game_futoshiki">不等式</string>
+    <string name="game_guessnumber">猜数字</string>
+    <string name="game_whackamole">打地鼠</string>
+    <string name="game_memoryseq">记忆序列</string>
     <string name="game_lightsout">关灯</string>
     <string name="game_maze">走迷宫</string>
     <string name="game_nonogram">数织</string>

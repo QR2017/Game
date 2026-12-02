@@ -39,6 +39,11 @@ object Games {
     const val ID_TWENTYFOUR = "twentyfour"
     const val ID_BREAKOUT = "breakout"
     const val ID_AKARI = "akari"
+    const val ID_SKYSCRAPER = "skyscraper"
+    const val ID_FUTOSHIKI = "futoshiki"
+    const val ID_GUESS = "guessnumber"
+    const val ID_WHACK = "whackamole"
+    const val ID_MEMORYSEQ = "memoryseq"
 
     /**
      * 一个独立榜单。
@@ -217,6 +222,38 @@ object Games {
 
     /** 打砖块只有一个榜（累计得分，跨关累计）。 */
     val BREAKOUT_BOARDS: List<Board> = listOf(Board("", ""))
+
+    /** 摩天楼 / 不等式：三档边长，顺序必须和对应 Activity 的 levels 一致。 */
+    val SKYSCRAPER_BOARDS: List<Board> = listOf(
+        Board("0", "4×4"),
+        Board("1", "5×5"),
+        Board("2", "6×6")
+    )
+    val FUTOSHIKI_BOARDS: List<Board> = listOf(
+        Board("0", "4×4"),
+        Board("1", "5×5"),
+        Board("2", "6×6")
+    )
+
+    /** 猜数字三档位数，顺序必须和 GuessNumberActivity.levels 一致。 */
+    val GUESS_BOARDS: List<Board> = listOf(
+        Board("0", "3 位"),
+        Board("1", "4 位"),
+        Board("2", "5 位")
+    )
+
+    /** 打地鼠三档，顺序必须和 WhackAMoleActivity.levels 一致。 */
+    val WHACK_BOARDS: List<Board> = listOf(
+        Board("0", "3×3"),
+        Board("1", "4×4"),
+        Board("2", "5×5")
+    )
+
+    /** 记忆序列两档，顺序必须和 MemorySequenceActivity.levels 一致。 */
+    val MEMORYSEQ_BOARDS: List<Board> = listOf(
+        Board("0", "4 块"),
+        Board("1", "6 块")
+    )
 
     /** 数方三档尺寸，顺序必须和 AkariActivity.sizes 一致。 */
     val AKARI_BOARDS: List<Board> = listOf(
@@ -454,6 +491,45 @@ object Games {
             "黑格上的数字 = 它上下左右**紧邻**的灯数量，必须精确相等",
             "点白格放灯，再点撤掉；数字对不上时黑格会描红边",
             "每局现生成，多解也算对 —— 只要满足规则就是解开了"
+        ),
+        ID_SKYSCRAPER to listOf(
+            "每行每列把 1..n 各填一次，不许重复",
+            "盘外四周的数字 = 从那个方向看过去**能看见几栋楼**",
+            "矮楼被高楼挡住，只有比前面所有楼都高的才看得见",
+            "点一格从小到大循环，点回 0 就是清空",
+            "同行同列有重复会描红边；整行整列填满才判线索",
+            "每局现生成，多解也算对 —— 满足规则就是解开了"
+        ),
+        ID_FUTOSHIKI to listOf(
+            "每行每列把 1..n 各填一次，不许重复",
+            "格子之间的 `<` `>` 表示这两格的大小关系，必须成立",
+            "不等号只在两格**都填了**之后才判，空着不算错",
+            "点一格从小到大循环，点回 0 就是清空",
+            "填错的格子描红边，违反的不等号变红",
+            "每局现生成，多解也算对"
+        ),
+        ID_GUESS to listOf(
+            "电脑出一个各位数字都不重复的数，你猜它是什么",
+            "每次猜完会回答 **A** 和 **B** 两个数",
+            "**A** = 数字对、位置也对；**B** = 数字对但位置不对",
+            "例：谜底 1234，猜 1324 → 2A2B",
+            "首位不能是 0，各位不能重复，否则先提示你改",
+            "成绩记猜中用了多少次，越少越好"
+        ),
+        ID_WHACK to listOf(
+            "地鼠冒头就点它，点中一只得一分",
+            "一局限时内打中越多越好",
+            "**点空地算漏**，但不扣分，只是记下来给你看",
+            "分数越高冒头越勤、停留时间越短",
+            "同一时刻最多三只同时冒头",
+            "成绩只记打中数，漏点次数不进榜"
+        ),
+        ID_MEMORYSEQ to listOf(
+            "看踏板闪过的顺序，然后照着顺序点回去",
+            "点对一整轮就过关，下一轮序列多一位",
+            "**点错就结束**，成绩是撑到的最长序列长度",
+            "序列越长闪得越快，但有下限，不会快到看不清",
+            "4 块和 6 块两档，各排各的榜"
         )
     )
 
@@ -658,6 +734,36 @@ object Games {
             boards = AKARI_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.akari.AkariActivity::class.java))
+        },
+        Info(
+            ID_SKYSCRAPER, "摩天楼", "每行每列排 1..n，边上数字是能看见几栋", "🏙", "步", true, true,
+            boards = SKYSCRAPER_BOARDS, cat = Cat.PUZZLE
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.skyscraper.SkyscraperActivity::class.java))
+        },
+        Info(
+            ID_FUTOSHIKI, "不等式", "拉丁方，还要让格子间的大小关系成立", "⚖", "步", true, true,
+            boards = FUTOSHIKI_BOARDS, cat = Cat.PUZZLE
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.futoshiki.FutoshikiActivity::class.java))
+        },
+        Info(
+            ID_GUESS, "猜数字", "猜一个不重复的数，靠 A/B 缩小范围", "🎯", "次", true, true,
+            boards = GUESS_BOARDS, cat = Cat.PUZZLE
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.guessnumber.GuessNumberActivity::class.java))
+        },
+        Info(
+            ID_WHACK, "打地鼠", "地鼠冒头就点，限时内打中越多越好", "🔨", "只", false, true,
+            boards = WHACK_BOARDS, cat = Cat.ACTION
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.whackamole.WhackAMoleActivity::class.java))
+        },
+        Info(
+            ID_MEMORYSEQ, "记忆序列", "看它闪的顺序点回去，越往后越长", "🧠", "位", false, true,
+            boards = MEMORYSEQ_BOARDS, cat = Cat.ACTION
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.memoryseq.MemorySequenceActivity::class.java))
         }
     )
 

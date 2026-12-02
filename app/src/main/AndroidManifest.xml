@@ -200,6 +200,21 @@
             android:exported="false"
             android:label="@string/game_akari"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity
+            android:name=".skyscraper.SkyscraperActivity"
+            android:label="@string/game_skyscraper" />
+        <activity
+            android:name=".futoshiki.FutoshikiActivity"
+            android:label="@string/game_futoshiki" />
+        <activity
+            android:name=".guessnumber.GuessNumberActivity"
+            android:label="@string/game_guessnumber" />
+        <activity
+            android:name=".whackamole.WhackAMoleActivity"
+            android:label="@string/game_whackamole" />
+        <activity
+            android:name=".memoryseq.MemorySequenceActivity"
+            android:label="@string/game_memoryseq" />
     </application>
 
 </manifest>
