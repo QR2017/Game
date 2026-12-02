@@ -150,8 +150,30 @@ class Nonogram(val puzzle: Puzzle) {
         return false
     }
 
-    /** 每行每列的线索都被恰好满足。 */
+    /**
+     * 是否解开了。
+     *
+     * ## 口径：只看"涂黑的格子"，不看白格有没有打叉
+     *
+     * 一开始写的是"每行每列没有未知格且线索恰好满足"，CI 直接把这个口径推翻了：
+     * 玩家把黑格全涂对、白格留空，那本来就是对的状态，却判他没过 ——
+     * 15×15 有 225 格，逼人把每个白格都点一遍打叉，这游戏没人玩得下去。
+     *
+     * 现在的判据是：**涂黑的格子集合，恰好等于答案里的黑格集合**。
+     * 多涂一格（白格涂黑）判负，少涂一格也判负，打叉/留空无所谓。
+     * 这跟纸面数织的做法一致 —— 纸上的对勾叉号只是草稿。
+     *
+     * 答案缺失时退回线索判定，保证没有答案的老题目也能玩。
+     */
     fun isSolved(): Boolean {
+        val sol = puzzle.solution
+        if (sol.length == width * height) {
+            for (i in cells.indices) {
+                val shouldFill = sol[i] == '1'
+                if ((cells[i] == FILLED) != shouldFill) return false
+            }
+            return true
+        }
         for (r in 0 until height) if (!rowDone(r)) return false
         for (c in 0 until width) if (!colDone(c)) return false
         return true

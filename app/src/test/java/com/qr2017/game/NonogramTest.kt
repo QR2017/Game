@@ -175,16 +175,19 @@ class NonogramTest {
     fun doneRowDetectedOnlyWhenFullySettled() {
         val p = first(5)
         val g = Nonogram(p)
-        // 按答案涂满第 0 行，但剩下的格子还是"未知"，不算落实
+        // 挑一行线索不是"整行全黑"的：全黑那行涂满就已经没有未知格了，
+        // 拿它测"还有未知格"会误判。第 0 行正好是 [5]，跳过它。
+        val r = (0 until p.height).first { p.rows[it] != listOf(p.width) }
+        // 按答案涂黑该黑的，剩下的格子还是"未知"，不算落实
         for (c in 0 until p.width) {
-            g.set(0, c, if (p.answer(c)) Nonogram.FILLED else Nonogram.UNKNOWN)
+            g.set(r, c, if (p.answer(r * p.width + c)) Nonogram.FILLED else Nonogram.UNKNOWN)
         }
-        assertFalse("还有未知格时不该算落实", g.rowDone(0))
+        assertFalse("还有未知格时不该算落实", g.rowDone(r))
         // 把空位打叉后再看
         for (c in 0 until p.width) {
-            if (!p.answer(c)) g.set(0, c, Nonogram.MARKED)
+            if (!p.answer(r * p.width + c)) g.set(r, c, Nonogram.MARKED)
         }
-        assertTrue("空位打叉后应算落实", g.rowDone(0))
+        assertTrue("空位打叉后应算落实", g.rowDone(r))
     }
 
     // ---------- 提示 ----------
