@@ -91,15 +91,20 @@ class SpiderView(ctx: Context) : View(ctx) {
 
     private fun colX(i: Int) = gapX + i * (cardW + gapX)
 
-    /** 列的叠压步长：牌多时自动收紧，保证最长列也不出屏。 */
+    /**
+     * 列的叠压步长：牌多时自动收紧，保证最长列也不出屏。
+     *
+     * 这个值同时是「每张牌露出来的高度」—— 点数必须画在这条缝里才看得见，
+     * 所以下限不能压得太小，否则牌一多就全成了没字的纸片。
+     */
     private fun stepFor(g: Spider): Float {
         var deepest = 0
         for (i in 0 until Spider.COLS) deepest = max(deepest, g.cols[i].size)
-        if (deepest <= 1) return cardH * 0.30f
+        if (deepest <= 1) return cardH * 0.34f
         // 预留一行（发牌后可能 +1）和底部空间
         val avail = height - topY - cardH - gapX * 2f
         val per = avail / (deepest + 1)
-        return min(cardH * 0.30f, max(cardH * 0.11f, per))
+        return min(cardH * 0.34f, max(cardH * 0.12f, per))
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -173,18 +178,34 @@ class SpiderView(ctx: Context) : View(ctx) {
         // 花色：单花色档位全是黑桃 0 → 红色只出现在 2/4 花色档
         val red = suit == 1 || suit == 3
         text.color = if (red) RED else BLACK
-        text.textSize = cardW * 0.52f
-        canvas.drawText(
-            SpiderDeck.name(card),
-            x + cardW / 2f,
-            y + cardH * 0.60f,
-            text
-        )
+
+        // ## 点数画在哪，决定了这游戏能不能玩
+        //
+        // 牌是竖着叠的，每张只露出顶上 `step` 这一条（最多牌高的 34%）。
+        // 早先点数画在牌高的 60% 处 —— 那是牌的**中间**，永远压在下一张底下，
+        // 于是整列只看得到最底下那张有字，上面全是空白纸条。
+        // 现在按露出高度来定字号并居中在缝里。
+        val band = max(step, cardH * 0.16f)
+        val ts = min(cardW * 0.50f, band * 0.70f)
+        text.textSize = ts
+        val baseline = y + (band + ts * 0.72f) / 2f
+        canvas.drawText(SpiderDeck.name(card), x + cardW / 2f, baseline, text)
 
         // 左上角小花色点：四花色档位靠它区分，比只写字母快
         if (g.suits > 1) {
             fill.color = if (red) RED else BLACK
-            canvas.drawCircle(x + cardW * 0.16f, y + cardH * 0.16f, cardW * 0.055f, fill)
+            canvas.drawCircle(x + cardW * 0.17f, y + band * 0.5f, cardW * 0.055f, fill)
+        }
+
+        // 每列最后一张是整张露着的，再在中间补一个大号点数，一眼看清是什么牌
+        if (k == g.cols[col].size - 1) {
+            text.textSize = cardW * 0.52f
+            canvas.drawText(
+                SpiderDeck.name(card),
+                x + cardW / 2f,
+                y + cardH * 0.66f,
+                text
+            )
         }
     }
 
