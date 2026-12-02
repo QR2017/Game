@@ -306,6 +306,10 @@ class XiangqiTest {
         val g = empty()
         g.board[idx(5, 0)] = Xiangqi.CHARIOT
         g.board[idx(5, 5)] = -Xiangqi.CHARIOT   // 白送
+        // **必须给黑方留一步活棋**。不给的话黑将本来就无处可走，
+        // 所有着法搜出来都是「将死」同分，AI 挑哪个都对，
+        // 这条测试就验不到「它愿不愿意吃车」了。
+        g.board[idx(5, 8)] = -Xiangqi.PAWN
         g.turn = Xiangqi.RED
         val m = g.aiMove(1, Xiangqi.RED)
         assertEquals("应该吃车", idx(5, 5), m % Xiangqi.CELLS)
