@@ -8,3 +8,8 @@ captures/
 .cxx/
 *.apk
 *.aab
+
+# Python
+__pycache__/
+*.pyc
+.openclaw_ci_build.log

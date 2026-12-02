@@ -170,6 +170,36 @@
             android:exported="false"
             android:label="@string/game_bridges"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".freecell.FreeCellActivity"
+            android:exported="false"
+            android:label="@string/game_freecell"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".klondike.KlondikeActivity"
+            android:exported="false"
+            android:label="@string/game_klondike"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".twentyfour.TwentyFourActivity"
+            android:exported="false"
+            android:label="@string/game_twentyfour"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".breakout.BreakoutActivity"
+            android:exported="false"
+            android:label="@string/game_breakout"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".akari.AkariActivity"
+            android:exported="false"
+            android:label="@string/game_akari"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>

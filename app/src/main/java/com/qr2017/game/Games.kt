@@ -34,6 +34,11 @@ object Games {
     const val ID_PEG = "pegsolitaire"
     const val ID_SLITHER = "slither"
     const val ID_SPIDER = "spider"
+    const val ID_FREECELL = "freecell"
+    const val ID_KLONDIKE = "klondike"
+    const val ID_TWENTYFOUR = "twentyfour"
+    const val ID_BREAKOUT = "breakout"
+    const val ID_AKARI = "akari"
 
     /**
      * 一个独立榜单。
@@ -197,6 +202,28 @@ object Games {
      */
     val KLOTSKI_BOARDS: List<Board> =
         KlotskiLayouts.ALL.mapIndexed { i, l -> Board("$i", l.name) }
+
+    /**
+     * 空当接龙 / 纸牌接龙：只有一个榜。
+     *
+     * 两游戏都只发**求解器验证过可解**的种子（见 `tools/card_seed_search.py`），
+     * 所以没有「简单/困难」之分 —— 难度来自牌局本身，不由玩家选。
+     */
+    val FREECELL_BOARDS: List<Board> = listOf(Board("", ""))
+    val KLONDIKE_BOARDS: List<Board> = listOf(Board("", ""))
+
+    /** 24 点只有一个榜（连做多少题）。 */
+    val TWENTYFOUR_BOARDS: List<Board> = listOf(Board("", ""))
+
+    /** 打砖块只有一个榜（累计得分，跨关累计）。 */
+    val BREAKOUT_BOARDS: List<Board> = listOf(Board("", ""))
+
+    /** 数方三档尺寸，顺序必须和 AkariActivity.sizes 一致。 */
+    val AKARI_BOARDS: List<Board> = listOf(
+        Board("0", "5×5"),
+        Board("1", "7×7"),
+        Board("2", "9×9")
+    )
 
     /**
      * 每个游戏的玩法说明。**没有规则的游戏不在这张表里。**
@@ -386,6 +413,47 @@ object Games {
             "点格线：空白 → 画线 → 打叉 → 空白，三态循环",
             "长按格线直接打叉，用来标记「这条肯定不是」",
             "数字变红说明这一格已经不可能满足了"
+        ),
+        ID_FREECELL to listOf(
+            "目标：把 52 张牌按花色从 A 收到 K，四堆都收满",
+            "左上四个**空闲单元**，每格只放一张牌，随时能取回",
+            "每列最下面那张才是「顶牌」，只能整段搬走**降序 + 红黑交替**的连续串",
+            "一次能搬几张受空闲单元和空列数量限制 —— 不够就先腾地方",
+            "空列可以放任何牌（不像接龙只收 K）",
+            "点一列选中能搬的最长一串，再点目标列搬过去",
+            "自动收牌（A 和接得上的顺子）不计步数，成绩只比用时"
+        ),
+        ID_KLONDIKE to listOf(
+            "目标：把 52 张牌按花色从 A 收到 K",
+            "7 列，第一列 1 张、第七列 7 张，**只有最上面一张明牌**",
+            "点左上牌堆翻 1 张到废牌堆；牌堆翻完了可以把废牌堆整体倒回去重来，**次数不限**",
+            "列之间只能搬**降序 + 红黑交替**的整段",
+            "**空列只收 K**（或以 K 开头的整段）—— 这是和空当接龙最大的区别",
+            "明牌搬空后，下面扣着的牌自动翻开",
+            "自动收牌不计步数，成绩只比用时"
+        ),
+        ID_TWENTYFOUR to listOf(
+            "四张牌，用加减乘除算出 24，每张牌恰好用一次",
+            "点一张牌 → 点运算符 → 点另一张牌，两张并成一张结果",
+            "**中间结果可以是分数** —— `4 ÷ (1 − 5÷6)` 这类解法是合法的",
+            "结果不是 24 不会罚你，自己看着换一题就行",
+            "成绩记「连做对多少题」，越多越好，不限时间"
+        ),
+        ID_BREAKOUT to listOf(
+            "左右拖动挡板接球，把砖全打光就进下一关",
+            "点屏幕发球；球掉了扣一条命，三条命用完结束",
+            "**打在挡板边缘角度更斜**，打在正中间就直着弹回 —— 靠这个控制球路",
+            "每两关多一排砖，最多 9 排；第 3 关起中间几排要打两下",
+            "关卡是按公式生成的，**永远有下一关**",
+            "成绩记累计得分，跨关累加，越高越好"
+        ),
+        ID_AKARI to listOf(
+            "在白格上放灯，**把所有白格都照亮**就过关",
+            "一盏灯向上下左右照，遇到黑格或边界就停",
+            "**两盏灯不能互相照到** —— 同一行或同一列、中间没黑格挡住就不行",
+            "黑格上的数字 = 它上下左右**紧邻**的灯数量，必须精确相等",
+            "点白格放灯，再点撤掉；数字对不上时黑格会描红边",
+            "每局现生成，多解也算对 —— 只要满足规则就是解开了"
         )
     )
 
@@ -555,6 +623,41 @@ object Games {
             boards = SPIDER_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.spider.SpiderActivity::class.java))
+        },
+        Info(
+            ID_FREECELL, "空当接龙", "四个空闲单元，搬牌凑满四堆", "🃏", "秒", true, true,
+            cat = Cat.CLASSIC,
+            boards = FREECELL_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.freecell.FreeCellActivity::class.java))
+        },
+        Info(
+            ID_KLONDIKE, "纸牌接龙", "翻牌接龙，空列只收 K", "♠", "秒", true, true,
+            cat = Cat.CLASSIC,
+            boards = KLONDIKE_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.klondike.KlondikeActivity::class.java))
+        },
+        Info(
+            ID_TWENTYFOUR, "24 点", "四张牌算 24，中间结果可以是分数", "🎯", "题", false, true,
+            cat = Cat.PUZZLE,
+            boards = TWENTYFOUR_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.twentyfour.TwentyFourActivity::class.java))
+        },
+        Info(
+            ID_BREAKOUT, "打砖块", "接球打砖，每两关多一排", "🧨", "分", false, true,
+            cat = Cat.ACTION,
+            boards = BREAKOUT_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.breakout.BreakoutActivity::class.java))
+        },
+        Info(
+            ID_AKARI, "数方", "放灯照亮全盘，灯不能互照", "💡", "秒", true, true,
+            cat = Cat.PUZZLE,
+            boards = AKARI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.akari.AkariActivity::class.java))
         }
     )
 

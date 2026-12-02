@@ -22,6 +22,11 @@
     <string name="game_peg">独立钻石</string>
     <string name="game_slither">数回</string>
     <string name="game_spider">蜘蛛纸牌</string>
+    <string name="game_freecell">空当接龙</string>
+    <string name="game_klondike">纸牌接龙</string>
+    <string name="game_twentyfour">24 点</string>
+    <string name="game_breakout">打砖块</string>
+    <string name="game_akari">数方</string>
     <string name="game_lightsout">关灯</string>
     <string name="game_maze">走迷宫</string>
     <string name="game_nonogram">数织</string>
