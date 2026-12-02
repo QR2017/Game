@@ -42,6 +42,20 @@ class GamesTest {
     }
 
     @Test
+    fun `klotski has one board per layout`() {
+        // 12 种布局最少步数从 24 到 117，混在一个榜里没意义
+        val g = Games.byId(Games.ID_KLOTSKI)!!
+        assertEquals(com.qr2017.game.klotski.KlotskiLayouts.total, g.boards.size)
+        assertEquals("klotski/0", Games.keysOf(g).first())
+    }
+
+    @Test
+    fun `sokoban has one board per level`() {
+        val g = Games.byId(Games.ID_SOKOBAN)!!
+        assertEquals(com.qr2017.game.sokoban.SokobanLevels.total, g.boards.size)
+    }
+
+    @Test
     fun `minesweeper boards match activity difficulty count`() {
         // 扫雷界面里的 levels 有三档，榜单分组也必须是三档。
         // 多一档会出现永远空的榜，少一档会有一段成绩无处可存。

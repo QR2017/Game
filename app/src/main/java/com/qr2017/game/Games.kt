@@ -1,6 +1,7 @@
 package com.qr2017.game
 
 import android.content.Intent
+import com.qr2017.game.klotski.KlotskiLayouts
 
 /**
  * 游戏注册表。**加新游戏只改这里一处** ——
@@ -80,10 +81,6 @@ object Games {
         Board("2", "困难")
     )
 
-    /**
-     * 推箱子 10 关，**每关一个榜** —— 第 1 关 5 步和第 10 关 5 步不是一回事。
-     * key 用关卡下标，顺序必须和 SokobanLevels.ALL 一致。
-     */
     /** 连连看四档，用时越短越好。顺序必须和 LinkActivity 的 ROWS/COLS 一致。 */
     val LINK_BOARDS: List<Board> = listOf(
         Board("0", "简单 6×6"),
@@ -92,7 +89,19 @@ object Games {
         Board("3", "困难 10×12")
     )
 
-    val SOKOBAN_BOARDS: List<Board> = (0 until 10).map { Board("$it", "第 ${it + 1} 关") }
+    /**
+     * 推箱子 12 关，**每关一个榜** —— 第 1 关 10 步和第 12 关 19 步不是一回事。
+     * key 用关卡下标，顺序必须和 SokobanLevels.ALL 一致。
+     */
+    val SOKOBAN_BOARDS: List<Board> = (0 until 12).map { Board("$it", "第 ${it + 1} 关") }
+
+    /**
+     * 华容道 12 种布局，**每种一个榜**。
+     * 24 步的「初出茅庐」和 117 步的「横刀立马」放在一个榜里毫无意义。
+     * 顺序必须和 KlotskiLayouts.ALL 一致。
+     */
+    val KLOTSKI_BOARDS: List<Board> =
+        KlotskiLayouts.ALL.mapIndexed { i, l -> Board("$i", l.name) }
 
     val all: List<Info> = listOf(
         Info(ID_2048, "2048", "滑动合并，凑出 2048", "🔢", "分", false, true) { host ->
@@ -134,7 +143,10 @@ object Games {
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.link.LinkActivity::class.java))
         },
-        Info(ID_KLOTSKI, "华容道", "挪开棋子，送曹操出关", "🀄", "步", true, true) { host ->
+        Info(
+            ID_KLOTSKI, "华容道", "挪开棋子，送曹操出关", "🀄", "步", true, true,
+            boards = KLOTSKI_BOARDS
+        ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.klotski.KlotskiActivity::class.java))
         },
         Info(

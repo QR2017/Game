@@ -38,8 +38,7 @@ class TetrisActivity : AppCompatActivity() {
         const val DELAY_REPEAT = 80L
     }
 
-    private lateinit var game: Tetris
-    private lateinit var view: TetrisView
+    private lateinit var game: Tetris    private lateinit var view: TetrisView
     private lateinit var tvScore: TextView
     private lateinit var tvLines: TextView
     private lateinit var tvLevel: TextView
@@ -192,10 +191,30 @@ class TetrisActivity : AppCompatActivity() {
     // ---------- 局面 ----------
 
     /**
-     * 每次进来都是新局，**不恢复上次的盘面**（理由同 2048/扫雷/贪吃蛇：
-     * 玩家点开是想玩一局，不该先看到上次的残局）。
+     * 有没打完的局就接着玩，没有或存档坏了就开新局。
+     *
+     * 0.1.18 曾一律新局，0.1.19 用户要求「没失败就保留进度」。
+     * 堆到顶（over）的局不存，存了下次打开就是个死局。
+     * 恢复后保持暂停，点"开始"才继续下落。
      */
     private fun restoreOrNew() {
+        val saved = getSharedPreferences("tetris", Context.MODE_PRIVATE).getString("board", null)
+        if (saved != null) {
+            val g = Tetris()
+            if (g.deserialize(saved) && !g.over) {
+                ticker.removeCallbacks(tick)
+                running = false
+                paused = true
+                roundRecorded = false
+                roundAt = System.currentTimeMillis()
+                game = g
+                view.game = g
+                view.invalidate()
+                btnPause.text = "开始"
+                refreshLabels()
+                return
+            }
+        }
         startNew()
     }
 
@@ -210,7 +229,11 @@ class TetrisActivity : AppCompatActivity() {
         view.invalidate()
         btnPause.text = "开始"
         refreshLabels()
+        // 新局清掉旧存档，否则"重开"后退出又恢复出上一局的盘
+        sp().edit().remove("board").apply()
     }
+
+    private fun sp() = getSharedPreferences("tetris", Context.MODE_PRIVATE)
 
     private fun refreshLabels() {
         tvScore.text = game.score.toString()
@@ -321,9 +344,14 @@ class TetrisActivity : AppCompatActivity() {
         super.onPause()
         running = false
         ticker.removeCallbacks(tick)
-        // 不存档了（理由见 restoreOrNew）。顺手清掉历史遗留的
-        getSharedPreferences("tetris", Context.MODE_PRIVATE)
-            .edit().remove("board").apply()
+        // **只存没堆到顶的局**。over 的盘面存下来就是死局，下次打开没法玩。
+        // game 是 lateinit，onPause 可能早于 onCreate 里的赋值（极端情况），
+        // 所以先判 isInitialized —— 直接拿它比 null 编不过。
+        if (::game.isInitialized && !game.over) {
+            sp().edit().putString("board", game.serialize()).apply()
+        } else {
+            sp().edit().remove("board").apply()
+        }
     }
 
     override fun onDestroy() {

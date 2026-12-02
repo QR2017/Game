@@ -165,23 +165,56 @@ class GameActivity : AppCompatActivity() {
         view.onWin = { showWin() }
         view.onOver = { showOver() }
 
-        // 每次打开都是新局，不读旧盘面（理由见 onPause）
-        newGame()
+        // 每次打开先看有没有**没失败的**残局，有就接着玩。
+        restoreOrNew()
     }
 
     // ---------- 存档 ----------
 
+    /**
+     * 有残局就接着玩，没有或存档坏了就开新局。
+     *
+     * 0.1.18 曾改成"一律新局"（用户当时报"一打开就是个残局，以为坏了"）。
+     * 0.1.19 用户改主意了：**只要不是玩到失败退出，回来该看到原来的盘**。
+     * 两个诉求不矛盾 —— 差别在于**失败局不住档**：
+     * 用户真正不耐的是"一打开就是个走不动的死盘"，而那正是老版把死盘也存了。
+     */
+    private fun restoreOrNew() {
+        val saved = sp.getString("board", null)
+        if (saved != null) {
+            val b = Board2048(4)
+            if (b.deserialize(saved) && b.canMove()) {
+                // 空盘（一笔没动）不值得恢复，不如直接开新局给两块
+                if (b.tiles.isNotEmpty()) {
+                    board = b
+                    undoSnap = null
+                    roundStart = System.currentTimeMillis()
+                    roundRecorded = false
+                    view.board = b
+                    view.resetAnimState()
+                    view.invalidate()
+                    tvScore.text = b.score.toString()
+                    tvBest.text = maxOf(best(), b.score).toString()
+                    return
+                }
+            }
+        }
+        newGame()
+    }
+
     override fun onPause() {
         super.onPause()
-        // **不再存档**。
+        // **只存还能接着玩的**。
         //
-        // 原来退出即存、下次打开读回。两个问题：
-        // ① 玩家点开游戏是想"玩一局"，结果看到的是上次的残局，
-        //    第一反应是"怎么一打开就输了"——用户明确把它当 bug 报过；
-        // ② 存了就得保证读出来能接着玩，于是 restore() 要额外判 canMove()，
-        //    判完还得区分"死盘"和"坏档"——为一个没人要的功能养一条容易出错的路径。
-        // 直接不存，那条路径连同隐患一起消失。清掉历史遗留的存档。
-        sp.edit().remove("board").apply()
+        // 死盘一律不存 —— 存了就变成「一打开就是个走不动的局面」，
+        // 那正是 0.1.18 用户当成 bug 报的那个现象。
+        // 存了就得能读回来接着玩，所以 restoreOrNew() 也会再判一次 canMove()：
+        // 两道防线都要有，旧版存档可能就是死盘。
+        if (board.canMove() && board.tiles.isNotEmpty() && !roundRecorded) {
+            sp.edit().putString("board", board.serialize()).apply()
+        } else {
+            sp.edit().remove("board").apply()
+        }
     }
 
     private fun newGame() {

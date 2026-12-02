@@ -140,22 +140,32 @@ class KlotskiView(context: Context) : View(context) {
                 val dx = event.x - downX
                 val dy = event.y - downY
 
+                // **半格就挪一格**（注释里的承诺，之前实现却是 `(dx/cell).toInt()`
+                // 向零截断 = 必须拖满一整格）。格宽 80dp 时拖一格要 8mm，
+                // 手指很难拖准，表现为「施不动」。
+                // 四舍五入到最近的整数格，0.5 格就跨过去。
+                // 同时给一个 1.2 格的上限：一次性拖太远不该连跳多格，
+                // 那 2×2 的曹操会一飞而过。
+                fun stepsOf(d: Float): Int {
+                    val raw = d / cell
+                    val n = if (raw >= 0) ((raw + 0.5f).toInt()) else -((-raw + 0.5f).toInt())
+                    return n.coerceIn(-1, 1)
+                }
+
                 // 只认主轴方向：斜着拖时，谁走得远就往谁那条轴上挪。
-                // 两轴都处理的话，2×2 的曹操会被拖成"右一格再下一格"，
-                // 玩家明明只想往右。
-                val stepsX = (dx / cell).toInt()
-                val stepsY = (dy / cell).toInt()
+                val stepsX = stepsOf(dx)
+                val stepsY = stepsOf(dy)
 
                 var moved = false
-                if (abs(stepsX) > 0 && abs(dx) >= abs(dy)) {
-                    // 一格一格挪，中途撞墙就停 —— 一次挪 3 格可能第 2 格就过不去
-                    while (p.c != startC + stepsX) {
+                if (abs(dx) >= abs(dy)) {
+                    // 一格一格挪，中途撞墙就停
+                    while (stepsX != 0 && p.c != startC + stepsX) {
                         val step = if (stepsX > 0) 1 else -1
                         if (!g.move(p.id, 0, step)) break
                         moved = true
                     }
-                } else if (abs(stepsY) > 0) {
-                    while (p.r != startR + stepsY) {
+                } else {
+                    while (stepsY != 0 && p.r != startR + stepsY) {
                         val step = if (stepsY > 0) 1 else -1
                         if (!g.move(p.id, step, 0)) break
                         moved = true

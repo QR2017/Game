@@ -122,6 +122,9 @@ class Sokoban(level: Array<String>) {
         val next = nr * cols + nc
         if (wall[next]) return false
 
+        // 先抓快照再改盘面。**放在所有"能不能走"的判定后面**：
+        // 撞墙/撞两个箱子这种原地不动的，不该进撤销栈 ——
+        // 否则玩家按十次撤销都退不回去，还以为撤销坏了。
         if (boxes.contains(next)) {
             // 前面是箱子：得有空间把箱子推过去
             val br = nr + dr
@@ -131,6 +134,7 @@ class Sokoban(level: Array<String>) {
             if (wall[beyond]) return false
             if (boxes.contains(beyond)) return false   // 两个箱子顶着，推不动
 
+            pushSnap()
             boxes.remove(next)
             boxes.add(beyond)
             player = next
@@ -139,9 +143,16 @@ class Sokoban(level: Array<String>) {
             return true
         }
 
+        pushSnap()
         player = next
         moves++
         return true
+    }
+
+    /** 记一步快照。超过 200 步就丢最老的 —— 一共几十步就能通关，200 够用。 */
+    private fun pushSnap() {
+        history.add(Snap(boxes.toSet(), player, moves, pushes))
+        if (history.size > 200) history.removeAt(0)
     }
 
     /** 按方向名走一步，给键盘用。 */
@@ -159,14 +170,23 @@ class Sokoban(level: Array<String>) {
         player = initialPlayer
         moves = 0
         pushes = 0
+        history.clear()
     }
 
     /**
-     * 「已经推死」的判定 —— 箱子被推进墙角，这一关就再也过不去了。
+     * 「已经推死」的判定。
      *
-     * 只查最明显的两种：角落，以及**贴墙且墙线方向上没有目标**。
-     * 更复杂的死锁（箱子互相挡）不查 —— 查不准反而会误报，
-     * 玩家明明还有解却被提示"死局"，那比不提示更糟。
+     * 三条都是**可证的**，不是猜的：
+     * 1. 墙角：箱子上下有一侧是墙、左右有一侧是墙 —— 两个方向同时锁死。
+     * 2. 贴水平墙且整行无目标：只要上下有一侧是墙，人就**永远站不到那一侧去推**，
+     *    箱子此生只能在这一行左右滑。这一行没目标，就永远放不上目标点。
+     * 3. 贴垂直墙且整列无目标：同理。
+     *
+     * 曾想过“贴墙不一定死”把它们删成只查墙角 —— 那是错的：
+     * 箱子贴了墙就再也推不离那一行/列，是真死局，不是误报。
+     * 真正会让玩家恼的误报是「箱子互相卡住」那种，这里**故意不查**：
+     * 推箱子的死锁判定是 PSPACE 难题，查不全就会误报，
+     * 宁可漏报也不能乱报 —— 误报会让人把还能救的局重开。
      */
     fun isDeadlocked(): Boolean {
         for (b in boxes) {
@@ -177,13 +197,12 @@ class Sokoban(level: Array<String>) {
             val down = isWall((r + 1) * cols + c)
             val left = isWall(r * cols + (c - 1))
             val right = isWall(r * cols + (c + 1))
-            // 角落：上下都堵 / 左右都堵，只要再有一个方向堵就是死角
-            val corner = (up || down) && (left || right)
-            if (corner) return true
 
-            // 贴水平墙：箱子所在行上下有一侧是墙，且这一整行没有目标点
+            // 墙角
+            if ((up || down) && (left || right)) return true
+            // 贴水平墙，且这一行没有目标点
             if ((up || down) && !rowHasGoal(r)) return true
-            // 贴垂直墙：左右有一侧是墙，且这一整列没有目标点
+            // 贴垂直墙，且这一列没有目标点
             if ((left || right) && !colHasGoal(c)) return true
         }
         return false
@@ -196,4 +215,79 @@ class Sokoban(level: Array<String>) {
     /** 盘面指纹，给"悔棋"或重复局面检测用。 */
     fun signature(): String =
         boxes.sorted().joinToString(",") + "|" + player
+
+    /**
+     * 撤销用的历史。**只在推箱子这里加** ——
+     * 它没有"撤销"真的很难玩：一次推错就可能把箱子推进死地，
+     * 只能整关重来。而且它不像华容道/2048 那样能靠分数说话，
+     * 推错一步的代价太高。
+     *
+     * 存的是"每步之前"的 (箱子集合, 玩家位置, 步数, 推动数)，
+     * 撤销时整体换回。栈上限 200，防止玩疯了吃内存。
+     */
+    private data class Snap(val boxes: Set<Int>, val player: Int, val moves: Int, val pushes: Int)
+    private val history = ArrayList<Snap>()
+
+    fun canUndo(): Boolean = history.isNotEmpty()
+
+    /** 撤销一步，成功返回 true。没有历史返回 false。 */
+    fun undo(): Boolean {
+        val s = history.removeLastOrNull() ?: return false
+        boxes.clear()
+        boxes.addAll(s.boxes)
+        player = s.player
+        moves = s.moves
+        pushes = s.pushes
+        return true
+    }
+
+    /**
+     * 存档。格式：`箱1;箱2;...|玩家|步数|推动数`
+     *
+     * 存的是**格子下标**而不是整张地图 —— 地图在 [SokobanLevels] 里是常量，
+     * 复制一份只会多一个可能不同步的东西。玩家换关后读错档才是真灾难。
+     */
+    fun serialize(): String {
+        val sb = StringBuilder()
+        boxes.sorted().joinTo(sb, ";")
+        sb.append('|').append(player)
+        sb.append('|').append(moves)
+        sb.append('|').append(pushes)
+        return sb.toString()
+    }
+
+    /**
+     * 读档。**全部校验通过才动真身** —— 存档是可能被改坏或过期的
+     * （改成新版改了关卡，旧档的箱子位置就跑到墙里了）。
+     * 校验不过就保持原样返回 false，让调用方从新开局开始。
+     */
+    fun deserialize(s: String): Boolean {
+        val parts = s.split('|')
+        if (parts.size != 4) return false
+        val newBoxes = HashSet<Int>()
+        if (parts[0].isNotEmpty()) {
+            for (t in parts[0].split(';')) {
+                val i = t.toIntOrNull() ?: return false
+                if (i !in 0 until rows * cols) return false
+                if (wall[i]) return false
+                newBoxes.add(i)
+            }
+        }
+        val newPlayer = parts[1].toIntOrNull() ?: return false
+        val newMoves = parts[2].toIntOrNull() ?: return false
+        val newPushes = parts[3].toIntOrNull() ?: return false
+        if (newPlayer !in 0 until rows * cols) return false
+        if (wall[newPlayer]) return false
+        // 箱子数和目标数不等说明这档是旧版关卡的，不能用
+        if (newBoxes.size != goal.count { it }) return false
+        if (newBoxes.contains(newPlayer)) return false
+
+        boxes.clear()
+        boxes.addAll(newBoxes)
+        player = newPlayer
+        moves = newMoves
+        pushes = newPushes
+        history.clear()
+        return true
+    }
 }

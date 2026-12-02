@@ -1,6 +1,8 @@
 package com.qr2017.game
 
 import com.qr2017.game.klotski.Klotski
+import com.qr2017.game.klotski.KlotskiLayouts
+import com.qr2017.game.klotski.fromGrid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -199,5 +201,72 @@ class KlotskiTest {
         // 真的挪一格
         g.move(g.at(3, 1)!!.id, 1, 0)
         assertTrue("挪动了，指纹该变", a != g.signature())
+    }
+
+    @Test
+    fun `every layout parses and fills exactly 18 of 20 cells`() {
+        // 布局是手写的字符图，最容易摆错的是「多一个卒」——
+        // 那会让空格只剩 1 个，永远解不开，而且玩的时候完全看不出问题。
+        // fromGrid 里有硬校验，这里只是把它钉成测试。
+        for (l in KlotskiLayouts.ALL) {
+            val g = Klotski.fromGrid(l.name, l.grid)
+            var occupied = 0
+            for (r in 0 until Klotski.ROWS) {
+                for (c in 0 until Klotski.COLS) {
+                    if (g.at(r, c) != null) occupied++
+                }
+            }
+            assertEquals("${l.name} 必须正好占 18 格", 18, occupied)
+            assertEquals("${l.name} 必须 10 个棋子", 10, g.pieces.size)
+            assertEquals("${l.name} 曹操必须是 id 0", 0, g.pieces.first().id)
+            assertFalse("${l.name} 开局不该已解", g.isSolved())
+        }
+    }
+
+    @Test
+    fun `layout names are unique`() {
+        val names = KlotskiLayouts.ALL.map { it.name }
+        assertEquals("布局名不该重复", names.size, names.toSet().size)
+    }
+
+    @Test
+    fun `layouts are ordered from easy to hard`() {
+        // 最少步数由 tools/klotski_check.py 的 BFS 算出，顺序乱了玩家会撞墙
+        val best = KlotskiLayouts.ALL.map { it.best }
+        for (i in 1 until best.size) {
+            assertTrue("第 $i 个布局比前一个简单：$best", best[i] >= best[i - 1])
+        }
+    }
+
+    @Test
+    fun `serialize round trip keeps the position`() {
+        val g = KlotskiLayouts.of(0).let { Klotski.fromGrid(it.name, it.grid) }
+        // 找一个能动的棋子，走两步
+        var moved = 0
+        outer@ for (p in g.pieces) {
+            for ((dr, dc) in listOf(0 to 1, 0 to -1, 1 to 0, -1 to 0)) {
+                if (g.move(p.id, dr, dc)) { moved++; break }
+            }
+            if (moved >= 2) break@outer
+        }
+        assertTrue("这个布局总该有能动的棋子", moved > 0)
+        val saved = g.serialize()
+        val sig = g.signature()
+        val moves = g.moves
+
+        val h = KlotskiLayouts.of(0).let { Klotski.fromGrid(it.name, it.grid) }
+        assertTrue("读档应该成功", h.deserialize(saved))
+        assertEquals("读档后盘面必须一样", sig, h.signature())
+        assertEquals("读档后步数必须一样", moves, h.moves)
+    }
+
+    @Test
+    fun `deserialize rejects a save from another layout`() {
+        // 布局改过之后旧存档会残留。棋子数量对不上就该拒绝，
+        // 硬塞进去会得到一个叠着两个棋子的烂盘面。
+        val g = KlotskiLayouts.of(0).let { Klotski.fromGrid(it.name, it.grid) }
+        assertFalse("字段数不对要拒绝", g.deserialize("1,1|3"))
+        assertFalse("坐标越界要拒绝", g.deserialize("9,9;9,9;9,9;9,9;9,9;9,9;9,9;9,9;9,9;9,9|1"))
+        assertFalse("棋子数量不对要拒绝", g.deserialize("1,1|1"))
     }
 }

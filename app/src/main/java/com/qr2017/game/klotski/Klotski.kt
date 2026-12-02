@@ -86,6 +86,12 @@ class Klotski {
         pieces.add(p)
     }
 
+    /** 给 [KlotskiLayouts] 的解析器用：按形状新建一个棋子并放到指定位置。 */
+    fun addPublic(w: Int, h: Int, name: String, r: Int, c: Int) {
+        val id = pieces.size
+        add(Piece(id, w, h, name), r, c)
+    }
+
     fun piece(id: Int): Piece? = pieces.firstOrNull { it.id == id }
 
     fun cao(): Piece? = piece(CAO)
@@ -157,6 +163,60 @@ class Klotski {
         val g = classic()
         pieces.addAll(g.pieces)
         moves = 0
+    }
+
+    /**
+     * 存档。只存坐标和步数，**棋子形状名不存** ——
+     * 形状由布局决定，读档时从当前布局重建棋子，再把坐标盖上去。
+     * 存了名字就等于存了两份可能不一致的东西。
+     *
+     * 格式：`r,c;r,c;...|moves`，顺序与解析出的棋子一致。
+     */
+    fun serialize(): String {
+        val sb = StringBuilder()
+        pieces.joinTo(sb, ";") { "${it.r},${it.c}" }
+        sb.append('|').append(moves)
+        return sb.toString()
+    }
+
+    /**
+     * 读档。**棋子数量或形状对不上就拒绝** —— 那说明存档是旧布局的，
+     * 硬塞进去会得到一个叠着两个棋子的烂盘面。
+     */
+    fun deserialize(s: String): Boolean {
+        val parts = s.split('|')
+        if (parts.size != 2) return false
+        val coords = if (parts[0].isEmpty()) emptyList() else parts[0].split(';')
+        if (coords.size != pieces.size) return false
+        val newMoves = parts[1].toIntOrNull() ?: return false
+        if (newMoves < 0) return false
+
+        val parsed = ArrayList<Pair<Int, Int>>(coords.size)
+        for (t in coords) {
+            val rc = t.split(',')
+            if (rc.size != 2) return false
+            val r = rc[0].toIntOrNull() ?: return false
+            val c = rc[1].toIntOrNull() ?: return false
+            parsed.add(r to c)
+        }
+
+        // 先校验整盘无重叠、无越界，**全部通过才改真身**
+        val used = Array(ROWS) { BooleanArray(COLS) }
+        for ((i, rc) in parsed.withIndex()) {
+            val p = pieces[i]
+            val (r, c) = rc
+            if (r < 0 || c < 0 || r + p.h > ROWS || c + p.w > COLS) return false
+            for (rr in r until r + p.h) for (cc in c until c + p.w) {
+                if (used[rr][cc]) return false
+                used[rr][cc] = true
+            }
+        }
+        for ((i, rc) in parsed.withIndex()) {
+            pieces[i].r = rc.first
+            pieces[i].c = rc.second
+        }
+        moves = newMoves
+        return true
     }
 
     /**

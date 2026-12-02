@@ -175,19 +175,28 @@ class SnakeActivity : AppCompatActivity() {
     // ---------- 生命周期 ----------
 
     /**
-     * 每次进来都是新局，**不恢复上次的盘面**。
+     * 有没打完的局就接着玩，没有或存档坏了就开新局。
      *
-     * 原来会读回没打完的局。但和 2048/扫雷 是同一个问题：
-     * 玩家点开游戏是想"玩一局"，结果一进来就是上次的残局，
-     * 还得再点一次"继续"才动。蛇这种游戏尤其怪 ——
-     * 它没有"跨天存档"的价值，只有"当下这一局"。
+     * 0.1.18 曾改成"一律新局"，0.1.19 用户要求「没失败就保留进度」。
+     * 关键是**失败局不存档**：撞死之后存下来，下次打开就是一条死蛇。
+     * 恢复后**保持暂停**，玩家点"开始"才走 —— 一进来就开跑，人还没准备好就撞了。
      */
     private fun restoreOrNew() {
-        snake = Snake()
-        view.snake = snake
-        paused = true
-        btnPause.text = "开始"
-        tvState.text = "准备"
+        val saved = sp.getString("board", null)
+        if (saved != null) {
+            val s = Snake()
+            if (s.deserialize(saved) && s.state == SnakeState.PLAYING) {
+                snake = s
+                view.snake = s
+                paused = true
+                btnPause.text = "开始"
+                tvState.text = "继续上局"
+                tvScore.text = s.score.toString()
+                view.invalidate()
+                return
+            }
+        }
+        newGame()
     }
 
     private fun startGame() {
@@ -226,6 +235,8 @@ class SnakeActivity : AppCompatActivity() {
         tvBest.text = bestLabel(best())
         tvState.text = "准备"
         btnPause.text = "开始"
+        // 新局清掉旧存档，否则点"再来一局"退出后又恢复出上一局
+        sp.edit().remove("board").apply()
     }
 
     /**
@@ -289,8 +300,13 @@ class SnakeActivity : AppCompatActivity() {
         super.onPause()
         running = false
         ticker.removeCallbacks(tick)
-        // 不存档了（理由见 restoreOrNew）。顺手清掉历史遗留的，别留在机器上
-        sp.edit().remove("board").apply()
+        // **只存还活着的局**。撞死、通关都不存 ——
+        // 存了下次打开就是一条死蛇/已通关的盘面，玩家会以为游戏坏了。
+        if (snake.state == SnakeState.PLAYING) {
+            sp.edit().putString("board", snake.serialize()).apply()
+        } else {
+            sp.edit().remove("board").apply()
+        }
     }
 
     /**

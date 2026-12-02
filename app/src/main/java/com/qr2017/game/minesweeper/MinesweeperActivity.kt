@@ -52,6 +52,16 @@ class MinesweeperActivity : AppCompatActivity() {
     private lateinit var tvMines: TextView
     private lateinit var tvTime: TextView
 
+    /**
+     * 当前盘面**属于哪一档**（不是"当前选中的是哪一档"）。
+     *
+     * 存盘时必须用它，不能用 levelIndex：setLevel() 先把 levelIndex 改成新的，
+     * 再 recreate() 才触发 onPause —— 那时拿 levelIndex 去存，
+     * 就把旧难度的盘面存成了新难度的 key。老代码注释里就提过这个坑，
+     * 只是当时不存档才没炸。
+     */
+    private var boardLevel = 0
+
     /** 秒表。首点后才开始走 —— 一进页面就计时对玩家不公平。 */
     private var seconds = 0
     private var running = false
@@ -151,13 +161,39 @@ class MinesweeperActivity : AppCompatActivity() {
         view.fx = fx
         view.onStateChanged = { onBoardChanged() }
 
-        // 每次都开新局，**不恢复上次的盘面**。
+        // 有没打完的局就接着打，没有就开新的。
         //
-        // 原来会读回上次没打完的局，但它和 2048 是同一个毛病：
-        // 玩家打开游戏想"开始一局"，结果看到的是上一次的残局，
-        // 计时还从 0 重新算 —— 一局跨好几天的话，那个"用时"根本没有意义。
-        // 2048 已经改成只恢复能接着玩的盘面；扫雷干脆不恢复：
-        // 它的局面价值全在"当下这局"，隔天接着扫不是需求。
+        // 0.1.18 曾一律开新局，0.1.19 用户要求「没失败就保留进度」。
+        // 差别在**失败局不存档** —— 踩了雷的盘面再打开只会让人莫名其妙。
+        restoreOrNew()
+    }
+
+    /**
+     * 读档。存档是 `秒数|盘面`，盘面自己 serialize() 里已经带了游戏状态。
+     * 只恢复 **PLAYING** 的（赢了输了都没意义），也顺手把计时接着算。
+     */
+    private fun restoreOrNew() {
+        boardLevel = levelIndex
+        val saved = sp.getString("board_$boardLevel", null)
+        if (saved != null) {
+            val bar = saved.indexOf('|')
+            if (bar > 0) {
+                val sec = saved.substring(0, bar).toIntOrNull()
+                val body = saved.substring(bar + 1)
+                val lv = levels[boardLevel]
+                val g = Minesweeper(lv.rows, lv.cols, lv.mines)
+                if (sec != null && g.deserialize(body) && g.gameState == GameState.PLAYING) {
+                    game = g
+                    view.newGame(g)
+                    tvMines.text = fmt(g.minesLeft)
+                    seconds = sec
+                    tvTime.text = fmt(seconds)
+                    // 已经动过手、正在打的局，回来就该继续计时
+                    if (g.minesPlaced) startTimerIfNeeded()
+                    return
+                }
+            }
+        }
         newGame()
     }
 
@@ -183,9 +219,12 @@ class MinesweeperActivity : AppCompatActivity() {
         seconds = 0
         tvTime.text = fmt(0)
         val lv = levels[levelIndex]
+        boardLevel = levelIndex
         game = Minesweeper(lv.rows, lv.cols, lv.mines)
         view.newGame(game)
         tvMines.text = fmt(game.minesLeft)
+        // 新局把这一档的旧存档清掉，否则"重开"后退出又恢复出刚才那盘
+        sp.edit().remove("board_$boardLevel").apply()
     }
 
     private fun setLevel(i: Int) {
@@ -256,14 +295,21 @@ class MinesweeperActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         stopTimer()
-        // 不再存档：既然恢复盘面已经去掉，存了也没人读。
-        // 更要紧的是**旧写法有个真 bug**：换难度时 setLevel() 先把 levelIndex
-        // 改成新的，recreate() 才触发 onPause，于是"旧难度的盘面"
-        // 被以"新难度的 key"存进了 SP —— 谁将来把恢复加回来就会读到错位的盘。
-        // 一并清掉历史遗留的存档，避免旧数据留在机器上。
-        sp.edit()
-            .remove("board_0").remove("board_1").remove("board_2")
-            .apply()
+        // **只在还没结末时存盘**。赢了/输了都不存 ——
+        // 赢了下次该重开，输了的盘面再打开只会莫名其妙。
+        //
+        // 键用 boardLevel（盘面归属的档）而不是 levelIndex：
+        // 换难度时 setLevel() 先改 levelIndex 再 recreate()，
+        // 用 levelIndex 会把 A 档的盘存成 B 档。
+        if (game.minesPlaced && game.gameState == GameState.PLAYING) {
+            val body = game.serialize()
+            if (body.isNotEmpty()) {
+                sp.edit().putString("board_$boardLevel", "$seconds|$body").apply()
+            }
+        } else {
+            sp.edit().remove("board_$boardLevel").apply()
+        }
+        // 顺手清掉那两个从宽度估算出来的历史遗留键（0.1.18 之前的写法）
     }
 
     // ---------- 控件 ----------

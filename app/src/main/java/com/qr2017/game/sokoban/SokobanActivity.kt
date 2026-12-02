@@ -20,8 +20,8 @@ import com.qr2017.game.core.Prefs
 /**
  * 推箱子。
  *
- * 10 关内置，成绩用「步数」。
- * 每关一个榜 —— 第 1 关 5 步和第 10 关 5 步没法比。
+ * 12 关内置，成绩用「步数」。
+ * 每关一个榜 —— 第 1 关 10 步和第 12 关 19 步没法比。
  */
 class SokobanActivity : AppCompatActivity() {
 
@@ -67,8 +67,8 @@ class SokobanActivity : AppCompatActivity() {
         header.addView(tvLevel, weight())
         root.addView(header)
 
-        // ---------- 关卡选择 ----------
-        // 10 关用一排会挤，直接做「上一关 / 下一关」两个按钮，
+        // ---------- 导航 ----------
+        // 12 关用一排会挤，直接做「上一关 / 下一关」两个按钮，
         // 比一堆小方块好点，也不占高度
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -76,6 +76,7 @@ class SokobanActivity : AppCompatActivity() {
         }
         nav.addView(navBtn("‹ 上一关") { switchLevel(-1) }, weightWithGap())
         nav.addView(navBtn("重来") { restartLevel() }, weightWithGap())
+        nav.addView(navBtn("撤销") { undo() }, weightWithGap())
         nav.addView(navBtn("下一关 ›") { switchLevel(1) }, weightWithGap())
         root.addView(nav)
 
@@ -121,6 +122,24 @@ class SokobanActivity : AppCompatActivity() {
         fx.release()
     }
 
+    override fun onPause() {
+        super.onPause()
+        // **只存还能接着玩、且真的动过的局**。
+        // 通关了不存（下次重打），一开局没动也不存（存了也没意义）。
+        saveCurrent()
+    }
+
+    private fun undo() {
+        if (!game.canUndo()) {
+            toast("没得撤了")
+            return
+        }
+        game.undo()
+        deadlockWarned = false
+        tvMoves.text = "步数 ${game.moves}"
+        view.invalidate()
+    }
+
     // ---------- 逻辑 ----------
 
     private fun onStep() {
@@ -145,8 +164,10 @@ class SokobanActivity : AppCompatActivity() {
         if (solved) return
         solved = true
         fx.beep(Fx.Kind.SCORE)
+        // 通关了就把存档清掉，下次进来是新局
+        sp.edit().remove("board_$levelIndex").apply()
 
-        // 每关一个榜：第 1 关 5 步和第 10 关 5 步不是一回事
+        // 每关一个榜：第 1 关 10 步和第 12 关 19 步不是一回事
         val rank = if (game.moves > 0)
             prefs.addRecord(
                 "$GAME_ID/$levelIndex", game.moves, roundAt, lowerIsBetter = true
@@ -174,12 +195,25 @@ class SokobanActivity : AppCompatActivity() {
             toast(if (delta > 0) "已经是最后一关" else "已经是第一关")
             return
         }
+        // **先存当前关的进度再走**。不存的话，点"下一关"再退回来，
+        // 刚推了二十步的箱子就没了 —— 而用户要的正是"回来接着推"。
+        saveCurrent()
         levelIndex = next
         sp.edit().putInt("level", levelIndex).apply()
         loadLevel()
     }
 
+    private fun saveCurrent() {
+        if (!::game.isInitialized) return
+        if (!solved && game.moves > 0 && !game.isSolved()) {
+            sp.edit().putString("board_$levelIndex", game.serialize()).apply()
+        } else {
+            sp.edit().remove("board_$levelIndex").apply()
+        }
+    }
+
     private fun restartLevel() {
+        sp.edit().remove("board_$levelIndex").apply()
         loadLevel()
     }
 
@@ -189,10 +223,18 @@ class SokobanActivity : AppCompatActivity() {
         roundAt = System.currentTimeMillis()
         val lv = SokobanLevels.of(levelIndex)
         game = Sokoban(lv.map)
+        // 有残局就接着推。**只认没通关、且箱子数对得上的**，
+        // 读档失败就当新局 —— 关卡改过之后旧存档可能已经对不上了。
+        val saved = sp.getString("board_$levelIndex", null)
+        if (saved != null && game.deserialize(saved) && !game.isSolved()) {
+            // 读回来的步数接着算
+        } else {
+            game.reset()
+        }
         view.game = game
         view.requestLayout()
         view.invalidate()
-        tvMoves.text = "步数 0"
+        tvMoves.text = "步数 ${game.moves}"
         val best = prefs.best("$GAME_ID/$levelIndex", lowerIsBetter = true)
         val bestText = if (best == Int.MAX_VALUE || best <= 0) "—" else "$best"
         tvLevel.text = "${lv.name} · 最好 $bestText"

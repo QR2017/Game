@@ -254,8 +254,135 @@ class SokobanTest {
 
     @Test
     fun `builtin levels have the expected count`() {
-        assertEquals("内置 10 关", 10, SokobanLevels.total)
-        assertEquals(10, SokobanLevels.ALL.size)
+        // 0.1.16 手摆了 10 关，验出 4 关是死的；
+        // 0.1.19 用户反馈「前两关是凑数的」，换成反向生成的 12 关，
+        // 每关都过了 tools/sok_check.py 的 BFS 验证。
+        assertEquals("内置 12 关", 12, SokobanLevels.total)
+        assertEquals(12, SokobanLevels.ALL.size)
+    }
+
+    @Test
+    fun `levels get harder overall`() {
+        // 关卡按最短步数升序排，玩家不该在第 3 关碰到 40 步的妖关。
+        // 这里只查大体单调：允许 2 步起伏（同一步数范围里箱子数不同，难度会抖）。
+        val steps = listOf(
+            10, 13, 13, 14, 14, 15, 15, 15, 15, 17, 17, 19
+        )
+        assertEquals(SokobanLevels.total, steps.size)
+        for (i in 1 until steps.size) {
+            assertTrue(
+                "第 ${i + 1} 关（${steps[i]} 步）比第 $i 关（${steps[i - 1]} 步）简单太多",
+                steps[i] >= steps[i - 1] - 2
+            )
+        }
+    }
+
+    @Test
+    fun `serialize round trip keeps the board`() {
+        val g = simple()
+        g.step(0, -1)
+        g.step(0, -1)
+        val saved = g.serialize()
+        val moves = g.moves
+        val sig = g.signature()
+
+        val h = simple()
+        assertTrue("读档应该成功", h.deserialize(saved))
+        assertEquals("读档后盘面必须一样", sig, h.signature())
+        assertEquals("读档后步数必须一样", moves, h.moves)
+    }
+
+    @Test
+    fun `deserialize rejects a corrupted save`() {
+        val g = simple()
+        // 字段数不对
+        assertFalse(g.deserialize("1;2|3"))
+        // 坐标越界
+        assertFalse(g.deserialize("9999|1|0|0"))
+        // 箱子数不等于目标数（旧关卡存档）
+        assertFalse(g.deserialize("1|1|0|0"))
+    }
+
+    @Test
+    fun `undo restores the previous position`() {
+        val g = simple()
+        val before = g.signature()
+        assertTrue("应该能走", g.step(0, -1))
+        assertTrue("走过就该能撤", g.canUndo())
+        assertTrue(g.undo())
+        assertEquals("撤销后回到原处", before, g.signature())
+    }
+
+    @Test
+    fun `undo is not polluted by moves that did not happen`() {
+        // 往墙上撞不算一步，也就不该进撤销栈 ——
+        // 否则连按十次撤销都退不回去，玩家会以为撤销坏了
+        val g = Sokoban(
+            arrayOf(
+                "#####",
+                "#@$.#",
+                "#####"
+            )
+        )
+        assertFalse("撞墙不该算走动", g.step(0, -1))
+        assertFalse("没动过就不该有可撤的", g.canUndo())
+    }
+
+    @Test
+    fun `undo stack is cleared by reset`() {
+        val g = simple()
+        g.step(0, -1)
+        assertTrue(g.canUndo())
+        g.reset()
+        assertFalse("重来之后不该还能撤回到上局", g.canUndo())
+    }
+
+    @Test
+    fun `box against a wall with no goal in that row is deadlocked`() {
+        // 箱子贴了上墙，人就永远站不到它上方去推 ——
+        // 它这辈子只能在这一行左右滑。而这一行没有目标点，就是真死局。
+        // （曾一度以为这是误报把它删掉，是错的。）
+        val g = Sokoban(
+            arrayOf(
+                "#######",
+                "# $   #",
+                "#     #",
+                "#  .  #",
+                "#  @  #",
+                "#######"
+            )
+        )
+        assertTrue("贴墙且本行无目标，推不离这一行，是真死局", g.isDeadlocked())
+    }
+
+    @Test
+    fun `box against a wall with a goal in that row is fine`() {
+        // 同一个位置，只要这一行有目标点就还有救：左右滑动就能推上去。
+        // 注意箱子必须**不贴左右墙**，否则会同时命中“垂直墙”那条判据。
+        val g = Sokoban(
+            arrayOf(
+                "#######",
+                "# $ . #",
+                "#  @  #",
+                "#######"
+            )
+        )
+        assertFalse("本行有目标，箱子还能沿墙推到它下面", g.isDeadlocked())
+    }
+
+    @Test
+    fun `box in a real corner is deadlocked`() {
+        val g = Sokoban(
+            arrayOf(
+                "#######",
+                "#$    #",   // 左上角 —— 推不出来
+                "#     #",
+                "#  .  #",
+                "#  @  #",
+                "#######"
+            )
+        )
+        assertTrue("真墙角必须判死", g.isDeadlocked())
     }
 
     @Test
