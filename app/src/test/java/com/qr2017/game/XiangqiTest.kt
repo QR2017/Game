@@ -25,12 +25,15 @@ class XiangqiTest {
      * 一开始两个帅都放第 4 列，结果开局就是「飞将」——
      * 红方一直处于被将军状态，`targetsFrom` 把几乎所有着法都过滤成空，
      * 一整组测试等于什么都没验。
+     *
+     * 黑将改放 (0,0)：**不在九宫里是故意的**。只要黑将落在 3~5 列，
+     * 红帅走到那列就会「飞将」，测红帅活动范围时总是少一个格。
      */
     private fun empty(vararg pieces: Triple<Int, Int, Int>): Xiangqi {
         val g = Xiangqi()
         g.board.fill(0)
         g.board[idx(9, 4)] = Xiangqi.KING          // 红帅
-        g.board[idx(0, 3)] = -Xiangqi.KING         // 黑将（另一列，避免照面）
+        g.board[idx(0, 0)] = -Xiangqi.KING         // 黑将（不在九宫，也不与红帅同列）
         for ((r, c, v) in pieces) g.board[idx(r, c)] = v
         return g
     }
@@ -211,12 +214,13 @@ class XiangqiTest {
     @Test
     fun `黑卒方向相反`() {
         val g = empty()
-        g.board[idx(3, 0)] = -Xiangqi.PAWN       // 黑卒已过河（r>=5 才是黑方半场，r=3 已过河）
-        // 黑卒向下（r 增大）
+        // 黑卒过河 = **r >= 5**（黑方自己半场是 r <= 4，往下走才过河）
+        g.board[idx(5, 0)] = -Xiangqi.PAWN
         g.turn = Xiangqi.BLACK
-        val t = targetsOf(g, idx(3, 0))
-        assertTrue("黑卒向下", t.contains(idx(4, 0)))
-        assertTrue("过河能横走", t.contains(idx(3, 1)))
+        val t = targetsOf(g, idx(5, 0))
+        assertTrue("黑卒向下", t.contains(idx(6, 0)))
+        assertFalse("不能回头", t.contains(idx(4, 0)))
+        assertTrue("过河能横走", t.contains(idx(5, 1)))
     }
 
     @Test
