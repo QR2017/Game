@@ -34,9 +34,14 @@ class OthelloActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "othello"
+
+        /** 「双人」在第 4 档：电脑不参与，两个真人轮流下。 */
+        const val TWO_PLAYER = 3
     }
 
-    private val levelNames = listOf("简单", "普通", "困难")
+    private val levelNames = listOf("简单", "普通", "困难", "双人")
+
+    private val twoPlayer get() = levelIndex == TWO_PLAYER
 
     private var levelIndex = 1
     private lateinit var game: Othello
@@ -44,6 +49,7 @@ class OthelloActivity : ThemedActivity() {
     private lateinit var tvStatus: TextView
     private lateinit var tvScore: TextView
     private lateinit var tvBest: TextView
+    private lateinit var tvHint: TextView
     private val chips = ArrayList<TextView>()
 
     private val sp by lazy { getSharedPreferences("othello", Context.MODE_PRIVATE) }
@@ -87,7 +93,13 @@ class OthelloActivity : ThemedActivity() {
         for ((i, name) in levelNames.withIndex()) {
             val c = chip(name) { setLevel(i) }
             chips.add(c)
-            row.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(
+                c,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    // 前三档是 AI 难度，最后一个换玩法 —— 留个空隙把它们分开
+                    if (i == TWO_PLAYER - 1) rightMargin = dp(10)
+                }
+            )
         }
         root.addView(row)
 
@@ -117,13 +129,14 @@ class OthelloActivity : ThemedActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         )
 
-        root.addView(TextView(this).apply {
+        tvHint = TextView(this).apply {
             text = "你执黑先行 · 夹住对方棋子才会翻面"
             setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(6), 0, dp(10))
-        })
+        }
+        root.addView(tvHint)
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -134,6 +147,7 @@ class OthelloActivity : ThemedActivity() {
 
         restoreOrNew()
         refreshChips()
+        refreshHint()
     }
 
     override fun onPause() {
@@ -166,7 +180,8 @@ class OthelloActivity : ThemedActivity() {
             view.game = game
             view.markLast(sp.getInt("last_r", -1), sp.getInt("last_c", -1))
             refreshLabels()
-            if (game.turn == Othello.WHITE) aiTurn()
+            // 存档时可能正好轮到 AI。双人模式没有 AI，谁存谁接着走。
+            if (!twoPlayer && game.turn == Othello.WHITE) aiTurn()
         } else {
             newGame()
         }
@@ -184,8 +199,10 @@ class OthelloActivity : ThemedActivity() {
     }
 
     private fun onTap(r: Int, c: Int) {
-        if (finished || game.isOver || game.turn != Othello.BLACK) return
-        val flips = game.flips(r, c, Othello.BLACK)
+        if (finished || game.isOver) return
+        // 单人模式玩家固定执黑；双人模式轮到谁就谁点
+        if (!twoPlayer && game.turn != Othello.BLACK) return
+        val flips = game.flips(r, c, game.turn)
         if (flips.isEmpty()) {
             // 点了个不合法的位置：不惩罚，只是提示一下，不然像卡了
             tvStatus.text = "这里夹不住子，换个位置"
@@ -198,7 +215,12 @@ class OthelloActivity : ThemedActivity() {
         fx.buzz(8)
         refreshLabels()
         if (settle()) return
-        if (game.turn == Othello.WHITE) aiTurn()
+        // 双人模式没有 AI；单人模式下白方是电脑
+        if (!twoPlayer && game.turn == Othello.WHITE) aiTurn()
+        else if (twoPlayer && game.lastSkipped != 0 && !game.isOver) {
+            // 双人模式下如果一方无子可下被跳过，得说清楚，否则像对方卡了
+            tvStatus.text = "黑方无子可下，白方接着下"
+        }
     }
 
     private fun aiTurn() {
@@ -238,6 +260,25 @@ class OthelloActivity : ThemedActivity() {
         val w = game.count(Othello.WHITE)
         val win = game.winner()
 
+        // 双人模式：两个真人下完的棋，成绩记谁头上都说不清 —— 只报结果不记分
+        if (twoPlayer) {
+            fx.beep(Fx.Kind.SCORE)
+            AlertDialog.Builder(this)
+                .setTitle(
+                    when (win) {
+                        Othello.BLACK -> "黑棋赢"
+                        Othello.WHITE -> "白棋赢"
+                        else -> "平局"
+                    }
+                )
+                .setMessage("$b : $w。再来一局？")
+                .setCancelable(false)
+                .setNegativeButton("退出") { _, _ -> finish() }
+                .setPositiveButton("再来") { _, _ -> newGame() }
+                .show()
+            return true
+        }
+
         if (win == Othello.BLACK) {
             fx.beep(Fx.Kind.SCORE)
             val diff = b - w
@@ -267,16 +308,28 @@ class OthelloActivity : ThemedActivity() {
     }
 
     private fun refreshLabels() {
-        tvStatus.text = when {
-            game.isOver && game.winner() == Othello.BLACK -> "你赢了"
-            game.isOver && game.winner() == Othello.WHITE -> "AI 赢了"
-            game.isOver -> "平局"
-            game.turn == Othello.BLACK -> "轮到你"
-            else -> "AI 思考中…"
+        if (twoPlayer) {
+            tvStatus.text = when {
+                game.isOver && game.winner() == Othello.BLACK -> "黑棋赢"
+                game.isOver && game.winner() == Othello.WHITE -> "白棋赢"
+                game.isOver -> "平局"
+                game.turn == Othello.BLACK -> "轮到黑棋"
+                else -> "轮到白棋"
+            }
+            // 两个人共用一台手机，成绩记谁头上都说不清，干脆不记
+            tvBest.text = "双人同屏 · 不计成绩"
+        } else {
+            tvStatus.text = when {
+                game.isOver && game.winner() == Othello.BLACK -> "你赢了"
+                game.isOver && game.winner() == Othello.WHITE -> "AI 赢了"
+                game.isOver -> "平局"
+                game.turn == Othello.BLACK -> "轮到你"
+                else -> "AI 思考中…"
+            }
+            val best = prefs.best(boardKey(), lowerIsBetter = false)
+            tvBest.text = "最好赢 ${if (best == Int.MIN_VALUE || best <= 0) "—" else "$best 子"}"
         }
         tvScore.text = "● ${game.count(Othello.BLACK)}   ○ ${game.count(Othello.WHITE)}"
-        val best = prefs.best(boardKey(), lowerIsBetter = false)
-        tvBest.text = "最好赢 ${if (best == Int.MIN_VALUE || best <= 0) "—" else "$best 子"}"
     }
 
     private fun setLevel(i: Int) {
@@ -286,12 +339,33 @@ class OthelloActivity : ThemedActivity() {
         }
         levelIndex = i
         sp.edit().putInt("level", i).apply()
+        refreshHint()
         restoreOrNew()
         refreshChips()
     }
 
+    /**
+     * 底部说明文字。
+     *
+     * 双人模式里"你执黑先行"是错的 —— 两个人各执一色，谁先走是规则不是身份。
+     */
+    private fun refreshHint() {
+        tvHint.text = if (twoPlayer) {
+            "两人轮流 · 黑先白后 · 夹住对方棋子才会翻面"
+        } else {
+            "你执黑先行 · 夹住对方棋子才会翻面"
+        }
+    }
+
+    /**
+     * 成绩存储键。
+     *
+     * 双人模式没有榜，但存档路径仍会走到这里 ——
+     * 给它一个独立的键，而不是让 `AI_BOARDS[3]` 越界崩溃。
+     */
     private fun boardKey(): String =
-        com.qr2017.game.Games.key(GAME_ID, com.qr2017.game.Games.AI_BOARDS[levelIndex])
+        if (twoPlayer) "$GAME_ID/2p"
+        else com.qr2017.game.Games.key(GAME_ID, com.qr2017.game.Games.AI_BOARDS[levelIndex])
 
     private fun refreshChips() {
         for ((i, c) in chips.withIndex()) {

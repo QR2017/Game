@@ -30,9 +30,14 @@ class Connect4Activity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "connect4"
+
+        /** 「双人」在第 4 档：电脑不参与，两个真人轮流落子。 */
+        const val TWO_PLAYER = 3
     }
 
-    private val levelNames = listOf("简单", "普通", "困难")
+    private val levelNames = listOf("简单", "普通", "困难", "双人")
+
+    private val twoPlayer get() = levelIndex == TWO_PLAYER
 
     private var levelIndex = 1
     private lateinit var game: Connect4
@@ -40,6 +45,7 @@ class Connect4Activity : ThemedActivity() {
     private lateinit var tvStatus: TextView
     private lateinit var tvMoves: TextView
     private lateinit var tvBest: TextView
+    private lateinit var tvHint: TextView
     private val chips = ArrayList<TextView>()
 
     private val sp by lazy { getSharedPreferences("connect4", Context.MODE_PRIVATE) }
@@ -83,7 +89,13 @@ class Connect4Activity : ThemedActivity() {
         for ((i, name) in levelNames.withIndex()) {
             val c = chip(name) { setLevel(i) }
             chips.add(c)
-            row.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(
+                c,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    // 前三档是 AI 难度，最后一个是换玩法 —— 留个空隙分开
+                    if (i == TWO_PLAYER - 1) rightMargin = dp(10)
+                }
+            )
         }
         root.addView(row)
 
@@ -110,13 +122,14 @@ class Connect4Activity : ThemedActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         )
 
-        root.addView(TextView(this).apply {
+        tvHint = TextView(this).apply {
             text = "你执红先行 · 点一列落子，连成四个即胜"
             setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(6), 0, dp(10))
-        })
+        }
+        root.addView(tvHint)
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -127,6 +140,7 @@ class Connect4Activity : ThemedActivity() {
 
         restoreOrNew()
         refreshChips()
+        refreshHint()
     }
 
     override fun onPause() {
@@ -158,7 +172,8 @@ class Connect4Activity : ThemedActivity() {
             view.game = game
             view.markLast(sp.getInt("last_r", -1), sp.getInt("last_c", -1))
             refreshLabels()
-            if (game.turn == Connect4.YELLOW) aiTurn()
+            // 存档时可能正好轮到 AI。双人模式没有 AI，谁存谁接着走。
+            if (!twoPlayer && game.turn == Connect4.YELLOW) aiTurn()
         } else {
             newGame()
         }
@@ -176,7 +191,9 @@ class Connect4Activity : ThemedActivity() {
     }
 
     private fun onPick(c: Int) {
-        if (finished || game.isOver || game.turn != Connect4.RED) return
+        if (finished || game.isOver) return
+        // 单人模式玩家固定执红；双人模式轮到谁就谁点
+        if (!twoPlayer && game.turn != Connect4.RED) return
         if (game.columnFull(c)) {
             tvStatus.text = "这一列满了"
             fx.buzz(15)
@@ -188,7 +205,7 @@ class Connect4Activity : ThemedActivity() {
         fx.buzz(8)
         refreshLabels()
         if (settle()) return
-        aiTurn()
+        if (!twoPlayer) aiTurn()
     }
 
     private fun aiTurn() {
@@ -231,6 +248,19 @@ class Connect4Activity : ThemedActivity() {
         view.invalidate()
         sp.edit().remove("board_$levelIndex").apply()
 
+        // 双人模式：两个真人下完的棋，成绩记谁头上都说不清 —— 只报结果不记分
+        if (twoPlayer) {
+            fx.beep(if (w == Connect4.RED) Fx.Kind.SCORE else Fx.Kind.OVER)
+            AlertDialog.Builder(this)
+                .setTitle(if (w == Connect4.RED) "红棋赢" else "黄棋赢")
+                .setMessage("${game.plies} 手连成四个。再来一局？")
+                .setCancelable(false)
+                .setNegativeButton("退出") { _, _ -> finish() }
+                .setPositiveButton("再来") { _, _ -> newGame() }
+                .show()
+            return true
+        }
+
         if (w == Connect4.RED) {
             fx.beep(Fx.Kind.SCORE)
             val steps = game.movesOfRed
@@ -260,16 +290,30 @@ class Connect4Activity : ThemedActivity() {
     }
 
     private fun refreshLabels() {
-        tvStatus.text = when {
-            game.winner == Connect4.RED -> "你赢了"
-            game.winner == Connect4.YELLOW -> "AI 赢了"
-            game.draw -> "平局"
-            game.turn == Connect4.RED -> "轮到你"
-            else -> "AI 思考中…"
+        if (twoPlayer) {
+            tvStatus.text = when {
+                game.winner == Connect4.RED -> "红棋赢"
+                game.winner == Connect4.YELLOW -> "黄棋赢"
+                game.draw -> "平局"
+                game.turn == Connect4.RED -> "轮到红棋"
+                else -> "轮到黄棋"
+            }
+            tvMoves.text =
+                "红 ${game.movesOfRed} 手 · 黄 ${game.plies - game.movesOfRed} 手"
+            // 两个人共用一台手机，成绩记谁头上都说不清，干脆不记
+            tvBest.text = "双人同屏 · 不计成绩"
+        } else {
+            tvStatus.text = when {
+                game.winner == Connect4.RED -> "你赢了"
+                game.winner == Connect4.YELLOW -> "AI 赢了"
+                game.draw -> "平局"
+                game.turn == Connect4.RED -> "轮到你"
+                else -> "AI 思考中…"
+            }
+            tvMoves.text = "你 ${game.movesOfRed} 手 · AI ${game.plies - game.movesOfRed} 手"
+            val best = prefs.best(boardKey(), lowerIsBetter = true)
+            tvBest.text = "最好 ${if (best <= 0) "—" else "$best 手"}"
         }
-        tvMoves.text = "你 ${game.movesOfRed} 手 · AI ${game.plies - game.movesOfRed} 手"
-        val best = prefs.best(boardKey(), lowerIsBetter = true)
-        tvBest.text = "最好 ${if (best <= 0) "—" else "$best 手"}"
     }
 
     private fun setLevel(i: Int) {
@@ -279,12 +323,33 @@ class Connect4Activity : ThemedActivity() {
         }
         levelIndex = i
         sp.edit().putInt("level", i).apply()
+        refreshHint()
         restoreOrNew()
         refreshChips()
     }
 
+    /**
+     * 底部说明文字。
+     *
+     * 双人模式里"你执红先行"是错的 —— 两个人各执一色，谁先走是规则不是身份。
+     */
+    private fun refreshHint() {
+        tvHint.text = if (twoPlayer) {
+            "两人轮流 · 红先黄后 · 点一列落子，连成四个即胜"
+        } else {
+            "你执红先行 · 点一列落子，连成四个即胜"
+        }
+    }
+
+    /**
+     * 成绩存储键。
+     *
+     * 双人模式没有榜，但存档路径仍会走到这里 ——
+     * 给它一个独立的键，而不是让 `AI_BOARDS[3]` 越界崩溃。
+     */
     private fun boardKey(): String =
-        com.qr2017.game.Games.key(GAME_ID, com.qr2017.game.Games.AI_BOARDS[levelIndex])
+        if (twoPlayer) "$GAME_ID/2p"
+        else com.qr2017.game.Games.key(GAME_ID, com.qr2017.game.Games.AI_BOARDS[levelIndex])
 
     private fun refreshChips() {
         for ((i, c) in chips.withIndex()) {

@@ -38,9 +38,21 @@ class GomokuActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "gomoku"
+
+        /**
+         * 双人同屏在 `levelNames` 里的下标。
+         *
+         * 它不是一个 AI 难度，而是"电脑不参与"这个第四种模式。
+         * 之所以塞进同一排档位而不是另做一个开关：玩的人想的就是"这局我找谁对手"，
+         * 难度和对手本来就是同一个问题的两种答案。
+         */
+        const val TWO_PLAYER = 3
     }
 
-    private val levelNames = listOf("简单", "普通", "困难")
+    private val levelNames = listOf("简单", "普通", "困难", "双人")
+
+    /** 黑先白后，两个真人轮流走，AI 不上场。 */
+    private val twoPlayer get() = levelIndex == TWO_PLAYER
 
     private var levelIndex = 1
     private lateinit var game: Gomoku
@@ -48,6 +60,7 @@ class GomokuActivity : ThemedActivity() {
     private lateinit var tvStatus: TextView
     private lateinit var tvMoves: TextView
     private lateinit var tvBest: TextView
+    private lateinit var tvHint: TextView
     private val chips = ArrayList<TextView>()
 
     private val sp by lazy { getSharedPreferences("gomoku", Context.MODE_PRIVATE) }
@@ -96,7 +109,14 @@ class GomokuActivity : ThemedActivity() {
         for ((i, name) in levelNames.withIndex()) {
             val c = chip(name) { setLevel(i) }
             chips.add(c)
-            row.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(
+                c,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    // 四个档位挤在一行，"双人"和"困难"之间留一格空隙，
+                    // 让人一眼看出前三档是难度、最后一个是另一种玩法
+                    if (i == TWO_PLAYER - 1) rightMargin = dp(10)
+                }
+            )
         }
         root.addView(row)
 
@@ -123,13 +143,14 @@ class GomokuActivity : ThemedActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         )
 
-        root.addView(TextView(this).apply {
+        tvHint = TextView(this).apply {
             text = "你执黑先行 · 连成五个即胜"
             setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(6), 0, dp(10))
-        })
+        }
+        root.addView(tvHint)
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -140,6 +161,7 @@ class GomokuActivity : ThemedActivity() {
 
         restoreOrNew()
         refreshChips()
+        refreshHint()
     }
 
     override fun onPause() {
@@ -172,8 +194,8 @@ class GomokuActivity : ThemedActivity() {
             view.game = game
             view.markLast(sp.getInt("last_r", -1), sp.getInt("last_c", -1))
             refreshLabels()
-            // 存档时可能正好轮到 AI
-            if (game.turn == Gomoku.WHITE) aiTurn()
+            // 存档时可能正好轮到 AI。双人模式没有 AI，谁存谁接着走。
+            if (!twoPlayer && game.turn == Gomoku.WHITE) aiTurn()
         } else {
             newGame()
         }
@@ -191,13 +213,15 @@ class GomokuActivity : ThemedActivity() {
     }
 
     private fun onPlayerTap(r: Int, c: Int) {
-        if (finished || game.isOver || game.turn != Gomoku.BLACK) return
+        if (finished || game.isOver) return
+        // 单人模式玩家固定执黑；双人模式两边都能落子，轮到谁就谁点
+        if (!twoPlayer && game.turn != Gomoku.BLACK) return
         if (!game.place(r, c)) return
         view.markLast(r, c)
         fx.buzz(8)
         refreshLabels()
         if (settle()) return
-        aiTurn()
+        if (!twoPlayer) aiTurn()
     }
 
     private fun aiTurn() {
@@ -243,6 +267,19 @@ class GomokuActivity : ThemedActivity() {
         view.invalidate()
         sp.edit().remove("board_$levelIndex").apply()
 
+        // 双人模式：两个真人下完的棋，成绩记谁头上都说不清 —— 只报结果不记分
+        if (twoPlayer) {
+            fx.beep(if (w == Gomoku.BLACK) Fx.Kind.SCORE else Fx.Kind.OVER)
+            AlertDialog.Builder(this)
+                .setTitle(if (w == Gomoku.BLACK) "黑棋赢" else "白棋赢")
+                .setMessage("${game.movesOfBlack + game.movesOfWhite} 手结束。再来一局？")
+                .setCancelable(false)
+                .setNegativeButton("退出") { _, _ -> finish() }
+                .setPositiveButton("再来") { _, _ -> newGame() }
+                .show()
+            return true
+        }
+
         if (w == Gomoku.BLACK) {
             fx.beep(Fx.Kind.SCORE)
             val steps = game.movesOfBlack
@@ -272,16 +309,29 @@ class GomokuActivity : ThemedActivity() {
     }
 
     private fun refreshLabels() {
-        tvStatus.text = when {
-            game.winner == Gomoku.BLACK -> "你赢了"
-            game.winner == Gomoku.WHITE -> "AI 赢了"
-            game.draw -> "和棋"
-            game.turn == Gomoku.BLACK -> "轮到你"
-            else -> "AI 思考中…"
+        if (twoPlayer) {
+            tvStatus.text = when {
+                game.winner == Gomoku.BLACK -> "黑棋赢"
+                game.winner == Gomoku.WHITE -> "白棋赢"
+                game.draw -> "和棋"
+                game.turn == Gomoku.BLACK -> "轮到黑棋"
+                else -> "轮到白棋"
+            }
+            tvMoves.text = "黑 ${game.movesOfBlack} 步 · 白 ${game.movesOfWhite} 步"
+            // 两个人轮流用的同一台手机，成绩记在谁头上都说不清，干脆不记
+            tvBest.text = "双人同屏 · 不计成绩"
+        } else {
+            tvStatus.text = when {
+                game.winner == Gomoku.BLACK -> "你赢了"
+                game.winner == Gomoku.WHITE -> "AI 赢了"
+                game.draw -> "和棋"
+                game.turn == Gomoku.BLACK -> "轮到你"
+                else -> "AI 思考中…"
+            }
+            tvMoves.text = "你 ${game.movesOfBlack} 步 · AI ${game.movesOfWhite} 步"
+            val best = prefs.best(boardKey(), lowerIsBetter = true)
+            tvBest.text = "最好 ${if (best == Int.MAX_VALUE || best <= 0) "—" else "$best 步"}"
         }
-        tvMoves.text = "你 ${game.movesOfBlack} 步 · AI ${game.movesOfWhite} 步"
-        val best = prefs.best(boardKey(), lowerIsBetter = true)
-        tvBest.text = "最好 ${if (best == Int.MAX_VALUE || best <= 0) "—" else "$best 步"}"
     }
 
     private fun setLevel(i: Int) {
@@ -291,12 +341,34 @@ class GomokuActivity : ThemedActivity() {
         }
         levelIndex = i
         sp.edit().putInt("level", i).apply()
+        refreshHint()
         restoreOrNew()
         refreshChips()
     }
 
+    /**
+     * 底部说明文字跟着模式变。
+     *
+     * 双人模式里"你执黑先行"是错的 —— 两个人各执一色，谁先走是规则不是身份。
+     * 这句错话会让人以为只有一个人能下。
+     */
+    private fun refreshHint() {
+        tvHint.text = if (twoPlayer) {
+            "两人轮流 · 黑先白后 · 连成五个即胜"
+        } else {
+            "你执黑先行 · 连成五个即胜"
+        }
+    }
+
+    /**
+     * 成绩存储键。
+     *
+     * 双人模式没有榜（见 [refreshLabels]），但存档路径仍会走到这里，
+     * 所以给它一个独立的键而不是让 `AI_BOARDS[3]` 越界崩溃。
+     */
     private fun boardKey(): String =
-        com.qr2017.game.Games.key(GAME_ID, com.qr2017.game.Games.AI_BOARDS[levelIndex])
+        if (twoPlayer) "$GAME_ID/2p"
+        else com.qr2017.game.Games.key(GAME_ID, com.qr2017.game.Games.AI_BOARDS[levelIndex])
 
     private fun refreshChips() {
         for ((i, c) in chips.withIndex()) {
