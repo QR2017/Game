@@ -165,6 +165,9 @@ class MatchActivity : ThemedActivity() {
             }
             MatchGame.Result.MATCHED -> {
                 fx.buzz(18)
+                // 配对成功是这游戏唯一"做对了"的时刻，得有声音；
+                // 只震不响的话戴耳机玩的人会以为没反馈。
+                fx.beep(Fx.Kind.EAT)
                 refreshStats()
                 if (game.isSolved()) onSolved()
             }
@@ -182,6 +185,7 @@ class MatchActivity : ThemedActivity() {
     }
 
     private fun onSolved() {
+        fx.beep(Fx.Kind.SCORE)
         val rank = recordRound()
         AlertDialog.Builder(this)
             .setTitle("全部配对完成")

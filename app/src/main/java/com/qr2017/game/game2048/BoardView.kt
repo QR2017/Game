@@ -69,6 +69,23 @@ class BoardView(ctx: Context) : View(ctx) {
     var onWin: (() -> Unit)? = null
     var onOver: (() -> Unit)? = null
 
+    /**
+     * 一次有效移动的合成结果，给上层播音效/震动用。
+     *
+     * 合并数只能在这里算：合并是 move() 里发生的，Activity 看不到 slides。
+     * 用 `vanish` 计数 —— 每次合并恰好一块被吃掉，等于合并次数。
+     * [maxValue] 用于区分"只是挪动"和"合出新的大块"，声音给不同的轻重。
+     */
+    data class MoveFx(
+        val merged: Int,
+        val maxValue: Int,
+        val prevMaxValue: Int,
+        val won: Boolean,
+        val over: Boolean
+    )
+
+    var onMoveFx: ((MoveFx) -> Unit)? = null
+
     // 动画状态
     private val slides = ArrayList<Slide>()
     private var animT = 1f                    // 0→1，当前滑动进度
@@ -259,6 +276,9 @@ class BoardView(ctx: Context) : View(ctx) {
         if (animating) return
         // 先抓快照再洗手：move 一旦跑起来盘面就变了
         onBeforeMove?.invoke()
+        // 滑之前记下场上最大块 —— 判断"这一下有没有合出史无前例的大块"要用它。
+        // 不能等 move() 之后再读：那时 prev 已经是新的了，永远判不出涨价。
+        val maxBefore = board.tiles.maxOfOrNull { it.value } ?: 0
         val result = board.move(dir)
         if (!result.changed) return
 
@@ -286,6 +306,15 @@ class BoardView(ctx: Context) : View(ctx) {
             start()
         }
         onStateChanged?.invoke()
+        onMoveFx?.invoke(
+            MoveFx(
+                merged = slides.count { it.vanish },
+                maxValue = board.tiles.maxOfOrNull { it.value } ?: 0,
+                prevMaxValue = maxBefore,
+                won = result.won,
+                over = result.over
+            )
+        )
         if (result.won) onWin?.invoke()
         if (result.over) onOver?.invoke()
     }

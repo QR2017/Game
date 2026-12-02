@@ -16,6 +16,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.qr2017.game.core.Fx
 import com.qr2017.game.core.Prefs
 import com.qr2017.game.core.ScoreEntry
 
@@ -44,6 +45,9 @@ class GameActivity : ThemedActivity() {
     /** 成绩统一存到 core.Prefs，排行榜页才读得到；中途盘面仍放本地的 sp。 */
     private val prefs by lazy { Prefs(this) }
 
+    /** 震动/音效。和其余 24 个游戏共用 core/Fx，开关在「我的」里。 */
+    private lateinit var fx: Fx
+
     /** 本局开始时间。存榜时用作同分排序依据，一局只算一次。 */
     private var roundStart = System.currentTimeMillis()
     /** 本局是否已经记入排行榜。防止 onOver 被多次触发（比如开弹窗再旋转屏幕）重复记分。 */
@@ -51,6 +55,7 @@ class GameActivity : ThemedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        fx = Fx(this)
 
         board = Board2048(4)
         view = BoardView(this)
@@ -166,6 +171,21 @@ class GameActivity : ThemedActivity() {
         }
         view.onWin = { showWin() }
         view.onOver = { showOver() }
+        view.onMoveFx = { r ->
+            // 反馈力度按"这一滑发生了什么"分层，跟其余游戏一个口径：
+            // 每次滑动都响会吵 —— 2048 一局几百滑，且大半是无效操作，
+            // edge 到脸上了再叫一声就够。
+            if (r.merged > 0) fx.buzz(10)
+            // 三个音只放一个：won/over 时不能再叠一声音效，
+            // ToneGenerator 是同一个实例，后一个 startTone 会把前一个打断，
+            // 听起来像"响了半声就断"。
+            when {
+                r.over -> fx.beep(Fx.Kind.OVER)
+                r.won -> fx.beep(Fx.Kind.SCORE)
+                r.merged > 0 && r.maxValue > r.prevMaxValue && r.maxValue >= 128 ->
+                    fx.beep(Fx.Kind.EAT)
+            }
+        }
 
         // 每次打开先看有没有**没失败的**残局，有就接着玩。
         restoreOrNew()
@@ -217,6 +237,11 @@ class GameActivity : ThemedActivity() {
         } else {
             sp.edit().remove("board").apply()
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        fx.release()
     }
 
     private fun newGame() {

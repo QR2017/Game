@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 不申请任何权限：小游戏合集不需要联网、不需要存储、不需要读状态。
-         这是刻意保持的，装完就能玩。 -->
+    <!-- 刻意只申请震动这一条：不联网、不读存储、不读状态。
+         震动是 core/Fx 里每次落子/合并的反馈，系统不弹授权框、装了就是开的。 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <application
         android:allowBackup="true"
         android:label="@string/app_name"
