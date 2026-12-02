@@ -174,18 +174,19 @@ class PuzzleGamesTest {
         val n = 4
         val g = Futoshiki(n, 4242)
         // 找一条 LESS 约束，把两格设成反着的值
-        var found = false
-        for (r in 0 until n && !found) {
-            for (c in 0 until n - 1 && !found) {
+        var target = -1
+        outer@ for (r in 0 until n) {
+            for (c in 0 until n - 1) {
                 if (g.hAt(r, c) == Futoshiki.LESS) {
-                    g.setAt(r * n + c, 4)
-                    g.setAt(r * n + c + 1, 1)
-                    assertTrue(g.badConstraints().isNotEmpty())
-                    found = true
+                    target = r * n + c
+                    break@outer
                 }
             }
         }
-        assertTrue("$n×$n 里应当至少有一条横向 LESS 约束", found)
+        assertTrue("$n×$n 里应当至少有一条横向 LESS 约束", target >= 0)
+        g.setAt(target, 4)
+        g.setAt(target + 1, 1)
+        assertTrue("反着填必须报违反", g.badConstraints().isNotEmpty())
     }
 
     @Test
