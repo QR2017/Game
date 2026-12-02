@@ -86,8 +86,9 @@ class Puzzle15Activity : AppCompatActivity() {
         for ((i, lv) in levels.withIndex()) {
             val chip = chip(lv.name) { setLevel(i) }
             levelChips.add(chip)
-            levelRow.addView(chip, weight())
-            if (i < levels.size - 1) levelRow.addView(hgap(dp(8)))
+            // 间距用右边距，不要往行里塞空 View ——
+            // addView 只收 View，塞 LayoutParams 是编译错误
+            levelRow.addView(chip, weight(i < levels.size - 1))
         }
         root.addView(levelRow)
 
@@ -288,9 +289,11 @@ class Puzzle15Activity : AppCompatActivity() {
         setOnClickListener { onClick() }
     }
 
-    private fun weight() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-
-    private fun hgap(w: Int) = LinearLayout.LayoutParams(w, 1)
+    /** 等分行宽；最后一项不留右边距，否则右侧会多一条空隙。 */
+    private fun weight(gapAfter: Boolean = false) =
+        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            if (gapAfter) rightMargin = dp(8)
+        }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 }
