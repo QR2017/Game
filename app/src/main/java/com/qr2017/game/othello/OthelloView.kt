@@ -156,7 +156,9 @@ class OthelloView(context: Context) : View(context) {
         val BOARD: Int get() = Palette.i(0xFF2E7D5B.toInt())
         // 网格线。原 0x99202830 叠在绿盘 #2E7D5B 上只有 1.96:1 —— 棋盘看上去没格子，
         // 黑白棋靠格子数算步，没格子等于没法落子。改成亮白半透明，叠出 3.33:1。
-        val GRID: Int get() = if (Palette.dark) 0xB3FFFFFF.toInt() else 0x66000000
+        // 注意：棋盘绿 #2E7D5B 不在 LIGHT 映射表里，浅色模式下**依然是绿盘**，
+        // 所以浅色模式也得用白线（不能用半透明黑，那样在绿盘上只有 2.34:1）。
+        val GRID: Int get() = 0xB3FFFFFF.toInt()
         val DISC_BLACK: Int get() = Palette.i(0xFF101015.toInt())
         val DISC_WHITE: Int get() = Palette.white   // 实体白：浅色模式下也得是白子
         val EDGE_ON_BLACK = 0x55FFFFFF
