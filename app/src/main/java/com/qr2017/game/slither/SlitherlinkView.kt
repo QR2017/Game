@@ -210,6 +210,8 @@ class SlitherlinkView(ctx: Context) : View(ctx) {
         val LINE: Int get() = Palette.accent
 
         /** 叉：暗一点，不抢线的视觉。 */
-        val CROSS: Int get() = if (Palette.dark) 0x88B9B4C7 else 0x88656070
+        // 0x88…… 高位是 1，Kotlin 会当 Long 字面量 —— 必须 .toInt()，
+        // 和别处的 0xFFxxxxxx.toInt() 同理。
+        val CROSS: Int get() = if (Palette.dark) 0x88B9B4C7.toInt() else 0x88656070.toInt()
     }
 }
