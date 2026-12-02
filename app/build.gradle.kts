@@ -11,8 +11,8 @@ android {
         applicationId = "com.qr2017.game"
         minSdk = 23
         targetSdk = 34
-        versionCode = 28
-        versionName = "0.1.27"
+        versionCode = 29
+        versionName = "0.1.28"
     }
 
     // 只发 debug 包：用 CI 现生成的 ~/.android/debug.keystore。

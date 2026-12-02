@@ -86,7 +86,10 @@ class MatchView(context: Context) : View(context) {
                 // 已配对用浅色（一眼看出"这对我收了"），只是翻开用正常色
                 fill.color = if (g.isMatched(i)) FACE_DONE else FACE_OPEN
                 canvas.drawRoundRect(rect, radius, radius, fill)
-                text.color = WORD
+                // 配对完成是紫底 → 白字；翻开的卡面两种主题下都是浅色 → 深字。
+                // 不能共用同一个"翻转色"：那玩意在浅色模式下会变成近白，
+                // 白字画在浅卡面上直接看不见。
+                text.color = if (g.isMatched(i)) Palette.white else WORD
                 val face = FACE_CHARS[g.faceAt(i) % FACE_CHARS.size]
                 // drawText 的 y 是基线，不校正的话字会整体偏下
                 val cy = rect.centerY() - (text.descent() + text.ascent()) / 2f
@@ -117,7 +120,8 @@ class MatchView(context: Context) : View(context) {
         val BACK_EDGE: Int get() = Palette.i(0xFF4E4458.toInt())
         val FACE_OPEN: Int get() = Palette.i(0xFFEDE7F6.toInt())
         val FACE_DONE: Int get() = Palette.i(0xFF6C5CE7.toInt())
-        val WORD: Int get() = Palette.i(0xFF16151A.toInt())
+        /** 浅色卡面上的字。卡面不跟主题走，所以字也不跟 —— 固定深色。 */
+        val WORD: Int get() = 0xFF2A2833.toInt()
 
         /**
          * 花色用图形符号不用 emoji。

@@ -1,0 +1,233 @@
+package com.qr2017.game.jungle
+
+import com.qr2017.game.core.Palette
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.view.MotionEvent
+import android.view.View
+import kotlin.math.min
+
+/**
+ * 斗兽棋棋盘。7 列 × 9 行。
+ *
+ * 棋盘上**必须画出三样地形**，否则新手完全不知道规则：
+ * - 水域（蓝）：只有鼠能进
+ * - 陷阱（暗红）：走进去就被秒
+ * - 兽穴（金色）：进去就赢（对方那侧）
+ *
+ * 棋子用「字」画而不是 emoji：老鼠大象这些 emoji 在部分机型上是彩色方块，
+ * 而且深色浅色主题下颜色不受控。
+ */
+class JungleView(context: Context) : View(context) {
+
+    var game: Jungle? = null
+        set(v) {
+            field = v
+            invalidate()
+        }
+
+    /** 点了一个格子。 */
+    var onTap: ((Int, Int) -> Unit)? = null
+
+    var interactive = true
+
+    /** 当前选中的格子（-1 表示没选）。 */
+    var selected = -1
+        private set
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+    }
+
+    private var cell = 0f
+    private var originX = 0f
+    private var originY = 0f
+
+    var lastFrom = -1
+        private set
+    var lastTo = -1
+        private set
+
+    fun markLast(from: Int, to: Int) {
+        lastFrom = from
+        lastTo = to
+        invalidate()
+    }
+
+    fun clearLast() {
+        lastFrom = -1
+        lastTo = -1
+        invalidate()
+    }
+
+    fun select(idx: Int) {
+        selected = idx
+        invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec).let {
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED || it == 0) w else it
+        }
+        setMeasuredDimension(w, h)
+    }
+
+    private fun layoutGrid() {
+        // 7 宽 9 高，按"哪个方向更紧"取格子大小，保证整盘都能看见
+        val cw = width.toFloat() / Jungle.COLS
+        val ch = height.toFloat() / Jungle.ROWS
+        cell = min(cw, ch)
+        originX = (width - cell * Jungle.COLS) / 2f
+        originY = (height - cell * Jungle.ROWS) / 2f
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val g = game ?: return
+        layoutGrid()
+
+        // 底盘
+        fill.color = BG
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+
+        val boardW = cell * Jungle.COLS
+        val boardH = cell * Jungle.ROWS
+
+        // 地形：水域
+        fill.color = WATER
+        for (r in 0 until Jungle.ROWS) {
+            for (c in 0 until Jungle.COLS) {
+                val idx = r * Jungle.COLS + c
+                if (!g.isWaterIdx(idx)) continue
+                canvas.drawRect(
+                    originX + c * cell, originY + r * cell,
+                    originX + (c + 1) * cell, originY + (r + 1) * cell, fill
+                )
+            }
+        }
+
+        // 地形：陷阱
+        fill.color = TRAP
+        for (r in 0 until Jungle.ROWS) {
+            for (c in 0 until Jungle.COLS) {
+                val idx = r * Jungle.COLS + c
+                if (!g.isTrapIdx(idx)) continue
+                val pad = cell * 0.06f
+                canvas.drawRect(
+                    originX + c * cell + pad, originY + r * cell + pad,
+                    originX + (c + 1) * cell - pad, originY + (r + 1) * cell - pad, fill
+                )
+            }
+        }
+
+        // 网格线
+        stroke.color = GRID
+        stroke.strokeWidth = kotlin.math.max(1f, cell * 0.012f)
+        for (i in 0..Jungle.COLS) {
+            val x = originX + i * cell
+            canvas.drawLine(x, originY, x, originY + boardH, stroke)
+        }
+        for (i in 0..Jungle.ROWS) {
+            val y = originY + i * cell
+            canvas.drawLine(originX, y, originX + boardW, y, stroke)
+        }
+
+        // 兽穴：金色描边 + 一个「穴」字
+        for (den in intArrayOf(Jungle.DEN_RED, Jungle.DEN_BLUE)) {
+            val r = den / Jungle.COLS
+            val c = den % Jungle.COLS
+            stroke.color = DEN_EDGE
+            stroke.strokeWidth = kotlin.math.max(2f, cell * 0.05f)
+            val pad = cell * 0.1f
+            canvas.drawRect(
+                originX + c * cell + pad, originY + r * cell + pad,
+                originX + (c + 1) * cell - pad, originY + (r + 1) * cell - pad, stroke
+            )
+            if (g.at(den) == 0) {
+                text.color = DEN_EDGE
+                text.textSize = cell * 0.38f
+                val cy = originY + r * cell + cell / 2f -
+                    (text.descent() + text.ascent()) / 2f
+                canvas.drawText("穴", originX + c * cell + cell / 2f, cy, text)
+            }
+        }
+
+        val radius = cell * 0.4f
+
+        for (r in 0 until Jungle.ROWS) {
+            for (c in 0 until Jungle.COLS) {
+                val idx = r * Jungle.COLS + c
+                val v = g.at(idx)
+                if (v == 0) continue
+                val cx = originX + c * cell + cell / 2f
+                val cy = originY + r * cell + cell / 2f
+                val red = v > 0
+
+                fill.color = if (red) RED_DISC else BLUE_DISC
+                canvas.drawCircle(cx, cy, radius, fill)
+
+                // 棋子上的字用实体白 —— 红蓝两块底色在两种主题下都够深
+                text.color = Palette.white
+                text.textSize = cell * 0.46f
+                canvas.drawText(
+                    g.nameOf(v), cx, cy - (text.descent() + text.ascent()) / 2f, text
+                )
+
+                // 选中的那格加个金圈
+                if (idx == selected) {
+                    stroke.color = Palette.p("#EDC22E")
+                    stroke.strokeWidth = kotlin.math.max(2.5f, cell * 0.06f)
+                    canvas.drawCircle(cx, cy, radius + cell * 0.04f, stroke)
+                }
+            }
+        }
+
+        // 最后一手的起点和目标
+        drawMark(canvas, lastFrom)
+        drawMark(canvas, lastTo)
+    }
+
+    private fun drawMark(canvas: Canvas, idx: Int) {
+        if (idx < 0 || idx >= Jungle.COLS * Jungle.ROWS) return
+        val r = idx / Jungle.COLS
+        val c = idx % Jungle.COLS
+        stroke.color = LAST
+        stroke.strokeWidth = kotlin.math.max(2f, cell * 0.05f)
+        val pad = cell * 0.08f
+        canvas.drawRect(
+            originX + c * cell + pad, originY + r * cell + pad,
+            originX + (c + 1) * cell - pad, originY + (r + 1) * cell - pad, stroke
+        )
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!interactive) return true
+        val g = game ?: return true
+        if (event.actionMasked != MotionEvent.ACTION_UP) return true
+        if (cell <= 0f) return true
+
+        val c = ((event.x - originX) / cell).toInt()
+        val r = ((event.y - originY) / cell).toInt()
+        if (r !in 0 until Jungle.ROWS || c !in 0 until Jungle.COLS) return true
+        onTap?.invoke(r, c)
+        return true
+    }
+
+    private companion object {
+        val BG: Int get() = Palette.i(0xFF241F2B.toInt())
+        val GRID: Int get() = Palette.i(0x66202830.toInt())
+        val WATER: Int get() = Palette.i(0xFF1F4E79.toInt())
+        val TRAP: Int get() = Palette.i(0xFF5A2A2A.toInt())
+        val DEN_EDGE: Int get() = Palette.p("#EDC22E")
+        val RED_DISC: Int get() = Palette.i(0xFFC0392B.toInt())
+        val BLUE_DISC: Int get() = Palette.i(0xFF2E86AB.toInt())
+        val LAST: Int get() = Palette.i(0xFFE23B3B.toInt())
+    }
+}

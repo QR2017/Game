@@ -245,7 +245,7 @@ class KlotskiView(context: Context) : View(context) {
          */
         val PAWN: Int get() = Palette.i(0xFF9C8AA8.toInt())
 
-        val LABEL: Int get() = Palette.i(0xFFFFFFFF.toInt())
+        val LABEL: Int get() = Palette.white   // 深色块上的白字，但块本身不跟主题走
 
         /** 棋子描边。用半透明白，任何底色上都能浮起来，不需要为每种棋配一个边色。 */
         const val EDGE = 0x40FFFFFF

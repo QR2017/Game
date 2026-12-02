@@ -156,7 +156,7 @@ class OthelloView(context: Context) : View(context) {
         val BOARD: Int get() = Palette.i(0xFF2E7D5B.toInt())
         val GRID: Int get() = Palette.i(0x99202830.toInt())
         val DISC_BLACK: Int get() = Palette.i(0xFF101015.toInt())
-        val DISC_WHITE: Int get() = Palette.i(0xFFFFFFFF.toInt())
+        val DISC_WHITE: Int get() = Palette.white   // 实体白：浅色模式下也得是白子
         val EDGE_ON_BLACK = 0x55FFFFFF
         val EDGE_ON_WHITE = 0x77000000
         val HINT = 0x55000000

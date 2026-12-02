@@ -215,7 +215,7 @@ class GomokuView(context: Context) : View(context) {
          */
         val STONE_BLACK: Int get() = Palette.i(0xFF141318.toInt())
         val STONE_DARK: Int get() = STONE_BLACK
-        val STONE_WHITE: Int get() = Palette.i(0xFFFFFFFF.toInt())
+        val STONE_WHITE: Int get() = Palette.white   // 实体白：浅色模式下也得是白子
 
         /**
          * 棋子描边。

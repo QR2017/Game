@@ -75,6 +75,19 @@ class GamesTest {
     }
 
     @Test
+    fun `new board games are registered in the board category`() {
+        // 斗兽棋和西洋跳棋都是两人对弈，必须落在「对弈」分类下，
+        // 否则首页会把它们混进动脑区，用户找不着
+        for (id in listOf(Games.ID_JUNGLE, Games.ID_DRAUGHTS)) {
+            val g = Games.byId(id)
+            assertTrue("$id 没注册", g != null)
+            assertEquals("$id 应在对弈分类", Games.Cat.BOARD, g!!.cat)
+            assertEquals("$id 应有三个难度档", 3, g.boards.size)
+            assertEquals(listOf("$id/0", "$id/1", "$id/2"), Games.keysOf(g))
+        }
+    }
+
+    @Test
     fun `minesweeper boards match activity difficulty count`() {
         // 扫雷界面里的 levels 有三档，榜单分组也必须是三档。
         // 多一档会出现永远空的榜，少一档会有一段成绩无处可存。

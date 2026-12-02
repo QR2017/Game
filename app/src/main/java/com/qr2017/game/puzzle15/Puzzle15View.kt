@@ -183,7 +183,7 @@ class Puzzle15View(context: Context) : View(context) {
         /** 已经归位的块 —— 绿色，进度一眼可见。 */
         val PLACED: Int get() = Palette.i(0xFF2E7D5B.toInt())
 
-        val LABEL: Int get() = Palette.i(0xFFFFFFFF.toInt())
+        val LABEL: Int get() = Palette.white   // 深色块上的白字，但块本身不跟主题走
         val EDGE = 0x33FFFFFF
         val HOLE: Int get() = Palette.i(0xFF6E6C7A.toInt())
     }

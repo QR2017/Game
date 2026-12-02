@@ -26,6 +26,8 @@ object Games {
     const val ID_LIGHTS = "lightsout"
     const val ID_MAZE = "maze"
     const val ID_NONOGRAM = "nonogram"
+    const val ID_JUNGLE = "jungle"
+    const val ID_DRAUGHTS = "draughts"
 
     /**
      * 一个独立榜单。
@@ -271,6 +273,20 @@ object Games {
             boards = NONOGRAM_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.nonogram.NonogramActivity::class.java))
+        },
+        Info(
+            ID_JUNGLE, "斗兽棋", "鼠能吃象，进对方兽穴即胜", "🐯", "步", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.jungle.JungleActivity::class.java))
+        },
+        Info(
+            ID_DRAUGHTS, "西洋跳棋", "有子能吃就必须吃，吃光对手即胜", "⬤", "步", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.draughts.DraughtsActivity::class.java))
         }
     )
 

@@ -101,7 +101,23 @@
             android:name=".connect4.Connect4Activity"
             android:exported="false"
             android:label="@string/game_connect4"
+            android:configChanges="orientation|screenSize|keyboardHidden" /><activity
+            android:name=".connect4.Connect4Activity"
+            android:exported="false"
+            android:label="@string/game_connect4"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".jungle.JungleActivity"
+            android:exported="false"
+            android:label="@string/game_jungle"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".draughts.DraughtsActivity"
+            android:exported="false"
+            android:label="@string/game_draughts"
+            android:screenOrientation="portrait" />
 
         <activity
             android:name=".lightsout.LightsOutActivity"
