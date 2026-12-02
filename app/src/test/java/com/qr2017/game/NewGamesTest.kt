@@ -84,22 +84,33 @@ class NewGamesTest {
 
     @Test
     fun `breakout clears all bricks and reaches won`() {
-        // 「最后一块砖永远打不中」会导致永远过不了关。
-        // 这里让挡板跟着球走（几乎必接住），验证一定能清场。
-        // 掉球不直接判失败 —— 球贴墙时挡板会援不到，那是正常游戏损失，
-        // 续命后继续打；只要总帧数内能清场就说明没有打不中的砖。
-        val g = Breakout()
-        g.launch()
-        var guard = 0
-        while (!g.won && guard < 300000) {
-            guard++
-            val r = g.step(0.016f, g.ballX)
-            if (r.lost) {
-                g.nextBall()
-                g.launch()
+        // 「最后一块砖永远打不中」会导致永远过不了关。这是真实出现过的 bug：
+        // 原来撞砖一律翻 vy、不碰 vx，球就沿一条固定轨迹兜圈，
+        // 扫不到的砖永远打不着（实测 20 万帧只清掉 20 多块）。
+        //
+        // 挡板用**摆动**控制器而不是完美跟随：
+        // 完美跟随时 rel 恒为 0，这是专门用来验「正中接球不能死循环」的一种情况，
+        // 但只靠它无法覆盖斜向弹射。两种都测。
+        val cases = listOf(
+            { bx: Float, _: Int -> bx },                            // 完美跟随（正中接球）
+            { bx: Float, f: Int -> bx + 0.09f * kotlin.math.sin(f * 0.21f) }, // 正常挥拍
+        )
+        for ((i, ctrl) in cases.withIndex()) {
+            val g = Breakout()
+            g.launch()
+            var guard = 0
+            while (!g.won && guard < 60000) {
+                guard++
+                val r = g.step(0.016f, ctrl(g.ballX, guard))
+                if (r.lost) {
+                    g.nextBall()
+                    if (g.gameOver) break
+                    g.launch()
+                }
             }
+            assertTrue("控制器 #$i 在 6 万帧内没清场（有砖打不中？）", g.won)
+            assertEquals("清场时砖数应为 0", 0, g.bricksLeft())
         }
-        assertTrue("30 万帧都没清场（有砖打不中？）", g.won)
     }
 
     @Test
@@ -294,11 +305,18 @@ class NewGamesTest {
     fun `klondike empty column only accepts king`() {
         // 这是和空当接龙最大的区别，写错就会出现「随便什么牌都能放空列」
         val g = Klondike(2)
-        // 找一张 K 和一张非 K
         val king = (0 until 52).first { com.qr2017.game.core.Cards.rank(it) == 13 }
         val notKing = (0 until 52).first { com.qr2017.game.core.Cards.rank(it) != 13 }
-        assertTrue("空列应当收 K", g.fitsOnCol(king, 0))
-        assertFalse("空列不该收非 K", g.fitsOnCol(notKing, 0))
+
+        // 非空列：只能接「小 1 点且异色」，与是不是 K 无关
+        assertTrue("非空列不该无条件收牌", g.cols[0].isNotEmpty())
+
+        // 真把一列搬空再验。发牌后每列都有牌，所以必须手动清空 ——
+        // 直接拿一张 K 去测非空列，测的就不是「空列规则」了。
+        g.cols[6].clear()
+        g.faceDown[6] = 0
+        assertTrue("空列应当收 K", g.fitsOnCol(king, 6))
+        assertFalse("空列不该收非 K", g.fitsOnCol(notKing, 6))
     }
 
     @Test

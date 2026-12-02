@@ -33,6 +33,15 @@ class Breakout(
         /** 球半径（归一化）。 */
         const val BALL_R = 0.018f
 
+        /**
+         * 挡板回球时**水平分量的最低占比**。
+         *
+         * 不加这个下限会有一个真实的死循环：玩家把球接在挡板**正中央**时
+         * `rel` 恒为 0，于是 `vx = 0`、球只在同一列内上下往返，
+         * 打穿那一列后永远打不到旁边的砖。真机上表现是「卡住了，只能重开」。
+         */
+        const val MIN_VX_RATIO = 0.20f
+
         /** 挡板半宽。 */
         const val PADDLE_HALF = 0.13f
 
@@ -177,6 +186,8 @@ class Breakout(
         val sub = total / steps
         repeat(steps) {
             if (hitBrick || won) return@repeat
+            val prevX = ballX
+            val prevY = ballY
             ballX += vx * sub
             ballY += vy * sub
 
@@ -198,9 +209,9 @@ class Breakout(
             val b = hitBrickAt(ballX, ballY)
             if (b >= 0) {
                 hitBrick = true
-                breakBrick(b)
-                bounceOffBrick(b)
-                hitBrick = true
+                val prevC = colAt(prevX)
+                val prevR = rowAt(prevY)
+                breakBrick(b, prevC, prevR)
             }
 
             // 挡板
@@ -215,8 +226,20 @@ class Breakout(
                 val rel = ((ballX - this.paddleX) / PADDLE_HALF).coerceIn(-1f, 1f)
                 val speed = sqrt(vx * vx + vy * vy)
                 val angle = rel * 1.05f // 最多 ±60°
-                vx = speed * kotlin.math.sin(angle)
-                vy = -abs(speed * kotlin.math.cos(angle))
+                var nvx = speed * kotlin.math.sin(angle)
+                // 强制水平分量：见 [MIN_VX_RATIO] 的注释（否则正中接球会死循环）
+                if (abs(nvx) < speed * MIN_VX_RATIO) {
+                    val sgn = when {
+                        nvx < 0f -> -1f
+                        nvx > 0f -> 1f
+                        // 恰好为 0 时需要一个方向，取「远离屏幕中线」免得贴着墙来回
+                        else -> if (this.paddleX < 0.5f) -1f else 1f
+                    }
+                    nvx = sgn * speed * MIN_VX_RATIO
+                }
+                vx = nvx
+                val cosA = sqrt((1f - (nvx / speed) * (nvx / speed)).coerceAtLeast(0f))
+                vy = -abs(speed * cosA)
             }
 
             // 掉出底部
@@ -229,6 +252,18 @@ class Breakout(
             won = true
         }
         return StepResult(brick = hitBrick, paddle = hitPaddle)
+    }
+
+    /** 球心落在第几列 / 第几行（越界返回 -1）。 */
+    private fun colAt(x: Float): Int {
+        val w = (1f - WALL * 2) / cols
+        val c = ((x - WALL) / w).toInt()
+        return if (c in 0 until cols) c else -1
+    }
+
+    private fun rowAt(y: Float): Int {
+        val r = ((y - BRICKS_TOP) / (BRICK_H + BRICK_GAP)).toInt()
+        return if (r in 0 until rows) r else -1
     }
 
     /** 球心碰到哪块砖（返回下标，没有 -1）。 */
@@ -245,18 +280,29 @@ class Breakout(
         return if (bricks[idx] > 0) idx else -1
     }
 
-    private fun breakBrick(idx: Int) {
+    /**
+     * 打掉一块砖并反弹。
+     *
+     * **必须按「撞的是哪一面」决定翻 vx 还是 vy**：
+     * 原来一律翻 vy，结果水平速度永远不变 —— 球只会沿固定轨迹兜圈，
+     * 扫不到的砖永远打不着（实测 20 万帧只清掉 20 多块）。
+     *
+     * 判据用**上一子步所在的列/行**：行变了说明是从上/下面撞的（翻 vy），
+     * 列变了说明是从左右侧撞的（翻 vx）；两者都没变就按法线处理。
+     */
+    private fun breakBrick(idx: Int, prevCol: Int, prevRow: Int) {
         if (bricks[idx] <= 0) return
         bricks[idx]--
         score += 10
-        // 简单反弹：按球相对砖中心的位置决定翻哪个方向。
-        // 用「离哪边近」而不是「速度方向」—— 斜着擦边时后者会连续误判同一块砖。
-        vy = -vy
-    }
-
-    private fun bounceOffBrick(idx: Int) {
-        // 已被 breakBrick 翻转 y，这里只确保不会再次命中的抖动
-        if (vy == 0f) vy = -0.3f
+        val bc = idx % cols
+        val br = idx / cols
+        when {
+            prevRow != br -> vy = -vy
+            prevCol != bc -> vx = -vx
+            // 都没变（角落/边界情况）：按速度较小的一轴翻，避免原地抖动
+            abs(vx) > abs(vy) -> vx = -vx
+            else -> vy = -vy
+        }
     }
 
     data class StepResult(
