@@ -16,6 +16,7 @@
     <string name="game_connect4">四子棋</string>
     <string name="game_jungle">斗兽棋</string>
     <string name="game_draughts">西洋跳棋</string>
+    <string name="game_xiangqi">中国象棋</string>
     <string name="game_lightsout">关灯</string>
     <string name="game_maze">走迷宫</string>
     <string name="game_nonogram">数织</string>

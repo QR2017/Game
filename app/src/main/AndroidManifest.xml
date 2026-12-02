@@ -116,6 +116,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
+            android:name=".xiangqi.XiangqiActivity"
+            android:exported="false"
+            android:label="@string/game_xiangqi"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".lightsout.LightsOutActivity"
             android:exported="false"
             android:label="@string/game_lightsout"

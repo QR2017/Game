@@ -28,6 +28,7 @@ object Games {
     const val ID_NONOGRAM = "nonogram"
     const val ID_JUNGLE = "jungle"
     const val ID_DRAUGHTS = "draughts"
+    const val ID_XIANGQI = "xiangqi"
 
     /**
      * 一个独立榜单。
@@ -287,6 +288,13 @@ object Games {
             boards = AI_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.draughts.DraughtsActivity::class.java))
+        },
+        Info(
+            ID_XIANGQI, "中国象棋", "蹩马腿、塞象眼、困毙也算输", "將", "步", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.xiangqi.XiangqiActivity::class.java))
         }
     )
 
