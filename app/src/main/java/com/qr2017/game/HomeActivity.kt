@@ -237,7 +237,7 @@ class HomeActivity : ThemedActivity() {
         val pinnedGames = Games.all.filter { prefs.isPinned(it.id) && it.ready }
         if (pinnedGames.isNotEmpty()) {
             body.addView(sectionTitle("置顶"), topMargin(dp(14)))
-            for (g in pinnedGames) body.addView(gameCard(g), topMargin(dp(8)))
+            addGameCards(pinnedGames)
         }
 
         // ---- 最近常玩 ----
@@ -247,7 +247,7 @@ class HomeActivity : ThemedActivity() {
             .take(4)
         if (recentGames.isNotEmpty()) {
             body.addView(sectionTitle("最近常玩"), topMargin(dp(14)))
-            for (g in recentGames) body.addView(gameCard(g), topMargin(dp(8)))
+            addGameCards(recentGames)
         }
 
         // ---- 分类 ----
@@ -277,7 +277,7 @@ class HomeActivity : ThemedActivity() {
             body.addView(header)
 
             val shown = if (open) list else list.take(CAT_PREVIEW)
-            for (g in shown) body.addView(gameCard(g), topMargin(dp(8)))
+            addGameCards(shown)
             if (!open && list.size > CAT_PREVIEW) {
                 body.addView(TextView(this).apply {
                     text = "还有 ${list.size - CAT_PREVIEW} 个 · 点分组展开"
@@ -288,6 +288,60 @@ class HomeActivity : ThemedActivity() {
                     setOnClickListener { toggleCat(cat) }
                 })
             }
+        }
+    }
+
+    /**
+     * 平板上卡片排几列。
+     *
+     * 手机（内容区 ≈ 360dp）一列；平板每张卡有 700dp 以上就分两列。
+     * 一行卡片拉到 900dp、左边一个 emoji 右边一个箭头、中间空着 600dp，
+     * 是"装上了但没适配"最典型的观感。
+     * 不排三列：内容宽上限 900dp 下每列只剩 290dp，
+     * 游戏名+描述会挤成两行，反而比两列难读。
+     */
+    private fun gameColumns(): Int {
+        val cfg = resources.configuration
+        // 只给平板开双列。手机横屏虽然也能到 800dp 宽，
+        // 但那是"把手机转过来"，用户对一排卡片的预期没变；
+        // 突然变成两列反而像出了 bug。
+        if (cfg.smallestScreenWidthDp < ThemedActivity.TABLET_MIN_WIDTH_DP) return 1
+        val contentDp = minOf(cfg.screenWidthDp, ThemedActivity.CONTENT_MAX_WIDTH_DP)
+        return if (contentDp >= 700) 2 else 1
+    }
+
+    /**
+     * 把一串游戏卡片按 [gameColumns] 排成网格。
+     *
+     * 每张卡 weight=1，最后一行不满就用空 View 补位 ——
+     * 不然单独一张卡会自己拉满整行宽，跟上面的两列对不齐。
+     */
+    private fun addGameCards(list: List<Games.Info>) {
+        val cols = gameColumns()
+        if (cols <= 1) {
+            for (g in list) body.addView(gameCard(g), topMargin(dp(8)))
+            return
+        }
+        var i = 0
+        while (i < list.size) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in 0 until cols) {
+                if (k > 0) row.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
+                val g = list.getOrNull(i + k)
+                if (g == null) {
+                    row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                } else {
+                    // WRAP_CONTENT 而不是 MATCH_PARENT：父行自己是 WRAP_CONTENT，
+                    // 子项写 MATCH_PARENT 在某些测量路径下会被算成 0 高。
+                    // 卡片内容本来就等高（图标 + 名字 + 一行描述），不需要强行拉齐。
+                    row.addView(
+                        gameCard(g),
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    )
+                }
+            }
+            body.addView(row, topMargin(dp(8)))
+            i += cols
         }
     }
 
