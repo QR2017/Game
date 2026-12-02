@@ -38,7 +38,8 @@ class TetrisActivity : AppCompatActivity() {
         const val DELAY_REPEAT = 80L
     }
 
-    private lateinit var game: Tetris    private lateinit var view: TetrisView
+    private lateinit var game: Tetris
+    private lateinit var view: TetrisView
     private lateinit var tvScore: TextView
     private lateinit var tvLines: TextView
     private lateinit var tvLevel: TextView
