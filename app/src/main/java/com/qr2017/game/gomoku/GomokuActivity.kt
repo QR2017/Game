@@ -99,6 +99,9 @@ class GomokuActivity : ThemedActivity() {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
         head.addView(textBtn("重开") { confirmNew() })
+        // 玩法说明入口。放在顶栏而不是塞进弹窗菜单：
+        // 玩到一半想查「这条规则到底怎么算」是最常见的时候。
+        head.addView(textBtn("?") { com.qr2017.game.core.Rules.show(this, GAME_ID) })
         root.addView(head)
 
         // 难度

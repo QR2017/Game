@@ -97,4 +97,31 @@ class GamesTest {
         assertEquals("中级", g.boards[1].label)
         assertEquals("高级", g.boards[2].label)
     }
+
+    @Test
+    fun `every playable game has rules`() {
+        // 玩家点不出规则说明的三个原因里，"新游戏忘了写"是最容易发生的：
+        // 代码能跑、能玩、CI 全绿，就是没人知道怎么玩。
+        // 这里把它变成编译期之后立刻会红的错误。
+        val missing = Games.all.filter { it.ready && Games.rulesOf(it.id).isEmpty() }
+        assertEquals("这些游戏没有玩法说明：${missing.map { it.id }}", 0, missing.size)
+    }
+
+    @Test
+    fun `rules are short enough to read`() {
+        // 每条一行、整屏能看完。写得像说明书就没人看了。
+        //
+        // 上限不设成一个很紧的数字：棋子类（斗兽棋、象棋）每条都是一条独立规则，
+        // 卡到 5 条就只能删掉“鼠能吃象”这种真正反直觉的条目 ——
+        // 那些恰恰是玩家唯一需要的。只卡单行长度，不卡条数上限那么紧。
+        for (g in Games.all) {
+            val r = Games.rulesOf(g.id)
+            if (r.isEmpty()) continue
+            assertTrue("${g.id} 的规则条目太少，至少 3 条", r.size >= 3)
+            assertTrue("${g.id} 的规则太多（${r.size} 条），该合并了", r.size <= 10)
+            for (line in r) {
+                assertTrue("${g.id} 有超长规则（${line.length} 字）：$line", line.length <= 44)
+            }
+        }
+    }
 }

@@ -1,6 +1,7 @@
 package com.qr2017.game
 
 import com.qr2017.game.core.Palette
+import com.qr2017.game.core.Rules
 import com.qr2017.game.core.ThemedActivity
 
 import android.graphics.Color
@@ -311,13 +312,35 @@ class HomeActivity : ThemedActivity() {
                 prefs.touchRecent(g.id)
                 g.open?.invoke(this@HomeActivity)
             }
-            // 长按置顶。菜单里放一个"置顶"选项太重 —— 长按是这类列表的通用手势，
-            // 一次长按就切，不需要再点确认。
+            // 长按出菜单。「置顶」原来是长按直接切，但规则说明也需要一个入口，
+            // 两个动作挤在同一个手势上就必须让用户选一次。
+            // 菜单只有两项，点两下比"猜长按是干嘛的"清楚。
             setOnLongClickListener {
                 if (!g.ready) return@setOnLongClickListener true
-                prefs.togglePin(g.id)
-                toast(if (prefs.isPinned(g.id)) "${g.name} 已置顶" else "${g.name} 已取消置顶")
-                show(tab)
+                val items = if (Games.rulesOf(g.id).isEmpty()) {
+                    arrayOf(if (prefs.isPinned(g.id)) "取消置顶" else "置顶到最前")
+                } else {
+                    arrayOf(
+                        if (prefs.isPinned(g.id)) "取消置顶" else "置顶到最前",
+                        "玩法说明"
+                    )
+                }
+                AlertDialog.Builder(this@HomeActivity)
+                    .setTitle(g.name)
+                    .setItems(items) { _, which ->
+                        // 有规则时第 0 项是置顶、第 1 项是说明；没规则时只有置顶
+                        if (which == 0) {
+                            prefs.togglePin(g.id)
+                            toast(
+                                if (prefs.isPinned(g.id)) "${g.name} 已置顶"
+                                else "${g.name} 已取消置顶"
+                            )
+                            show(tab)
+                        } else {
+                            Rules.show(this@HomeActivity, g.id)
+                        }
+                    }
+                    .show()
                 true
             }
         }
