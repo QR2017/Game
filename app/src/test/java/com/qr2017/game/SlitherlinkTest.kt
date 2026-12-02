@@ -97,25 +97,27 @@ class SlitherlinkTest {
      *
      * 这是数回最容易写错的一条：只查「每点度数 0/2」和「线索满足」，
      * 两个套着的圈也能通过。必须单独查连通性。
+     *
+     * 用 6×6 盘面上两个 1×2 的骨牌环：每格刚好 3 条边，
+     * 所以线索能写（1×1 的框要 4 条边，而线索只能 0~3，根本表达不了）。
      */
     @Test
     fun `两个不相交的环不算解`() {
-        // 手摆一个 4×4 的盘，两个 1×1 的小方框 —— 线索全部满足，但不是单环。
-        //
-        // 格 (0,0) 的四条边：h(0,0) h(1,0) v(0,0) v(0,1)
-        // 格 (2,2) 的四条边：h(2,2) h(3,2) v(2,2) v(2,3)
         val p = Slitherlink.Puzzle(
-            4, 4,
+            6, 6,
             listOf(
-                Slitherlink.Clue(0, 0, 4),
-                Slitherlink.Clue(2, 2, 4)
+                Slitherlink.Clue(0, 0, 3), Slitherlink.Clue(0, 1, 3),
+                Slitherlink.Clue(4, 4, 3), Slitherlink.Clue(4, 5, 3)
             )
         )
         val g = Slitherlink(p.w, p.h, p)
-        for (i in g.cellEdges(0, 0)) g.cycle(i)
-        for (i in g.cellEdges(2, 2)) g.cycle(i)
 
-        // 线索都满足了
+        // 左上 1×2：格 (0,0) 与 (0,1) 的并集边界
+        for (i in intArrayOf(0, 1, 6, 7, 42, 44)) g.cycle(i)
+        // 右下 1×2
+        for (i in intArrayOf(28, 29, 34, 35, 74, 76)) g.cycle(i)
+
+        // 线索都满足了、每点度数也全是 2
         assertTrue(g.allCluesSatisfied())
         // 但两个环 → 不是解
         assertFalse(g.isSolved())
