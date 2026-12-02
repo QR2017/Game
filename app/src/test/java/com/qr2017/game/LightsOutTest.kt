@@ -2,6 +2,7 @@ package com.qr2017.game
 
 import com.qr2017.game.lightsout.LightsOut
 import kotlin.random.Random
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -123,14 +124,16 @@ class LightsOutTest {
         val g = LightsOut(5)
         g.tap(2, 2)  // 现在只剩十字 5 盏亮
         // 再点一次 (2,2) 就全灭
+        val before = g.lights.copyOf()
         val h = g.hint()
         assertTrue("存在一步全灭的解", h != null)
-        val before = g.lights.copyOf()
+        // 提示是只读试探：试的时候会临时点遍全盘，试完必须原样还回来
+        assertArrayEquals("hint() 污染了盘面", before, g.lights)
+        assertEquals("hint() 污染了步数", 1, g.moves)
+
         g.tap(h!!.first, h.second)
         assertTrue("按提示点了却没解开", g.isSolved())
-        assertEquals("提示不该改变盘面之外的步数", 2, g.moves)
-        // 提示是只读试探，不该污染盘面
-        assertTrue(before.isNotEmpty())
+        assertEquals("按提示点一下应只加一步", 2, g.moves)
     }
 
     @Test

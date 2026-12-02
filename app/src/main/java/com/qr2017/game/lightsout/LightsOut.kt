@@ -142,69 +142,62 @@ class LightsOut(
     }
 
     /**
-     * 从某个盘面出发，还能不能解开。
+     * 追灯法（chase lights）的一次试探：给定第一行点哪些，之后每一行
+     * 必须把**上一行**还亮着的灯按灭，推到最底行看是否全灭。
      *
-     * 用「追灯法」（chase lights）：第一行随便定，之后每一行必须把上一行的灯全灭，
-     * 推到最后一层再看是否全灭。第一行有 2^size 种可能，5×5 就是 32 种，
-     * 全部试一遍就能判定 —— 这是关灯游戏的经典解法，比 BFS 快得多。
+     * @return 解法的按压次数；这一种首行点法无解返回 -1。
      *
-     * 测试拿它来验证「scramble 出来的盘一定可解」。
+     * 实现上最容易错的一步是：在 (r,c) 按一下，**翻转的是整条十字**，
+     * 包括它正上方 (r-1,c) —— 那正是我们要灭掉的那盏灯。
+     * 漏了这一步，上一行永远灭不掉，于是所有盘面都会被判成死局。
+     * （0.1.23 的 CI 就是这么红的：3×3 上打乱出来的盘全被判死，
+     *  而同一条逻辑的 Python 版本包括 (0,0) 偏移，一直是对的。）
+     */
+    private fun chase(mask: Int): Int {
+        val b = lights.copyOf()
+        var count = 0
+
+        fun press(r: Int, c: Int) {
+            count++
+            b[r * size + c] = !b[r * size + c]
+            if (r > 0) b[(r - 1) * size + c] = !b[(r - 1) * size + c]
+            if (r < size - 1) b[(r + 1) * size + c] = !b[(r + 1) * size + c]
+            if (c > 0) b[r * size + c - 1] = !b[r * size + c - 1]
+            if (c < size - 1) b[r * size + c + 1] = !b[r * size + c + 1]
+        }
+
+        for (c in 0 until size) {
+            if ((mask shr c) and 1 == 1) press(0, c)
+        }
+        for (r in 1 until size) {
+            for (c in 0 until size) {
+                if (b[(r - 1) * size + c]) press(r, c)
+            }
+        }
+        return if (b.none { it }) count else -1
+    }
+
+    /**
+     * 从当前盘面出发还能不能解开。
+     *
+     * 第一行有 2^size 种点法（5×5 只有 32 种），枚举它、其余行被迫确定，
+     * 就是关灯游戏的经典判定法 —— 比 BFS 快几个数量级。
+     *
+     * 测试拿它验证「scramble 出来的盘一定可解」。
      */
     fun solvable(): Boolean {
         for (mask in 0 until (1 shl size)) {
-            val b = lights.copyOf()
-            // 按 mask 决定第一行点哪些
-            for (c in 0 until size) {
-                if ((mask shr c) and 1 == 1) {
-                    b[0 * size + c] = !b[0 * size + c]
-                    if (c > 0) b[0 * size + c - 1] = !b[0 * size + c - 1]
-                    if (c < size - 1) b[0 * size + c + 1] = !b[0 * size + c + 1]
-                    if (size > 1) b[1 * size + c] = !b[1 * size + c]
-                }
-            }
-            // 之后每一行：上一行还亮的格子，必须在下一行同一列点一下
-            for (r in 1 until size) {
-                for (c in 0 until size) {
-                    if (!b[(r - 1) * size + c]) continue
-                    b[r * size + c] = !b[r * size + c]
-                    if (c > 0) b[r * size + c - 1] = !b[r * size + c - 1]
-                    if (c < size - 1) b[r * size + c + 1] = !b[r * size + c + 1]
-                    if (r < size - 1) b[(r + 1) * size + c] = !b[(r + 1) * size + c]
-                }
-            }
-            if (b.none { it }) return true
+            if (chase(mask) >= 0) return true
         }
         return false
     }
 
-    /** 最少步数，用追灯法枚举 2^size 种首行，取最小。解不开返回 -1。 */
+    /** 最少步数，同样枚举首行取最小。解不开返回 -1。 */
     fun minMoves(): Int {
         var best = -1
         for (mask in 0 until (1 shl size)) {
-            val b = lights.copyOf()
-            var count = 0
-            for (c in 0 until size) {
-                if ((mask shr c) and 1 == 1) {
-                    count++
-                    b[0 * size + c] = !b[0 * size + c]
-                    if (c > 0) b[0 * size + c - 1] = !b[0 * size + c - 1]
-                    if (c < size - 1) b[0 * size + c + 1] = !b[0 * size + c + 1]
-                    if (size > 1) b[1 * size + c] = !b[1 * size + c]
-                }
-            }
-            for (r in 1 until size) {
-                for (c in 0 until size) {
-                    if (!b[(r - 1) * size + c]) continue
-                    count++
-                    b[r * size + c] = !b[r * size + c]
-                    if (c > 0) b[r * size + c - 1] = !b[r * size + c - 1]
-                    if (c < size - 1) b[r * size + c + 1] = !b[r * size + c + 1]
-                    if (r < size - 1) b[(r + 1) * size + c] = !b[(r + 1) * size + c]
-                }
-            }
-            if (b.none { it }) {
-                if (best < 0 || count < best) best = count
-            }
+            val n = chase(mask)
+            if (n >= 0 && (best < 0 || n < best)) best = n
         }
         return best
     }
