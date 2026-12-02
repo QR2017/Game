@@ -33,6 +33,7 @@ object Games {
     const val ID_BRIDGES = "bridges"
     const val ID_PEG = "pegsolitaire"
     const val ID_SLITHER = "slither"
+    const val ID_SPIDER = "spider"
 
     /**
      * 一个独立榜单。
@@ -173,6 +174,13 @@ object Games {
         Board("0", "5×5"),
         Board("1", "7×7"),
         Board("2", "9×9")
+    )
+
+    /** 蜘蛛纸牌三档花色。key 必须和 SpiderActivity 里的 `"s$suits"` 对齐。 */
+    val SPIDER_BOARDS: List<Board> = listOf(
+        Board("s1", "单花色"),
+        Board("s2", "双花色"),
+        Board("s4", "四花色")
     )
 
     /** 迷宫三档尺寸，顺序必须和 MazeActivity.levels 一致。 */
@@ -362,6 +370,15 @@ object Games {
             "一局从 32 枚吃到 1 枚，必然是 31 步 —— 成绩比的是用时",
             "最后一枚停在**正中心**叫「完美」，会单独提示你"
         ),
+        ID_SPIDER to listOf(
+            "目标：把 8 组同花 K→A 的整串都收走",
+            "只能整段搬走**同花且连续**的一串牌，落到空列或大 1 点的牌上",
+            "点一列就自动选中能搬的最长一串，再点目标列搬过去",
+            "一列明牌搬空后，下面扣着的牌自动翻开",
+            "凑齐同花 K 到 A 会自动收走，不用手动点",
+            "「发牌」给每列各补一张，但**有空列时不能发**",
+            "记分：起手 500，每走一步 -1，每收一串 +100 —— 越高越好"
+        ),
         ID_SLITHER to listOf(
             "沿格线画一条**闭合的单环**，且只能有一个环",
             "格子里的数字 = 它周围四条边里有几条在环上",
@@ -531,6 +548,13 @@ object Games {
             boards = SLITHER_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.slither.SlitherlinkActivity::class.java))
+        },
+        Info(
+            ID_SPIDER, "蜘蛛纸牌", "搬同花串，收满 8 组 K 到 A", "🕷", "分", false, true,
+            cat = Cat.CLASSIC,
+            boards = SPIDER_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.spider.SpiderActivity::class.java))
         }
     )
 

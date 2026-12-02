@@ -158,6 +158,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
+            android:name=".spider.SpiderActivity"
+            android:exported="false"
+            android:label="@string/game_spider"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".bridges.BridgesActivity"
             android:exported="false"
             android:label="@string/game_bridges"
