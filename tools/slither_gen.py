@@ -546,7 +546,7 @@ def kotlin_str(p):
     """一道题的 Kotlin 字面量。"""
     clue_parts = []
     for (r, c), v in sorted(p.clues.items()):
-        clue_parts.append(f"Clue({r}, {c}, {v})")
+        clue_parts.append(f"Slitherlink.Clue({r}, {c}, {v})")
     clues = ", ".join(clue_parts)
 
     # 答案环也一起写进去。不是给游戏用的（游戏只要题面），
