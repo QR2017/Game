@@ -46,6 +46,9 @@ class HomeActivity : ThemedActivity() {
          * 又不至于把四个分类撑成一屏。想全看就点分组标题。
          */
         const val CAT_PREVIEW = 2
+
+        /** 当前 tab 的保存键。 */
+        const val KEY_TAB = "home_tab"
     }
 
     private var tab = TAB_GAMES
@@ -122,7 +125,24 @@ class HomeActivity : ThemedActivity() {
         }
 
         setContentView(root)
-        show(TAB_GAMES)
+        // 恢复上次所在的 tab。
+        //
+        // 原来这里写死 show(TAB_GAMES)：换主题时 recreate() 重建 Activity，
+        // 用户在「我的」点开关，页面重建后又被踹回首页 ——
+        // 开关就在「我的」里，人却不在「我的」了，看着像切完主题就丢了位置。
+        show(savedInstanceState?.getInt(KEY_TAB, TAB_GAMES) ?: TAB_GAMES)
+    }
+
+    /**
+     * 记录当前 tab。
+     *
+     * `recreate()` 会走完整的销毁重建流程，这一份就是它唯一能带过河的东西。
+     * 排行榜的展开态和首页的分类折叠态存在内存里（`expanded` / `collapsedCats`），
+     * 重建后归零 —— 那是有意的：切完主题回到默认折叠态不奇怪。
+     */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_TAB, tab)
     }
 
     override fun onResume() {
