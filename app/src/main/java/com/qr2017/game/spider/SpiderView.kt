@@ -182,30 +182,22 @@ class SpiderView(ctx: Context) : View(ctx) {
         // ## 点数画在哪，决定了这游戏能不能玩
         //
         // 牌是竖着叠的，每张只露出顶上 `step` 这一条（最多牌高的 34%）。
-        // 早先点数画在牌高的 60% 处 —— 那是牌的**中间**，永远压在下一张底下，
-        // 于是整列只看得到最底下那张有字，上面全是空白纸条。
-        // 现在按露出高度来定字号并居中在缝里。
+        // 点数必须画在这条缝里 —— 画在牌中间会被下一张整片盖住。
+        //
+        // **一张牌只画一处。** 早先试过「缝里画小字 + 末张中间补大字」，
+        // 结果末张同时出现两个数字，看着很脏。真实纸牌也是只有角标，
+        // 所以统一只画顶部这一处，字号撑满条带高度。
         val band = max(step, cardH * 0.16f)
-        val ts = min(cardW * 0.50f, band * 0.70f)
+        val ts = min(cardW * 0.50f, band * 1.30f)
         text.textSize = ts
-        val baseline = y + (band + ts * 0.72f) / 2f
+        // 字形高度约 ts*0.72，垂直居中在条带里
+        val baseline = y + band / 2f + ts * 0.36f
         canvas.drawText(SpiderDeck.name(card), x + cardW / 2f, baseline, text)
 
         // 左上角小花色点：四花色档位靠它区分，比只写字母快
         if (g.suits > 1) {
             fill.color = if (red) RED else BLACK
             canvas.drawCircle(x + cardW * 0.17f, y + band * 0.5f, cardW * 0.055f, fill)
-        }
-
-        // 每列最后一张是整张露着的，再在中间补一个大号点数，一眼看清是什么牌
-        if (k == g.cols[col].size - 1) {
-            text.textSize = cardW * 0.52f
-            canvas.drawText(
-                SpiderDeck.name(card),
-                x + cardW / 2f,
-                y + cardH * 0.66f,
-                text
-            )
         }
     }
 
