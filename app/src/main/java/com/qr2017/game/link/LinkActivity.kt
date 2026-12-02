@@ -1,5 +1,8 @@
 package com.qr2017.game.link
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -10,7 +13,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Fx
@@ -23,7 +25,7 @@ import kotlin.random.Random
  * 四档难度，成绩用**用时**（秒，越小越好）—— 连连看比的是眼力和手速，
  * 用步数没有意义（每对固定两步）。
  */
-class LinkActivity : AppCompatActivity() {
+class LinkActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "link"
@@ -58,7 +60,7 @@ class LinkActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
         }
 
         // ---------- 顶栏 ----------
@@ -102,7 +104,7 @@ class LinkActivity : AppCompatActivity() {
 
         root.addView(TextView(this).apply {
             text = "点两张相同的牌 · 连线最多拐两个弯"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, dp(12))
@@ -246,9 +248,9 @@ class LinkActivity : AppCompatActivity() {
                 text = name
                 textSize = 12f
                 typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                setTextColor(if (on) Color.parseColor("#16151A") else Color.parseColor("#9A98A6"))
+                setTextColor(if (on) Palette.p("#16151A") else Palette.p("#9A98A6"))
                 setBackgroundColor(
-                    if (on) Color.parseColor("#EDC22E") else Color.parseColor("#241F2B")
+                    if (on) Palette.p("#EDC22E") else Palette.p("#241F2B")
                 )
                 gravity = Gravity.CENTER
                 setPadding(dp(8), dp(5), dp(8), dp(5))
@@ -268,7 +270,7 @@ class LinkActivity : AppCompatActivity() {
 
     private fun stat(initial: String): TextView = TextView(this).apply {
         text = initial
-        setTextColor(Color.parseColor("#F2F1F5"))
+        setTextColor(Palette.p("#F2F1F5"))
         textSize = 15f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
@@ -276,7 +278,7 @@ class LinkActivity : AppCompatActivity() {
 
     private fun restartBtn(): TextView = TextView(this).apply {
         text = "重来"
-        setTextColor(Color.parseColor("#EDC22E"))
+        setTextColor(Palette.p("#EDC22E"))
         textSize = 14f
         typeface = Typeface.DEFAULT_BOLD
         setPadding(dp(10), dp(4), dp(10), dp(4))

@@ -1,5 +1,7 @@
 package com.qr2017.game.link
 
+import com.qr2017.game.core.Palette
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -160,10 +162,10 @@ class LinkView(context: Context) : View(context) {
     private fun symbolColor(s: Int): Int = PALETTE[(s - 1) % PALETTE.size]
 
     private companion object {
-        const val TILE = 0xFF2C2A33.toInt()
-        const val TILE_SEL = 0xFF4A4155.toInt()
-        const val SEL_EDGE = 0xFFEDC22E.toInt()
-        const val LINK = 0xFF7EC8E3.toInt()
+        val TILE: Int get() = Palette.i(0xFF2C2A33.toInt())
+        val TILE_SEL: Int get() = Palette.i(0xFF4A4155.toInt())
+        val SEL_EDGE: Int get() = Palette.i(0xFFEDC22E.toInt())
+        val LINK: Int get() = Palette.i(0xFF7EC8E3.toInt())
 
         /**
          * 16 种花色。全部是几何符号，不依赖 emoji 字体。
@@ -176,12 +178,12 @@ class LinkView(context: Context) : View(context) {
 
         /** 每个花色一个颜色，和符号一起双重区分。 */
         val PALETTE = intArrayOf(
-            0xFFEF5350.toInt(), 0xFF7EC8E3.toInt(), 0xFF4CAF50.toInt(),
-            0xFFEDC22E.toInt(), 0xFFBA68C8.toInt(), 0xFFFF8A65.toInt(),
-            0xFF4DD0E1.toInt(), 0xFFAED581.toInt(), 0xFFF06292.toInt(),
-            0xFF90A4AE.toInt(), 0xFFDCE775.toInt(), 0xFF9575CD.toInt(),
-            0xFF4DB6AC.toInt(), 0xFFFFB74D.toInt(), 0xFF7986CB.toInt(),
-            0xFFA1887F.toInt()
+            Palette.i(0xFFEF5350.toInt()), Palette.i(0xFF7EC8E3.toInt()), Palette.i(0xFF4CAF50.toInt()),
+            Palette.i(0xFFEDC22E.toInt()), Palette.i(0xFFBA68C8.toInt()), Palette.i(0xFFFF8A65.toInt()),
+            Palette.i(0xFF4DD0E1.toInt()), Palette.i(0xFFAED581.toInt()), Palette.i(0xFFF06292.toInt()),
+            Palette.i(0xFF90A4AE.toInt()), Palette.i(0xFFDCE775.toInt()), Palette.i(0xFF9575CD.toInt()),
+            Palette.i(0xFF4DB6AC.toInt()), Palette.i(0xFFFFB74D.toInt()), Palette.i(0xFF7986CB.toInt()),
+            Palette.i(0xFFA1887F.toInt())
         )
     }
 }

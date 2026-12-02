@@ -1,5 +1,7 @@
 package com.qr2017.game.snake
 
+import com.qr2017.game.core.Palette
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -69,14 +71,14 @@ class SnakeView(ctx: Context) : View(ctx) {
 
         // 底板
         p.style = Paint.Style.FILL
-        p.color = Color.parseColor(BG)
+        p.color = Palette.p(BG)
         canvas.drawRect(
             originX, originY,
             originX + cell * s.cols, originY + cell * s.rows, p
         )
 
         // 网格线。别画太亮 —— 这是背景参考线，抢戏就看不清蛇了
-        p.color = Color.parseColor(GRID)
+        p.color = Palette.p(GRID)
         p.strokeWidth = 1f
         for (c in 1 until s.cols) {
             val x = originX + c * cell
@@ -92,9 +94,9 @@ class SnakeView(ctx: Context) : View(ctx) {
             val (fr, fc) = s.foodAt()
             val cx = originX + (fc + 0.5f) * cell
             val cy = originY + (fr + 0.5f) * cell
-            p.color = Color.parseColor(FOOD)
+            p.color = Palette.p(FOOD)
             canvas.drawCircle(cx, cy, cell * 0.34f, p)
-            p.color = Color.parseColor("#5D4037")
+            p.color = Palette.p("#5D4037")
             p.strokeWidth = cell * 0.07f
             p.style = Paint.Style.STROKE
             canvas.drawLine(cx, cy - cell * 0.34f, cx + cell * 0.10f, cy - cell * 0.48f, p)
@@ -112,8 +114,8 @@ class SnakeView(ctx: Context) : View(ctx) {
 
             // 头用亮金色，身体深浅交替 —— 交替能让高速移动时看清每一节，
             // 全同色的话整条蛇糊成一根棍子，看不出它在动。
-            p.color = if (i == 0) Color.parseColor(HEAD)
-            else Color.parseColor(if (i % 2 == 0) BODY else BODY_ALT)
+            p.color = if (i == 0) Palette.p(HEAD)
+            else Palette.p(if (i % 2 == 0) BODY else BODY_ALT)
             canvas.drawRoundRect(box, cell * 0.22f, cell * 0.22f, p)
         }
 
@@ -137,7 +139,7 @@ class SnakeView(ctx: Context) : View(ctx) {
         val perpX = if (dy != 0f) off else 0f
         val perpY = if (dx != 0f) off else 0f
 
-        p.color = Color.parseColor("#2B2A33")
+        p.color = Palette.p("#2B2A33")
         canvas.drawCircle(cx + dx + perpX, cy + dy + perpY, eyeR, p)
         canvas.drawCircle(cx + dx - perpX, cy + dy - perpY, eyeR, p)
     }

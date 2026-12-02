@@ -1,5 +1,8 @@
 package com.qr2017.game.memory
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -13,7 +16,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Fx
@@ -28,7 +30,7 @@ import com.qr2017.game.core.Prefs
  * 不匹配的两张牌**不立刻翻回去** —— 先晾 650ms。
  * 一判定就关的话，玩家连第二张是什么都没看清，等于白翻一张。
  */
-class MatchActivity : AppCompatActivity() {
+class MatchActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "memory"
@@ -70,7 +72,7 @@ class MatchActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
 
@@ -120,7 +122,7 @@ class MatchActivity : AppCompatActivity() {
 
         root.addView(TextView(this).apply {
             text = "点开两张，花色相同就消掉"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, 0)
@@ -232,9 +234,9 @@ class MatchActivity : AppCompatActivity() {
 
     private fun paintChips() {
         for ((i, b) in levelChips.withIndex()) {
-            b.setTextColor(Color.parseColor(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
+            b.setTextColor(Palette.p(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
             b.setBackgroundColor(
-                Color.parseColor(if (i == levelIndex) "#332C2A33" else "#00000000")
+                Palette.p(if (i == levelIndex) "#332C2A33" else "#00000000")
             )
         }
     }
@@ -243,7 +245,7 @@ class MatchActivity : AppCompatActivity() {
 
     private fun stat(initial: String): TextView = TextView(this).apply {
         text = initial
-        setTextColor(Color.parseColor("#F2F1F5"))
+        setTextColor(Palette.p("#F2F1F5"))
         textSize = 14f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
@@ -251,7 +253,7 @@ class MatchActivity : AppCompatActivity() {
 
     private fun restartBtn(): TextView = TextView(this).apply {
         text = "重来"
-        setTextColor(Color.parseColor("#EDC22E"))
+        setTextColor(Palette.p("#EDC22E"))
         textSize = 14f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
@@ -264,7 +266,7 @@ class MatchActivity : AppCompatActivity() {
         text = label
         textSize = 13f
         gravity = Gravity.CENTER
-        setTextColor(Color.parseColor("#9A98A6"))
+        setTextColor(Palette.p("#9A98A6"))
         setPadding(0, dp(8), 0, dp(8))
         isClickable = true
         setOnClickListener { onClick() }

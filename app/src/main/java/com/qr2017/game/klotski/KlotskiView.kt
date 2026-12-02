@@ -1,5 +1,7 @@
 package com.qr2017.game.klotski
 
+import com.qr2017.game.core.Palette
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -229,10 +231,10 @@ class KlotskiView(context: Context) : View(context) {
     }
 
     private companion object {
-        const val BG = 0xFF241F2B.toInt()
-        const val CAO = 0xFFC0392B.toInt()
-        const val WIDE = 0xFF2E86AB.toInt()
-        const val TALL = 0xFF6C5CE7.toInt()
+        val BG: Int get() = Palette.i(0xFF241F2B.toInt())
+        val CAO: Int get() = Palette.i(0xFFC0392B.toInt())
+        val WIDE: Int get() = Palette.i(0xFF2E86AB.toInt())
+        val TALL: Int get() = Palette.i(0xFF6C5CE7.toInt())
 
         /**
          * 卒的底色。
@@ -241,12 +243,12 @@ class KlotskiView(context: Context) : View(context) {
          * 在手机上就是"背景里的一块暗影"，用户看成了墙。
          * 现改成暖褐灰：和四个阵营的冷色调区分开，又明显亮于底盘。
          */
-        const val PAWN = 0xFF9C8AA8.toInt()
+        val PAWN: Int get() = Palette.i(0xFF9C8AA8.toInt())
 
-        const val LABEL = 0xFFFFFFFF.toInt()
+        val LABEL: Int get() = Palette.i(0xFFFFFFFF.toInt())
 
         /** 棋子描边。用半透明白，任何底色上都能浮起来，不需要为每种棋配一个边色。 */
         const val EDGE = 0x40FFFFFF
-        const val EXIT = 0xFFEDC22E.toInt()
+        val EXIT: Int get() = Palette.i(0xFFEDC22E.toInt())
     }
 }

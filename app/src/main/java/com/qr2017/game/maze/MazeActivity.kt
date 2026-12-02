@@ -1,5 +1,8 @@
 package com.qr2017.game.maze
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -10,7 +13,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Fx
@@ -23,7 +25,7 @@ import com.qr2017.game.core.Prefs
  * 不是最短路径 —— 玩家绕路要自己承担，这正是成绩有区分度的原因。
  * 界面会给「最优 N 步」做参考，但不作为成绩。
  */
-class MazeActivity : AppCompatActivity() {
+class MazeActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "maze"
@@ -59,7 +61,7 @@ class MazeActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
 
@@ -87,7 +89,7 @@ class MazeActivity : AppCompatActivity() {
         root.addView(row)
 
         tvBest = TextView(this).apply {
-            setTextColor(Color.parseColor("#EDC22E"))
+            setTextColor(Palette.p("#EDC22E"))
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -104,7 +106,7 @@ class MazeActivity : AppCompatActivity() {
 
         root.addView(TextView(this).apply {
             text = "点相邻格或直接拖动 · 走到蓝点即胜"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, 0)
@@ -226,9 +228,9 @@ class MazeActivity : AppCompatActivity() {
 
     private fun refreshChips() {
         for ((i, c) in chips.withIndex()) {
-            c.setTextColor(Color.parseColor(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
+            c.setTextColor(Palette.p(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
             c.setBackgroundColor(
-                if (i == levelIndex) Color.parseColor("#332C2A33") else Color.TRANSPARENT
+                if (i == levelIndex) Palette.p("#332C2A33") else Color.TRANSPARENT
             )
         }
     }
@@ -250,7 +252,7 @@ class MazeActivity : AppCompatActivity() {
 
     private fun stat(initial: String): TextView = TextView(this).apply {
         text = initial
-        setTextColor(Color.parseColor("#F2F1F5"))
+        setTextColor(Palette.p("#F2F1F5"))
         textSize = 15f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
@@ -267,7 +269,7 @@ class MazeActivity : AppCompatActivity() {
 
     private fun textBtn(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
-        setTextColor(Color.parseColor("#9A98A6"))
+        setTextColor(Palette.p("#9A98A6"))
         textSize = 14f
         setPadding(dp(8), dp(6), dp(8), dp(6))
         isClickable = true

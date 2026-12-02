@@ -1,5 +1,8 @@
 package com.qr2017.game.puzzle15
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -11,7 +14,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Fx
@@ -26,7 +28,7 @@ import com.qr2017.game.core.Prefs
  * 打乱之后**不用从头开始**：退出再进来接着推。
  * 但已经解开的盘面不存，下次进来是新局。
  */
-class Puzzle15Activity : AppCompatActivity() {
+class Puzzle15Activity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "puzzle15"
@@ -62,7 +64,7 @@ class Puzzle15Activity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
 
@@ -93,7 +95,7 @@ class Puzzle15Activity : AppCompatActivity() {
         root.addView(levelRow)
 
         tvBest = TextView(this).apply {
-            setTextColor(Color.parseColor("#EDC22E"))
+            setTextColor(Palette.p("#EDC22E"))
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -120,7 +122,7 @@ class Puzzle15Activity : AppCompatActivity() {
 
         root.addView(TextView(this).apply {
             text = "点空格旁边的块 · 或者往空格方向拖"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, 0)
@@ -237,10 +239,10 @@ class Puzzle15Activity : AppCompatActivity() {
     private fun refreshChips() {
         for ((i, chip) in levelChips.withIndex()) {
             if (i == levelIndex) {
-                chip.setTextColor(Color.parseColor("#EDC22E"))
-                chip.setBackgroundColor(Color.parseColor("#332C2A33"))
+                chip.setTextColor(Palette.p("#EDC22E"))
+                chip.setBackgroundColor(Palette.p("#332C2A33"))
             } else {
-                chip.setTextColor(Color.parseColor("#9A98A6"))
+                chip.setTextColor(Palette.p("#9A98A6"))
                 chip.setBackgroundColor(Color.TRANSPARENT)
             }
         }
@@ -250,7 +252,7 @@ class Puzzle15Activity : AppCompatActivity() {
 
     private fun stat(initial: String): TextView = TextView(this).apply {
         text = initial
-        setTextColor(Color.parseColor("#F2F1F5"))
+        setTextColor(Palette.p("#F2F1F5"))
         textSize = 15f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
@@ -258,7 +260,7 @@ class Puzzle15Activity : AppCompatActivity() {
 
     private fun restartBtn(): TextView = TextView(this).apply {
         text = "重打乱"
-        setTextColor(Color.parseColor("#EDC22E"))
+        setTextColor(Palette.p("#EDC22E"))
         textSize = 14f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER

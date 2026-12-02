@@ -114,6 +114,12 @@
             android:exported="false"
             android:label="@string/game_maze"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".nonogram.NonogramActivity"
+            android:exported="false"
+            android:label="@string/game_nonogram"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>

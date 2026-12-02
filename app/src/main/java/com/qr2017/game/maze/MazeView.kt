@@ -1,5 +1,7 @@
 package com.qr2017.game.maze
 
+import com.qr2017.game.core.Palette
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -230,10 +232,10 @@ class MazeView(context: Context) : View(context) {
     }
 
     private companion object {
-        val BG = 0xFF16151A.toInt()
-        val WALL = 0xFF8FA3B8.toInt()
+        val BG: Int get() = Palette.i(0xFF16151A.toInt())
+        val WALL: Int get() = Palette.i(0xFF8FA3B8.toInt())
         val TRAIL = 0x22EDC22E
-        val GOAL = 0xFF4FC3F7.toInt()
-        val PLAYER = 0xFFEDC22E.toInt()
+        val GOAL: Int get() = Palette.i(0xFF4FC3F7.toInt())
+        val PLAYER: Int get() = Palette.i(0xFFEDC22E.toInt())
     }
 }

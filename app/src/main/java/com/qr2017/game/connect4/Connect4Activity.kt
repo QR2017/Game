@@ -1,5 +1,8 @@
 package com.qr2017.game.connect4
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -12,7 +15,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Fx
@@ -24,7 +26,7 @@ import com.qr2017.game.core.Prefs
  * 成绩记**红棋步数**，越少越好；输了不记（记了会鼓励乱冲换小步数）。
  * 三档 AI 各一个榜。
  */
-class Connect4Activity : AppCompatActivity() {
+class Connect4Activity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "connect4"
@@ -55,7 +57,7 @@ class Connect4Activity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
         }
 
         val head = LinearLayout(this).apply {
@@ -65,7 +67,7 @@ class Connect4Activity : AppCompatActivity() {
         }
         head.addView(textBtn("‹ 返回") { finish() })
         tvStatus = TextView(this).apply {
-            setTextColor(Color.parseColor("#F2F1F5"))
+            setTextColor(Palette.p("#F2F1F5"))
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -86,14 +88,14 @@ class Connect4Activity : AppCompatActivity() {
         root.addView(row)
 
         tvMoves = TextView(this).apply {
-            setTextColor(Color.parseColor("#9A98A6"))
+            setTextColor(Palette.p("#9A98A6"))
             textSize = 13f
             gravity = Gravity.CENTER
         }
         root.addView(tvMoves)
 
         tvBest = TextView(this).apply {
-            setTextColor(Color.parseColor("#EDC22E"))
+            setTextColor(Palette.p("#EDC22E"))
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -110,7 +112,7 @@ class Connect4Activity : AppCompatActivity() {
 
         root.addView(TextView(this).apply {
             text = "你执红先行 · 点一列落子，连成四个即胜"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(6), 0, dp(10))
@@ -286,9 +288,9 @@ class Connect4Activity : AppCompatActivity() {
 
     private fun refreshChips() {
         for ((i, c) in chips.withIndex()) {
-            c.setTextColor(Color.parseColor(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
+            c.setTextColor(Palette.p(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
             c.setBackgroundColor(
-                if (i == levelIndex) Color.parseColor("#332C2A33") else Color.TRANSPARENT
+                if (i == levelIndex) Palette.p("#332C2A33") else Color.TRANSPARENT
             )
         }
     }
@@ -317,7 +319,7 @@ class Connect4Activity : AppCompatActivity() {
 
     private fun textBtn(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
-        setTextColor(Color.parseColor("#9A98A6"))
+        setTextColor(Palette.p("#9A98A6"))
         textSize = 14f
         setPadding(dp(8), dp(6), dp(8), dp(6))
         isClickable = true

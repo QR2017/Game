@@ -1,5 +1,7 @@
 package com.qr2017.game.memory
 
+import com.qr2017.game.core.Palette
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -111,11 +113,11 @@ class MatchView(context: Context) : View(context) {
     }
 
     private companion object {
-        const val BACK = 0xFF3A3140.toInt()
-        const val BACK_EDGE = 0xFF4E4458.toInt()
-        const val FACE_OPEN = 0xFFEDE7F6.toInt()
-        const val FACE_DONE = 0xFF6C5CE7.toInt()
-        const val WORD = 0xFF16151A.toInt()
+        val BACK: Int get() = Palette.i(0xFF3A3140.toInt())
+        val BACK_EDGE: Int get() = Palette.i(0xFF4E4458.toInt())
+        val FACE_OPEN: Int get() = Palette.i(0xFFEDE7F6.toInt())
+        val FACE_DONE: Int get() = Palette.i(0xFF6C5CE7.toInt())
+        val WORD: Int get() = Palette.i(0xFF16151A.toInt())
 
         /**
          * 花色用图形符号不用 emoji。

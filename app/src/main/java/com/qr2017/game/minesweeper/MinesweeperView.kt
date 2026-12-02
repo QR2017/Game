@@ -1,5 +1,7 @@
 package com.qr2017.game.minesweeper
 
+import com.qr2017.game.core.Palette
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -26,14 +28,14 @@ class MinesweeperView(ctx: Context) : View(ctx) {
     companion object {
         /** 经典数字配色。认不出数字颜色的人很多，这组配色是扫雷的通用语言。 */
         private fun numColor(n: Int): Int = when (n) {
-            1 -> Color.parseColor("#1976D2")
-            2 -> Color.parseColor("#388E3C")
-            3 -> Color.parseColor("#D32F2F")
-            4 -> Color.parseColor("#7B1FA2")
-            5 -> Color.parseColor("#F57C00")
-            6 -> Color.parseColor("#0097A7")
-            7 -> Color.parseColor("#455A64")
-            else -> Color.parseColor("#757575")
+            1 -> Palette.p("#1976D2")
+            2 -> Palette.p("#388E3C")
+            3 -> Palette.p("#D32F2F")
+            4 -> Palette.p("#7B1FA2")
+            5 -> Palette.p("#F57C00")
+            6 -> Palette.p("#0097A7")
+            7 -> Palette.p("#455A64")
+            else -> Palette.p("#757575")
         }
 
         private const val HIDDEN_TOP = "#4A4750"
@@ -138,7 +140,7 @@ class MinesweeperView(ctx: Context) : View(ctx) {
                         // 扫雷的质感全靠这一点，不做的话看着像一堆色块。
                         p.shader = android.graphics.LinearGradient(
                             0f, box.top, 0f, box.bottom,
-                            Color.parseColor(HIDDEN_TOP), Color.parseColor(HIDDEN_BOTTOM),
+                            Palette.p(HIDDEN_TOP), Palette.p(HIDDEN_BOTTOM),
                             android.graphics.Shader.TileMode.CLAMP
                         )
                         canvas.drawRoundRect(box, radius, radius, p)
@@ -148,7 +150,7 @@ class MinesweeperView(ctx: Context) : View(ctx) {
                     CellState.FLAG -> {
                         p.shader = android.graphics.LinearGradient(
                             0f, box.top, 0f, box.bottom,
-                            Color.parseColor(HIDDEN_TOP), Color.parseColor(HIDDEN_BOTTOM),
+                            Palette.p(HIDDEN_TOP), Palette.p(HIDDEN_BOTTOM),
                             android.graphics.Shader.TileMode.CLAMP
                         )
                         canvas.drawRoundRect(box, radius, radius, p)
@@ -158,9 +160,9 @@ class MinesweeperView(ctx: Context) : View(ctx) {
 
                     CellState.OPEN -> {
                         if (isBoom) {
-                            p.color = Color.parseColor("#C62828")
+                            p.color = Palette.p("#C62828")
                         } else {
-                            p.color = Color.parseColor(OPEN_BG)
+                            p.color = Palette.p(OPEN_BG)
                         }
                         canvas.drawRoundRect(box, radius, radius, p)
 
@@ -190,7 +192,7 @@ class MinesweeperView(ctx: Context) : View(ctx) {
     private fun drawFlag(canvas: Canvas, box: RectF) {
         val w = box.width()
         val poleX = box.centerX() + w * 0.04f
-        p.color = Color.parseColor("#BDBDBD")
+        p.color = Palette.p("#BDBDBD")
         p.strokeWidth = w * 0.07f
         p.style = Paint.Style.STROKE
         canvas.drawLine(
@@ -204,11 +206,11 @@ class MinesweeperView(ctx: Context) : View(ctx) {
         flagPath.lineTo(poleX, box.top + w * 0.50f)
         flagPath.lineTo(box.left + w * 0.22f, box.top + w * 0.34f)
         flagPath.close()
-        p.color = Color.parseColor(FLAG_RED)
+        p.color = Palette.p(FLAG_RED)
         canvas.drawPath(flagPath, p)
 
         // 底座
-        p.color = Color.parseColor("#9E9E9E")
+        p.color = Palette.p("#9E9E9E")
         canvas.drawRoundRect(
             RectF(box.left + w * 0.18f, box.bottom - w * 0.20f,
                 box.right - w * 0.18f, box.bottom - w * 0.14f),
@@ -221,12 +223,12 @@ class MinesweeperView(ctx: Context) : View(ctx) {
         val cx = box.centerX()
         val cy = box.centerY()
         val r = box.width() * 0.26f
-        p.color = Color.parseColor(MINE_DARK)
+        p.color = Palette.p(MINE_DARK)
         p.style = Paint.Style.FILL
         canvas.drawCircle(cx, cy, r, p)
 
         p.strokeWidth = r * 0.30f
-        p.color = Color.parseColor(MINE_DARK)
+        p.color = Palette.p(MINE_DARK)
         p.style = Paint.Style.STROKE
         for (i in 0 until 8) {
             val a = Math.PI * i / 4.0
@@ -239,7 +241,7 @@ class MinesweeperView(ctx: Context) : View(ctx) {
         p.style = Paint.Style.FILL
 
         // 高光：没有它的话深色圆在深色背景上糊成一团
-        p.color = Color.parseColor("#6E6C7A")
+        p.color = Palette.p("#6E6C7A")
         canvas.drawCircle(cx - r * 0.3f, cy - r * 0.3f, r * 0.22f, p)
     }
 

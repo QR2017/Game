@@ -1,5 +1,8 @@
 package com.qr2017.game.klotski
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -11,7 +14,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Fx
@@ -24,7 +26,7 @@ import com.qr2017.game.core.Prefs
  * 步数比时间靠谱：这游戏是纯推理，慢慢想才是正常玩法，
  * 计时只会让人乱拖。
  */
-class KlotskiActivity : AppCompatActivity() {
+class KlotskiActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "klotski"
@@ -51,7 +53,7 @@ class KlotskiActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
 
@@ -72,11 +74,11 @@ class KlotskiActivity : AppCompatActivity() {
         // 点击弹列表 —— 比「上一关/下一关」更能让人看清有哪些关可选。
         tvLayout = TextView(this).apply {
             text = ""
-            setTextColor(Color.parseColor("#EDC22E"))
+            setTextColor(Palette.p("#EDC22E"))
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#241F2B"))
+            setBackgroundColor(Palette.p("#241F2B"))
             setPadding(0, dp(10), 0, dp(10))
             isClickable = true
             setOnClickListener { pickLayout() }
@@ -85,7 +87,7 @@ class KlotskiActivity : AppCompatActivity() {
 
         root.addView(TextView(this).apply {
             text = "拖动棋子，把红色曹操挪到底部出口 · 点上方可换布局"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, dp(8))
@@ -226,7 +228,7 @@ class KlotskiActivity : AppCompatActivity() {
 
     private fun stat(initial: String): TextView = TextView(this).apply {
         text = initial
-        setTextColor(Color.parseColor("#F2F1F5"))
+        setTextColor(Palette.p("#F2F1F5"))
         textSize = 14f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
@@ -234,7 +236,7 @@ class KlotskiActivity : AppCompatActivity() {
 
     private fun restartBtn(): TextView = TextView(this).apply {
         text = "重来"
-        setTextColor(Color.parseColor("#EDC22E"))
+        setTextColor(Palette.p("#EDC22E"))
         textSize = 14f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER

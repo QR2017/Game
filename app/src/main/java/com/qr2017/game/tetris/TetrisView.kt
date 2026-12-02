@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.view.View
+import com.qr2017.game.core.Palette
 import kotlin.math.min
 
 /**
@@ -64,14 +65,14 @@ class TetrisView(ctx: Context) : View(ctx) {
         if (cell <= 0f) return
 
         p.style = Paint.Style.FILL
-        p.color = Color.parseColor(BG)
+        p.color = Palette.p(BG)
         canvas.drawRect(
             originX, originY,
             originX + cell * g.cols, originY + cell * g.rows, p
         )
 
         // 网格线压得很暗：这是参考线，抢戏就看不清方块了
-        p.color = Color.parseColor(GRID)
+        p.color = Palette.p(GRID)
         p.strokeWidth = 1f
         for (c in 1 until g.cols) {
             val x = originX + c * cell

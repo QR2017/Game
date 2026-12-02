@@ -1,5 +1,7 @@
 package com.qr2017.game.star
 
+import com.qr2017.game.core.Palette
+
 /**
  * 星之战棋盘视图。
  *
@@ -40,8 +42,8 @@ class StarView(ctx: android.content.Context) : android.view.View(ctx) {
      * 只靠色相区分在色弱和小屏上不可靠，亮度差是最后一道保险。
      */
     private val REGION_COLORS = intArrayOf(
-        0xFF6C160D.toInt(), 0xFF432D0F.toInt(), 0xFF80872D.toInt(), 0xFF24A327.toInt(), 0xFF184E2D.toInt(),
-        0xFF458790.toInt(), 0xFF1F3157.toInt(), 0xFF16109C.toInt(), 0xFF6C1380.toInt(), 0xFF5C133A.toInt()
+        Palette.i(0xFF6C160D.toInt()), Palette.i(0xFF432D0F.toInt()), Palette.i(0xFF80872D.toInt()), Palette.i(0xFF24A327.toInt()), Palette.i(0xFF184E2D.toInt()),
+        Palette.i(0xFF458790.toInt()), Palette.i(0xFF1F3157.toInt()), Palette.i(0xFF16109C.toInt()), Palette.i(0xFF6C1380.toInt()), Palette.i(0xFF5C133A.toInt())
     )
 
     private var cell = 0f
@@ -156,7 +158,7 @@ class StarView(ctx: android.content.Context) : android.view.View(ctx) {
         border.strokeWidth = kotlin.math.max(2.5f, cell * 0.07f)
         // 0x99FFFFFF 超过 Int.MAX_VALUE，Kotlin 会把它推断成 Long，
         // 直接赋给 Paint.color 是编译错误，必须显式转 Int。
-        border.color = 0x99FFFFFF.toInt()
+        border.color = Palette.i(0x99FFFFFF.toInt())
         canvas.drawRect(originX, originY, originX + cell * g.n, originY + cell * g.n, border)
 
         // 标记
@@ -190,13 +192,13 @@ class StarView(ctx: android.content.Context) : android.view.View(ctx) {
         path.close()
 
         p.style = android.graphics.Paint.Style.FILL
-        p.color = if (bad) 0xFFEF5350.toInt() else 0xFFFFD54F.toInt()
+        p.color = if (bad) Palette.i(0xFFEF5350.toInt()) else Palette.i(0xFFFFD54F.toInt())
         canvas.drawPath(path, p)
 
         // 深色描边，浅色底上也能看清
         p.style = android.graphics.Paint.Style.STROKE
         p.strokeWidth = kotlin.math.max(1.5f, cell * 0.03f)
-        p.color = if (bad) 0xFF8B1A1A.toInt() else 0xFF8A6D1F.toInt()
+        p.color = if (bad) Palette.i(0xFF8B1A1A.toInt()) else Palette.i(0xFF8A6D1F.toInt())
         canvas.drawPath(path, p)
     }
 
@@ -205,7 +207,7 @@ class StarView(ctx: android.content.Context) : android.view.View(ctx) {
         val r = cell * 0.22f
         p.style = android.graphics.Paint.Style.STROKE
         p.strokeWidth = kotlin.math.max(2f, cell * 0.045f)
-        p.color = 0x8898A0B0.toInt()
+        p.color = Palette.i(0x8898A0B0.toInt())
         canvas.drawLine(cx - r, cy - r, cx + r, cy + r, p)
         canvas.drawLine(cx + r, cy - r, cx - r, cy + r, p)
     }

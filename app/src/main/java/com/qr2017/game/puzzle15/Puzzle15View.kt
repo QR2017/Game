@@ -1,5 +1,7 @@
 package com.qr2017.game.puzzle15
 
+import com.qr2017.game.core.Palette
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -173,16 +175,16 @@ class Puzzle15View(context: Context) : View(context) {
     }
 
     private companion object {
-        val BG = 0xFF1E1D24.toInt()
+        val BG: Int get() = Palette.i(0xFF1E1D24.toInt())
 
         /** 还没归位的块。 */
-        val TILE = 0xFF3C5A78.toInt()
+        val TILE: Int get() = Palette.i(0xFF3C5A78.toInt())
 
         /** 已经归位的块 —— 绿色，进度一眼可见。 */
-        val PLACED = 0xFF2E7D5B.toInt()
+        val PLACED: Int get() = Palette.i(0xFF2E7D5B.toInt())
 
-        val LABEL = 0xFFFFFFFF.toInt()
+        val LABEL: Int get() = Palette.i(0xFFFFFFFF.toInt())
         val EDGE = 0x33FFFFFF
-        val HOLE = 0xFF6E6C7A.toInt()
+        val HOLE: Int get() = Palette.i(0xFF6E6C7A.toInt())
     }
 }

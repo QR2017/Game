@@ -1,5 +1,8 @@
 package com.qr2017.game
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -10,7 +13,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Prefs
@@ -22,7 +24,7 @@ import com.qr2017.game.core.Prefs
  * 三个页面都很轻（列表 + 开关），切 tab 时没有动画也不需要状态恢复，
  * 用 Fragment 得引依赖，用 Activity 会让返回栈变成"返回回到了几个 tab"。
  */
-class HomeActivity : AppCompatActivity() {
+class HomeActivity : ThemedActivity() {
 
     private companion object {
         const val TAB_GAMES = 0
@@ -36,6 +38,14 @@ class HomeActivity : AppCompatActivity() {
          * 华容道 12 种布局、推箱子 12 关这种才需要收起。
          */
         const val COLLAPSED_ROWS = 3
+
+        /**
+         * 分类收起时先显示几个。
+         *
+         * 2 个：让每个分类都"露个脸"，一眼能看出这组是干嘛的，
+         * 又不至于把四个分类撑成一屏。想全看就点分组标题。
+         */
+        const val CAT_PREVIEW = 2
     }
 
     private var tab = TAB_GAMES
@@ -66,7 +76,7 @@ class HomeActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
         }
 
         // 标题栏
@@ -75,7 +85,7 @@ class HomeActivity : AppCompatActivity() {
             setPadding(dp(20), dp(18), dp(20), dp(10))
         }
         tvTitle = TextView(this).apply {
-            setTextColor(Color.parseColor("#F2F1F5"))
+            setTextColor(Palette.p("#F2F1F5"))
             textSize = 26f
             typeface = Typeface.DEFAULT_BOLD
         }
@@ -95,7 +105,7 @@ class HomeActivity : AppCompatActivity() {
         // 底部导航
         navRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.parseColor("#1E1D24"))
+            setBackgroundColor(Palette.p("#1E1D24"))
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
         addNav("🎮", "游戏", TAB_GAMES)
@@ -154,7 +164,7 @@ class HomeActivity : AppCompatActivity() {
         tab = index
         for ((i, col) in navItems.withIndex()) {
             val on = i == index
-            val color = if (on) Color.parseColor("#EDC22E") else Color.parseColor("#6E6C7A")
+            val color = if (on) Palette.p("#EDC22E") else Palette.p("#6E6C7A")
             navIcons[i].setTextColor(color)
             navLabels[i].setTextColor(color)
             col.alpha = if (on) 1f else 0.8f
@@ -180,45 +190,157 @@ class HomeActivity : AppCompatActivity() {
 
     // ---------- 游戏列表 ----------
 
+    /**
+     * 游戏列表。
+     *
+     * 十七个游戏铺成一条长列表已经有点滑不动了，所以分三段：
+     * ①置顶 + 最近常玩（只在有内容时出现）；②按分类分组的全部游戏；
+     * ③每组可折叠，默认前 [CAT_PREVIEW] 个，展开看全组。
+     *
+     * 为什么"最近常玩"排在置顶之后而不是在分类里高亮：
+     * 找东西的人走的是"我知道它在哪一类"的路径，重玩的人走的是"我上把玩的那个"。
+     * 两条路径不该互相插队，所以上下分开。
+     */
     private fun renderGames() {
         body.addView(sub("不联网 · 没有广告 · 装完就能玩"))
-        for (g in Games.all) body.addView(gameCard(g), topMargin(dp(10)))
+
+        // ---- 置顶 ----
+        val pinnedGames = Games.all.filter { prefs.isPinned(it.id) && it.ready }
+        if (pinnedGames.isNotEmpty()) {
+            body.addView(sectionTitle("置顶"), topMargin(dp(14)))
+            for (g in pinnedGames) body.addView(gameCard(g), topMargin(dp(8)))
+        }
+
+        // ---- 最近常玩 ----
+        val recentGames = prefs.recent
+            .mapNotNull { Games.byId(it) }
+            .filter { it.ready && !prefs.isPinned(it.id) }
+            .take(4)
+        if (recentGames.isNotEmpty()) {
+            body.addView(sectionTitle("最近常玩"), topMargin(dp(14)))
+            for (g in recentGames) body.addView(gameCard(g), topMargin(dp(8)))
+        }
+
+        // ---- 分类 ----
+        for (cat in Games.Cat.entries) {
+            val list = Games.all.filter { it.cat == cat }
+            if (list.isEmpty()) continue
+
+            val open = !collapsedCats.contains(cat)
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(18), 0, dp(6))
+                isClickable = true
+                setOnClickListener { toggleCat(cat) }
+            }
+            header.addView(TextView(this).apply {
+                text = cat.label
+                setTextColor(Palette.p("#9A98A6"))
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            header.addView(TextView(this).apply {
+                text = if (open) "${list.size} 个 ⌃" else "${list.size} 个 ⌄"
+                setTextColor(Palette.p("#5A5866"))
+                textSize = 11f
+            })
+            body.addView(header)
+
+            val shown = if (open) list else list.take(CAT_PREVIEW)
+            for (g in shown) body.addView(gameCard(g), topMargin(dp(8)))
+            if (!open && list.size > CAT_PREVIEW) {
+                body.addView(TextView(this).apply {
+                    text = "还有 ${list.size - CAT_PREVIEW} 个 · 点分组展开"
+                    setTextColor(Palette.p("#5A5866"))
+                    textSize = 11f
+                    setPadding(dp(4), dp(6), 0, 0)
+                    isClickable = true
+                    setOnClickListener { toggleCat(cat) }
+                })
+            }
+        }
+    }
+
+    /** 折叠起来的分类。和 [expanded] 一样只存内存 —— 重启回到全展开的默认态。 */
+    private val collapsedCats = HashSet<Games.Cat>()
+
+    private fun toggleCat(cat: Games.Cat) {
+        if (!collapsedCats.add(cat)) collapsedCats.remove(cat)
+        val y = (body.parent as? ScrollView)?.scrollY ?: 0
+        body.removeAllViews()
+        renderGames()
+        (body.parent as? ScrollView)?.post { (body.parent as? ScrollView)?.scrollTo(0, y) }
     }
 
     private fun gameCard(g: Games.Info): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#232229"))
+            setBackgroundColor(Palette.p("#232229"))
             setPadding(dp(16), dp(16), dp(16), dp(16))
             isClickable = true
             alpha = if (g.ready) 1f else 0.42f
             setOnClickListener {
-                if (g.ready) g.open?.invoke(this@HomeActivity)
-                else toast("${g.name} 还在做")
+                if (!g.ready) {
+                    toast("${g.name} 还在做")
+                    return@setOnClickListener
+                }
+                // 先记"最近玩过"再进游戏：进了游戏再记的话，
+                // 进程被杀就丢了这条，下次回来首页还是旧的
+                prefs.touchRecent(g.id)
+                g.open?.invoke(this@HomeActivity)
+            }
+            // 长按置顶。菜单里放一个"置顶"选项太重 —— 长按是这类列表的通用手势，
+            // 一次长按就切，不需要再点确认。
+            setOnLongClickListener {
+                if (!g.ready) return@setOnLongClickListener true
+                prefs.togglePin(g.id)
+                toast(if (prefs.isPinned(g.id)) "${g.name} 已置顶" else "${g.name} 已取消置顶")
+                show(tab)
+                true
             }
         }
 
+        // 图标加一块浅色底板。
+        //
+        // 原来直接把 emoji 裸放在卡片上：⚫ 画在 #232229 的深卡片上，
+        // 几乎就是同一个颜色，用户看到的是一块空白（他报的"棋子看不清"就是这个）。
+        // 换成把图标放在一枚圆角浅底上，深色 emoji 和浅色 emoji 都立得起来，
+        // 而且不管以后换成什么图标都不用再改这里。
         row.addView(TextView(this).apply {
             text = g.emoji
-            textSize = 26f
-            setPadding(0, 0, dp(14), 0)
-        })
+            textSize = 20f
+            gravity = Gravity.CENTER
+            // 底板不跟主题走，**永远浅**：这一块只是给图标当衬，
+            // 浅色模式下跟卡片同为白色、看不出边界也无所谓，
+            // 深色模式下它是唯一让 ⚫ 可见的东西，不能变暗。
+            setBackgroundColor(0xFFEDEAF4.toInt())
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(12) })
 
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(TextView(this).apply {
             text = g.name
-            setTextColor(Color.parseColor("#F2F1F5"))
+            setTextColor(Palette.p("#F2F1F5"))
             textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
         })
         col.addView(TextView(this).apply {
             text = if (g.ready) g.desc else "还在做"
-            setTextColor(Color.parseColor("#9A98A6"))
+            setTextColor(Palette.p("#9A98A6"))
             textSize = 12f
             setPadding(0, dp(2), 0, 0)
         })
         row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        if (prefs.isPinned(g.id)) {
+            row.addView(TextView(this).apply {
+                text = "📌"
+                textSize = 12f
+                setPadding(0, 0, dp(6), 0)
+            })
+        }
 
         if (g.ready) {
             // 顺手把最高成绩显示在卡片上，不用点进排行榜才知道
@@ -230,14 +352,14 @@ class HomeActivity : AppCompatActivity() {
             if (best > 0) {
                 row.addView(TextView(this).apply {
                     text = bestText(best, g.unit)
-                    setTextColor(Color.parseColor("#6E6C7A"))
+                    setTextColor(Palette.p("#6E6C7A"))
                     textSize = 12f
                     setPadding(0, 0, dp(8), 0)
                 })
             }
             row.addView(TextView(this).apply {
                 text = "›"
-                setTextColor(Color.parseColor("#EDC22E"))
+                setTextColor(Palette.p("#EDC22E"))
                 textSize = 22f
             })
         }
@@ -291,7 +413,7 @@ class HomeActivity : AppCompatActivity() {
     private fun rankCard(g: Games.Info): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#232229"))
+            setBackgroundColor(Palette.p("#232229"))
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
 
@@ -307,7 +429,7 @@ class HomeActivity : AppCompatActivity() {
         })
         head.addView(TextView(this).apply {
             text = g.name
-            setTextColor(Color.parseColor("#F2F1F5"))
+            setTextColor(Palette.p("#F2F1F5"))
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -317,7 +439,7 @@ class HomeActivity : AppCompatActivity() {
             val best = prefs.best(Games.key(g.id, g.boards.first()), g.lowerIsBetter)
             if (best > 0) head.addView(TextView(this).apply {
                 text = "最好 " + bestText(best, g.unit)
-                setTextColor(Color.parseColor("#EDC22E"))
+                setTextColor(Palette.p("#EDC22E"))
                 textSize = 12f
             })
         }
@@ -329,7 +451,7 @@ class HomeActivity : AppCompatActivity() {
         if (collapsible) {
             head.addView(TextView(this).apply {
                 text = if (open) "收起 ⌃" else "展开 ${g.boards.size} 档 ⌄"
-                setTextColor(Color.parseColor("#EDC22E"))
+                setTextColor(Palette.p("#EDC22E"))
                 textSize = 12f
                 setPadding(dp(8), dp(2), 0, dp(2))
             })
@@ -354,7 +476,7 @@ class HomeActivity : AppCompatActivity() {
             if (g.boards.size > 1) {
                 row.addView(TextView(this).apply {
                     text = b.label
-                    setTextColor(Color.parseColor("#9A98A6"))
+                    setTextColor(Palette.p("#9A98A6"))
                     textSize = 12f
                     width = dp(52)
                 })
@@ -363,7 +485,7 @@ class HomeActivity : AppCompatActivity() {
             if (list.isEmpty()) {
                 row.addView(TextView(this).apply {
                     text = "还没有成绩"
-                    setTextColor(Color.parseColor("#5A5866"))
+                    setTextColor(Palette.p("#5A5866"))
                     textSize = 12f
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             } else {
@@ -381,14 +503,14 @@ class HomeActivity : AppCompatActivity() {
                 }
                 row.addView(TextView(this).apply {
                     text = brief.toString()
-                    setTextColor(Color.parseColor("#D8D7DE"))
+                    setTextColor(Palette.p("#D8D7DE"))
                     textSize = 13f
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
                 if (list.size > 3) {
                     row.addView(TextView(this).apply {
                         text = "共 ${list.size} 条"
-                        setTextColor(Color.parseColor("#5A5866"))
+                        setTextColor(Palette.p("#5A5866"))
                         textSize = 11f
                     })
                 }
@@ -400,7 +522,7 @@ class HomeActivity : AppCompatActivity() {
         if (collapsible && !open) {
             card.addView(TextView(this).apply {
                 text = "还有 ${g.boards.size - COLLAPSED_ROWS} 档 · 点标题展开"
-                setTextColor(Color.parseColor("#5A5866"))
+                setTextColor(Palette.p("#5A5866"))
                 textSize = 11f
                 setPadding(0, dp(8), 0, 0)
                 isClickable = true
@@ -413,7 +535,18 @@ class HomeActivity : AppCompatActivity() {
     // ---------- 我的 ----------
 
     private fun renderMe() {
-        body.addView(sectionTitle("玩起来"))
+        body.addView(sectionTitle("外观"))
+
+        body.addView(toggleRow(
+            "深色模式", "关掉换成浅色底", ThemedActivity.isDark(this)
+        ) { dark ->
+            ThemedActivity.setDark(this, dark)
+            // 换主题要整页重建：颜色是建控件时一次性取好的，
+            // 不改的话页面里会一半新色一半旧色，比不换更难看。
+            recreate()
+        }, topMargin(dp(8)))
+
+        body.addView(sectionTitle("玩起来"), topMargin(dp(22)))
 
         body.addView(toggleRow(
             "震动反馈", "吃分、撞墙时轻震一下",
@@ -425,10 +558,36 @@ class HomeActivity : AppCompatActivity() {
             prefs.sound
         ) { prefs.sound = it }, topMargin(dp(8)))
 
+        body.addView(sectionTitle("首页"), topMargin(dp(22)))
+        body.addView(TextView(this).apply {
+            text = "长按游戏卡片可以置顶。最近玩过的四个会自动出现在首页最上面。"
+            setTextColor(Palette.p("#6E6C7A"))
+            textSize = 12f
+            setLineSpacing(dp(3).toFloat(), 1f)
+        })
+
+        val clearRecentRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Palette.p("#232229"))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            isClickable = true
+            setOnClickListener {
+                prefs.clearRecent()
+                toast("已清空最近常玩")
+            }
+        }
+        clearRecentRow.addView(TextView(this).apply {
+            text = "清空最近常玩"
+            setTextColor(Palette.p("#F2F1F5"))
+            textSize = 15f
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        body.addView(clearRecentRow, topMargin(dp(10)))
+
         body.addView(sectionTitle("数据"), topMargin(dp(22)))
         body.addView(TextView(this).apply {
             text = "成绩只存在这台手机上，卸载就没了。"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             setPadding(0, 0, 0, dp(8))
         })
@@ -436,14 +595,14 @@ class HomeActivity : AppCompatActivity() {
         val clearRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#232229"))
+            setBackgroundColor(Palette.p("#232229"))
             setPadding(dp(16), dp(16), dp(16), dp(16))
             isClickable = true
             setOnClickListener { confirmClear() }
         }
         clearRow.addView(TextView(this).apply {
             text = "清除所有记录"
-            setTextColor(Color.parseColor("#E57373"))
+            setTextColor(Palette.p("#E57373"))
             textSize = 15f
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         body.addView(clearRow, topMargin(dp(4)))
@@ -451,7 +610,7 @@ class HomeActivity : AppCompatActivity() {
         body.addView(sectionTitle("关于"), topMargin(dp(22)))
         body.addView(TextView(this).apply {
             text = "小游戏合集 · ${Games.all.size} 个都在一个应用里\n不联网、不收集任何数据，没有广告。"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             setLineSpacing(dp(4).toFloat(), 1f)
         })
@@ -461,19 +620,19 @@ class HomeActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#232229"))
+            setBackgroundColor(Palette.p("#232229"))
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
 
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(TextView(this).apply {
             text = title
-            setTextColor(Color.parseColor("#F2F1F5"))
+            setTextColor(Palette.p("#F2F1F5"))
             textSize = 15f
         })
         col.addView(TextView(this).apply {
             text = desc
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 11f
             setPadding(0, dp(2), 0, 0)
         })
@@ -483,11 +642,11 @@ class HomeActivity : AppCompatActivity() {
         // 这里只有两个状态，画一个够用。
         val sw = TextView(this).apply {
             text = if (initial) "开" else "关"
-            setTextColor(if (initial) Color.parseColor("#16151A") else Color.parseColor("#9A98A6"))
+            setTextColor(if (initial) Palette.p("#16151A") else Palette.p("#9A98A6"))
             textSize = 12f
             gravity = Gravity.CENTER
             setBackgroundColor(
-                if (initial) Color.parseColor("#EDC22E") else Color.parseColor("#2C2A33")
+                if (initial) Palette.p("#EDC22E") else Palette.p("#2C2A33")
             )
             setPadding(dp(18), dp(7), dp(18), dp(7))
             isClickable = true
@@ -496,9 +655,9 @@ class HomeActivity : AppCompatActivity() {
         sw.setOnClickListener {
             state = !state
             sw.text = if (state) "开" else "关"
-            sw.setTextColor(if (state) Color.parseColor("#16151A") else Color.parseColor("#9A98A6"))
+            sw.setTextColor(if (state) Palette.p("#16151A") else Palette.p("#9A98A6"))
             sw.setBackgroundColor(
-                if (state) Color.parseColor("#EDC22E") else Color.parseColor("#2C2A33")
+                if (state) Palette.p("#EDC22E") else Palette.p("#2C2A33")
             )
             onChange(state)
         }
@@ -537,7 +696,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun sectionTitle(t: String): TextView = TextView(this).apply {
         text = t
-        setTextColor(Color.parseColor("#9A98A6"))
+        setTextColor(Palette.p("#9A98A6"))
         textSize = 12f
         typeface = Typeface.DEFAULT_BOLD
         setPadding(0, dp(4), 0, dp(8))
@@ -545,7 +704,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun sub(t: String): TextView = TextView(this).apply {
         text = t
-        setTextColor(Color.parseColor("#6E6C7A"))
+        setTextColor(Palette.p("#6E6C7A"))
         textSize = 12f
     }
 

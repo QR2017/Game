@@ -1,5 +1,7 @@
 package com.qr2017.game.sokoban
 
+import com.qr2017.game.core.Palette
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -157,12 +159,12 @@ class SokobanView(context: Context) : View(context) {
     }
 
     private companion object {
-        const val WALL = 0xFF3A3446.toInt()
-        const val FLOOR = 0xFF1C1A22.toInt()
-        const val GOAL = 0xFF4E4458.toInt()
-        const val BOX = 0xFFB07A3C.toInt()
-        const val BOX_DONE = 0xFF4CAF50.toInt()
+        val WALL: Int get() = Palette.i(0xFF3A3446.toInt())
+        val FLOOR: Int get() = Palette.i(0xFF1C1A22.toInt())
+        val GOAL: Int get() = Palette.i(0xFF4E4458.toInt())
+        val BOX: Int get() = Palette.i(0xFFB07A3C.toInt())
+        val BOX_DONE: Int get() = Palette.i(0xFF4CAF50.toInt())
         const val BOX_LINE = 0x55000000
-        const val PLAYER = 0xFF7EC8E3.toInt()
+        val PLAYER: Int get() = Palette.i(0xFF7EC8E3.toInt())
     }
 }

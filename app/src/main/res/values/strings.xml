@@ -16,4 +16,5 @@
     <string name="game_connect4">四子棋</string>
     <string name="game_lightsout">关灯</string>
     <string name="game_maze">走迷宫</string>
+    <string name="game_nonogram">数织</string>
 </resources>

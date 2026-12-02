@@ -25,6 +25,7 @@ object Games {
     const val ID_CONNECT4 = "connect4"
     const val ID_LIGHTS = "lightsout"
     const val ID_MAZE = "maze"
+    const val ID_NONOGRAM = "nonogram"
 
     /**
      * 一个独立榜单。
@@ -36,6 +37,19 @@ object Games {
      * @param label 界面上显示的名字。
      */
     class Board(val key: String, val label: String)
+
+    /**
+     * 分类。首页按分类分组显示，每组可折叠。
+     *
+     * 用枚举而不是字符串：写错名字编译器直接报错，
+     * 而且能保证 [Order] 的排列和显示顺序一致。
+     */
+    enum class Cat(val label: String) {
+        PUZZLE("动脑"),
+        BOARD("对弈"),
+        ACTION("手速"),
+        CLASSIC("经典")
+    }
 
     /**
      * @param unit       成绩单位。扫雷是"秒"，其余是"分"。
@@ -52,6 +66,7 @@ object Games {
         val lowerIsBetter: Boolean,
         val ready: Boolean,
         val boards: List<Board> = listOf(Board("", "")),
+        val cat: Cat = Cat.CLASSIC,
         val open: ((HomeActivity) -> Unit)? = null
     )
 
@@ -127,6 +142,13 @@ object Games {
         Board("2", "5×5")
     )
 
+    /** 数织三档尺寸，顺序必须和 NonogramActivity.levels 一致。 */
+    val NONOGRAM_BOARDS: List<Board> = listOf(
+        Board("0", "5×5"),
+        Board("1", "10×10"),
+        Board("2", "15×15")
+    )
+
     /** 迷宫三档尺寸，顺序必须和 MazeActivity.levels 一致。 */
     val MAZE_BOARDS: List<Board> = listOf(
         Board("0", "12×12"),
@@ -143,92 +165,112 @@ object Games {
         KlotskiLayouts.ALL.mapIndexed { i, l -> Board("$i", l.name) }
 
     val all: List<Info> = listOf(
-        Info(ID_2048, "2048", "滑动合并，凑出 2048", "🔢", "分", false, true) { host ->
+        Info(ID_2048, "2048", "滑动合并，凑出 2048", "🔢", "分", false, true, cat = Cat.PUZZLE) { host ->
             host.startActivity(Intent(host, com.qr2017.game.game2048.GameActivity::class.java))
         },
-        Info(ID_TETRIS, "俄罗斯方块", "消行得分，越往后越快", "🧱", "分", false, true) { host ->
+        Info(ID_TETRIS, "俄罗斯方块", "消行得分，越往后越快", "🧱", "分", false, true, cat = Cat.ACTION) { host ->
             host.startActivity(Intent(host, com.qr2017.game.tetris.TetrisActivity::class.java))
         },
         Info(
             ID_MINES, "扫雷", "点开格子，避开地雷", "💣", "秒", true, true,
+            cat = Cat.PUZZLE,
             boards = MINE_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.minesweeper.MinesweeperActivity::class.java))
         },
-        Info(ID_SNAKE, "贪吃蛇", "越吃越长，别撞自己", "🐍", "分", false, true) { host ->
+        Info(ID_SNAKE, "贪吃蛇", "越吃越长，别撞自己", "🐍", "分", false, true, cat = Cat.ACTION) { host ->
             host.startActivity(Intent(host, com.qr2017.game.snake.SnakeActivity::class.java))
         },
         Info(
             ID_STAR, "星之战", "每行每列每色各一颗星", "⭐", "秒", true, true,
+            cat = Cat.ACTION,
             boards = STAR_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.star.StarBattleActivity::class.java))
         },
         Info(
             ID_SUDOKU, "数独", "每行每列每宫，1 到 9 各一次", "🔲", "秒", true, true,
+            cat = Cat.PUZZLE,
             boards = SUDOKU_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.sudoku.SudokuActivity::class.java))
         },
         Info(
             ID_SOKOBAN, "推箱子", "把箱子推到目标点", "📦", "步", true, true,
+            cat = Cat.PUZZLE,
             boards = SOKOBAN_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.sokoban.SokobanActivity::class.java))
         },
         Info(
             ID_LINK, "连连看", "找相同的牌，连线最多拐两个弯", "🔗", "秒", true, true,
+            cat = Cat.PUZZLE,
             boards = LINK_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.link.LinkActivity::class.java))
         },
         Info(
             ID_KLOTSKI, "华容道", "挪开棋子，送曹操出关", "🀄", "步", true, true,
+            cat = Cat.PUZZLE,
             boards = KLOTSKI_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.klotski.KlotskiActivity::class.java))
         },
         Info(
             ID_MEMORY, "记忆翻牌", "翻两张，花色相同就消掉", "🃏", "步", true, true,
+            cat = Cat.PUZZLE,
             boards = MEMORY_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.memory.MatchActivity::class.java))
         },
         Info(
             ID_PUZZLE15, "数字华容道", "滑动方块，按顺序排好", "🔢", "步", true, true,
+            cat = Cat.PUZZLE,
             boards = PUZZLE15_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.puzzle15.Puzzle15Activity::class.java))
         },
         Info(
             ID_GOMOKU, "五子棋", "轮流落子，先连成五个", "⚫", "步", true, true,
+            cat = Cat.BOARD,
             boards = AI_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.gomoku.GomokuActivity::class.java))
         },
         Info(
             ID_OTHELLO, "黑白棋", "夹住的棋子会翻面", "⚪", "子", false, true,
+            cat = Cat.BOARD,
             boards = AI_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.othello.OthelloActivity::class.java))
         },
         Info(
             ID_CONNECT4, "四子棋", "轮流落子，先连成四个", "🔴", "步", true, true,
+            cat = Cat.BOARD,
             boards = AI_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.connect4.Connect4Activity::class.java))
         },
         Info(
             ID_LIGHTS, "关灯", "点一盏，连着的四盏一起翻转", "💡", "步", true, true,
+            cat = Cat.PUZZLE,
             boards = LIGHTS_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.lightsout.LightsOutActivity::class.java))
         },
         Info(
             ID_MAZE, "走迷宫", "找路走到出口", "🌀", "步", true, true,
+            cat = Cat.ACTION,
             boards = MAZE_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.maze.MazeActivity::class.java))
+        },
+        Info(
+            ID_NONOGRAM, "数织", "按行列线索涂格子", "🧩", "步", true, true,
+            cat = Cat.PUZZLE,
+            boards = NONOGRAM_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.nonogram.NonogramActivity::class.java))
         }
     )
 

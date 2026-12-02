@@ -1,5 +1,7 @@
 package com.qr2017.game.tetris
 
+import com.qr2017.game.core.Palette
+
 /**
  * 方块的形状与颜色，规则层和绘制层共用一份。
  *
@@ -26,13 +28,13 @@ object PieceArt {
 
     /** 七种方块的颜色，索引 = 枚举 ordinal。 */
     val COLORS = intArrayOf(
-        0xFF4FC3F7.toInt(), // I 浅蓝
-        0xFFFFD54F.toInt(), // O 黄
-        0xFFBA68C8.toInt(), // T 紫
-        0xFF81C784.toInt(), // S 绿
-        0xFFE57373.toInt(), // Z 红
-        0xFF64B5F6.toInt(), // J 蓝
-        0xFFFFB74D.toInt()  // L 橙
+        Palette.i(0xFF4FC3F7.toInt()), // I 浅蓝
+        Palette.i(0xFFFFD54F.toInt()), // O 黄
+        Palette.i(0xFFBA68C8.toInt()), // T 紫
+        Palette.i(0xFF81C784.toInt()), // S 绿
+        Palette.i(0xFFE57373.toInt()), // Z 红
+        Palette.i(0xFF64B5F6.toInt()), // J 蓝
+        Palette.i(0xFFFFB74D.toInt())  // L 橙
     )
 
     /**

@@ -1,5 +1,7 @@
 package com.qr2017.game.othello
 
+import com.qr2017.game.core.Palette
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -116,9 +118,12 @@ class OthelloView(context: Context) : View(context) {
                 if (v == Othello.EMPTY) continue
                 val cx = originX + cc * cell + cell / 2f
                 val cy = originY + rr * cell + cell / 2f
-                discPaint.color = if (v == Othello.BLACK) DISC_BLACK else DISC_WHITE
+                val black = v == Othello.BLACK
+                discPaint.color = if (black) DISC_BLACK else DISC_WHITE
                 canvas.drawCircle(cx, cy, r, discPaint)
-                edgePaint.color = DISC_EDGE
+                // 黑子在深绿棋盘上也需要描边，否则边缘糊成一圈黑影；
+                // 白子用深边、黑子用浅边，两个方向都立得起来
+                edgePaint.color = if (black) EDGE_ON_BLACK else EDGE_ON_WHITE
                 canvas.drawCircle(cx, cy, r, edgePaint)
             }
         }
@@ -148,12 +153,13 @@ class OthelloView(context: Context) : View(context) {
     }
 
     private companion object {
-        val BOARD = 0xFF2E7D5B.toInt()
-        val GRID = 0x99202830.toInt()
-        val DISC_BLACK = 0xFF15161A.toInt()
-        val DISC_WHITE = 0xFFF7F7FA.toInt()
-        val DISC_EDGE = 0x66000000
+        val BOARD: Int get() = Palette.i(0xFF2E7D5B.toInt())
+        val GRID: Int get() = Palette.i(0x99202830.toInt())
+        val DISC_BLACK: Int get() = Palette.i(0xFF101015.toInt())
+        val DISC_WHITE: Int get() = Palette.i(0xFFFFFFFF.toInt())
+        val EDGE_ON_BLACK = 0x55FFFFFF
+        val EDGE_ON_WHITE = 0x77000000
         val HINT = 0x55000000
-        val LAST = 0xFFE23B3B.toInt()
+        val LAST: Int get() = Palette.i(0xFFE23B3B.toInt())
     }
 }

@@ -1,5 +1,7 @@
 package com.qr2017.game.connect4
 
+import com.qr2017.game.core.Palette
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -208,13 +210,13 @@ class Connect4View(context: Context) : View(context) {
     }
 
     private companion object {
-        val BOARD_BLUE = 0xFF1F4E79.toInt()
-        val HOLE = 0xFF14161C.toInt()
-        val DISC_RED = 0xFFE2453C.toInt()
-        val DISC_YELLOW = 0xFFF2C230.toInt()
+        val BOARD_BLUE: Int get() = Palette.i(0xFF1F4E79.toInt())
+        val HOLE: Int get() = Palette.i(0xFF14161C.toInt())
+        val DISC_RED: Int get() = Palette.i(0xFFE2453C.toInt())
+        val DISC_YELLOW: Int get() = Palette.i(0xFFF2C230.toInt())
         val GHOST_RED = 0x55E2453C
         val GHOST_YELLOW = 0x55F2C230
-        val LAST_DOT = 0xCCFFFFFF.toInt()
-        val WIN_LINE = 0xCCFFFFFF.toInt()
+        val LAST_DOT: Int get() = Palette.i(0xCCFFFFFF.toInt())
+        val WIN_LINE: Int get() = Palette.i(0xCCFFFFFF.toInt())
     }
 }

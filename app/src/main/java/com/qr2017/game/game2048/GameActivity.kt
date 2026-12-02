@@ -1,5 +1,8 @@
 package com.qr2017.game.game2048
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -11,7 +14,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Prefs
@@ -23,7 +25,7 @@ import com.qr2017.game.core.ScoreEntry
  * 布局全部用代码拼，不用 XML：这个页面只有「顶栏 + 棋盘」两段，
  * 而棋盘尺寸必须跟屏幕宽度精确联动（正方形），XML 反而不如直接算。
  */
-class GameActivity : AppCompatActivity() {
+class GameActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "2048"
@@ -56,7 +58,7 @@ class GameActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
             // 顶栏不贴状态栏，但左右/底部留白。
             // 上边距在 setDecorFitsSystemWindows 之后由 fitsSystemWindows 处理，
             // 这里只给视觉留白。
@@ -71,7 +73,7 @@ class GameActivity : AppCompatActivity() {
 
         val title = TextView(this).apply {
             text = "2048"
-            setTextColor(Color.parseColor("#F2F1F5"))
+            setTextColor(Palette.p("#F2F1F5"))
             textSize = 30f
             typeface = Typeface.DEFAULT_BOLD
         }
@@ -135,7 +137,7 @@ class GameActivity : AppCompatActivity() {
 
         val hint = TextView(this).apply {
             text = "滑动屏幕 · 相同数字合并成双倍"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, 0)
@@ -375,18 +377,18 @@ class GameActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#2C2A33"))
+            setBackgroundColor(Palette.p("#2C2A33"))
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         val l = TextView(this).apply {
             text = label
-            setTextColor(Color.parseColor("#9A98A6"))
+            setTextColor(Palette.p("#9A98A6"))
             textSize = 11f
             gravity = Gravity.CENTER
         }
         val v = TextView(this).apply {
             text = value.toString()
-            setTextColor(Color.parseColor("#F2F1F5"))
+            setTextColor(Palette.p("#F2F1F5"))
             // 分数是这个界面最该看清的东西 —— 玩的时候余光扫一眼就要认出来，
             // 17f 要凑近看。放大到 26f，同时不抢棋盘的视觉重心。
             textSize = 26f
@@ -407,11 +409,11 @@ class GameActivity : AppCompatActivity() {
     private fun actionBtn(text: String, onClick: () -> Unit): TextView =
         TextView(this).apply {
             this.text = text
-            setTextColor(Color.parseColor("#EDC22E"))
+            setTextColor(Palette.p("#EDC22E"))
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#2C2A33"))
+            setBackgroundColor(Palette.p("#2C2A33"))
             setPadding(0, dp(12), 0, dp(12))
             isClickable = true
             setOnClickListener { onClick() }

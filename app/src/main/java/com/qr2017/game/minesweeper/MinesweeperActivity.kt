@@ -1,5 +1,8 @@
 package com.qr2017.game.minesweeper
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -13,7 +16,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.Games
@@ -26,7 +28,7 @@ import com.qr2017.game.core.Prefs
  * 三种难度对应三套经典参数（初级/中级/高级），沿用 Windows 扫雷的比例，
  * 玩过的人一看就知道。
  */
-class MinesweeperActivity : AppCompatActivity() {
+class MinesweeperActivity : ThemedActivity() {
 
     private companion object {
         const val KEY_MINES = "minesweeper"
@@ -86,7 +88,7 @@ class MinesweeperActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
 
@@ -110,8 +112,8 @@ class MinesweeperActivity : AppCompatActivity() {
         for ((i, lv) in levels.withIndex()) {
             val b = chip(lv.name) { setLevel(i) }
             if (i == levelIndex) {
-                b.setTextColor(Color.parseColor("#EDC22E"))
-                b.setBackgroundColor(Color.parseColor("#332C2A33"))
+                b.setTextColor(Palette.p("#EDC22E"))
+                b.setBackgroundColor(Palette.p("#332C2A33"))
             }
             levelRow.addView(b, weight())
             if (i < levels.size - 1) levelRow.addView(hgap(dp(8)))
@@ -143,7 +145,7 @@ class MinesweeperActivity : AppCompatActivity() {
         // ---------- 提示 ----------
         root.addView(TextView(this).apply {
             text = "点一下翻开 · 按住不放插旗"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, 0)
@@ -319,24 +321,24 @@ class MinesweeperActivity : AppCompatActivity() {
         textSize = 22f
         gravity = Gravity.CENTER
         setPadding(dp(18), dp(6), dp(18), dp(6))
-        setBackgroundColor(Color.parseColor("#2C2A33"))
+        setBackgroundColor(Palette.p("#2C2A33"))
         isClickable = true
         setOnClickListener { newGame() }
     }
 
     private fun stat(initial: String): TextView = TextView(this).apply {
         text = initial
-        setTextColor(Color.parseColor("#F2F1F5"))
+        setTextColor(Palette.p("#F2F1F5"))
         textSize = 18f
         typeface = Typeface.MONOSPACE
         gravity = Gravity.CENTER
-        setBackgroundColor(Color.parseColor("#2C2A33"))
+        setBackgroundColor(Palette.p("#2C2A33"))
         setPadding(dp(10), dp(6), dp(10), dp(6))
     }
 
     private fun chip(text: String, onClick: () -> Unit): TextView = TextView(this).apply {
         this.text = text
-        setTextColor(Color.parseColor("#9A98A6"))
+        setTextColor(Palette.p("#9A98A6"))
         textSize = 13f
         gravity = Gravity.CENTER
         setPadding(0, dp(8), 0, dp(8))

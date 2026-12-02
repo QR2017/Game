@@ -25,6 +25,52 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("sound", true)
         set(v) = sp.edit().putBoolean("sound", v).apply()
 
+    // ---------- 常用 / 置顶 ----------
+
+    /**
+     * 最近玩过的游戏 id，最近的在前。
+     *
+     * 存成一行字符串（`,` 分隔）而不是 JSON —— 只有 id，没有结构，
+     * 用 JSON 反而多一层解析和出错的可能。
+     */
+    var recent: List<String>
+        get() = sp.getString("recent", "")
+            ?.split(',')
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+        set(v) = sp.edit().putString("recent", v.joinToString(",")).apply()
+
+    /** 记一次"开玩"。同一个游戏只留最近一条，最多留 4 个。 */
+    fun touchRecent(id: String) {
+        val now = recent.filter { it != id }
+        recent = (listOf(id) + now).take(4)
+    }
+
+    fun clearRecent() = sp.edit().remove("recent").apply()
+
+    /**
+     * 置顶的游戏 id。
+     *
+     * 用 `Set<String>` + 一行字符串存，和 [recent] 同理。
+     * 置顶是用户显式表达"我常玩这个"，不该被最近列表挤掉，
+     * 所以两份数据分开存、首页合并。
+     */
+    var pinned: Set<String>
+        get() = sp.getString("pinned", "")
+            ?.split(',')
+            ?.filter { it.isNotBlank() }
+            ?.toSet()
+            ?: emptySet()
+        set(v) = sp.edit().putString("pinned", v.joinToString(",")).apply()
+
+    fun isPinned(id: String) = pinned.contains(id)
+
+    fun togglePin(id: String) {
+        val p = pinned.toMutableSet()
+        if (!p.add(id)) p.remove(id)
+        pinned = p
+    }
+
     // ---------- 成绩 ----------
 
     private fun key(gameId: String) = "records_$gameId"

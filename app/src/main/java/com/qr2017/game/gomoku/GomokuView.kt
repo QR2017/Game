@@ -1,5 +1,7 @@
 package com.qr2017.game.gomoku
 
+import com.qr2017.game.core.Palette
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -114,14 +116,14 @@ class GomokuView(context: Context) : View(context) {
             for (c in 0 until n) {
                 val v = g.at(r, c)
                 if (v == Gomoku.EMPTY) continue
-                disc.color = if (v == Gomoku.BLACK) STONE_BLACK else STONE_WHITE
+                val black = v == Gomoku.BLACK
+                disc.color = if (black) STONE_BLACK else STONE_WHITE
                 canvas.drawCircle(cx(c), cy(r), radius, disc)
-                // 白子描个边，否则在木色底上糊成一片
-                if (v == Gomoku.WHITE) {
-                    line.color = STONE_EDGE
-                    line.strokeWidth = 1.5f
-                    canvas.drawCircle(cx(c), cy(r), radius, line)
-                }
+                // 两种子都要描边：白子在木色底上会糊，黑子在深色主题下会糊。
+                // 描边取反色方向，任何底色上都立得起来。
+                line.color = if (black) EDGE_ON_BLACK else EDGE_ON_WHITE
+                line.strokeWidth = maxOf(cell * 0.035f, 1.2f)
+                canvas.drawCircle(cx(c), cy(r), radius, line)
             }
         }
 
@@ -201,13 +203,30 @@ class GomokuView(context: Context) : View(context) {
     }
 
     private companion object {
-        val BOARD = 0xFFE8C48A.toInt()
+        val BOARD: Int get() = Palette.i(0xFFE8C48A.toInt())
         val GRID = 0x66000000
-        val STONE_BLACK = 0xFF1A1A1E.toInt()
-        val STONE_DARK = 0xFF1A1A1E.toInt()
-        val STONE_WHITE = 0xFFFAFAFA.toInt()
-        val STONE_EDGE = 0x55000000
-        val LAST_MARK = 0xFFE23B3B.toInt()
-        val WIN_LINE = 0xAAE23B3B.toInt()
+
+        /**
+         * 黑子/白子。
+         *
+         * 原来是 0xFF1A1A1E —— 和底盘同色系，画在暖褐棋盘上对比度只有一点点，
+         * 手机上就是"棋盘上一块看不太清的暗影"（用户 2026-12-02 报的）。
+         * 现在黑子用接近纯黑、白子用接近纯白，两边都跟木色拉开。
+         */
+        val STONE_BLACK: Int get() = Palette.i(0xFF141318.toInt())
+        val STONE_DARK: Int get() = STONE_BLACK
+        val STONE_WHITE: Int get() = Palette.i(0xFFFFFFFF.toInt())
+
+        /**
+         * 棋子描边。
+         *
+         * 白色棋子在浅木色上、黑色棋子在深色棋盘上，单靠填色都可能糊边。
+         * 描边取"和棋子相反"的方向：黑子用浅边、白子用深边 ——
+         * 所以这里拆成两个常量，而不是原来一个半透明黑。
+         */
+        val EDGE_ON_BLACK = 0x40FFFFFF
+        val EDGE_ON_WHITE = 0x66000000
+        val LAST_MARK: Int get() = Palette.i(0xFFE23B3B.toInt())
+        val WIN_LINE: Int get() = Palette.i(0xAAE23B3B.toInt())
     }
 }

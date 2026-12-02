@@ -1,5 +1,7 @@
 package com.qr2017.game.lightsout
 
+import com.qr2017.game.core.Palette
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -98,8 +100,8 @@ class LightsOutView(context: Context) : View(context) {
     }
 
     private companion object {
-        val ON = 0xFFFFD54A.toInt()
-        val OFF = 0xFF2A2833.toInt()
+        val ON: Int get() = Palette.i(0xFFFFD54A.toInt())
+        val OFF: Int get() = Palette.i(0xFF2A2833.toInt())
         val GLOW = 0x33FFD54A
     }
 }

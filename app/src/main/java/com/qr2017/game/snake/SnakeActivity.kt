@@ -1,5 +1,8 @@
 package com.qr2017.game.snake
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -13,7 +16,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Fx
@@ -27,7 +29,7 @@ import com.qr2017.game.core.Prefs
  * 原则上限 8 格/秒 —— 手机触屏的转向延迟大约 100ms，
  * 再快的话玩家反应过来手指也来不及，那不是难，是不公平。
  */
-class SnakeActivity : AppCompatActivity() {
+class SnakeActivity : ThemedActivity() {
 
     private companion object {
         const val KEY_SNAKE = "snake"
@@ -91,7 +93,7 @@ class SnakeActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
             setPadding(dp(12), dp(10), dp(12), dp(12))
         }
 
@@ -336,11 +338,11 @@ class SnakeActivity : AppCompatActivity() {
 
     private fun stat(initial: String): TextView = TextView(this).apply {
         text = initial
-        setTextColor(Color.parseColor("#F2F1F5"))
+        setTextColor(Palette.p("#F2F1F5"))
         textSize = 14f
         typeface = Typeface.MONOSPACE
         gravity = Gravity.CENTER
-        setBackgroundColor(Color.parseColor("#2C2A33"))
+        setBackgroundColor(Palette.p("#2C2A33"))
         setPadding(dp(8), dp(7), dp(8), dp(7))
     }
 
@@ -353,10 +355,10 @@ class SnakeActivity : AppCompatActivity() {
      */
     private fun dirBtn(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
-        setTextColor(Color.parseColor("#EDC22E"))
+        setTextColor(Palette.p("#EDC22E"))
         textSize = 26f
         gravity = Gravity.CENTER
-        setBackgroundColor(Color.parseColor("#2C2A33"))
+        setBackgroundColor(Palette.p("#2C2A33"))
         isClickable = true
         setPadding(0, dp(22), 0, dp(22))
         setOnClickListener { onClick() }

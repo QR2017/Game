@@ -1,5 +1,8 @@
 package com.qr2017.game.sudoku
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -14,7 +17,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Fx
@@ -28,7 +30,7 @@ import com.qr2017.game.core.Prefs
  *
  * 三档难度各排各的榜 —— 简单 3 分钟和困难 3 分钟完全不是一回事。
  */
-class SudokuActivity : AppCompatActivity() {
+class SudokuActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "sudoku"
@@ -77,7 +79,7 @@ class SudokuActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
             setPadding(dp(12), dp(10), dp(12), dp(12))
         }
 
@@ -238,7 +240,7 @@ class SudokuActivity : AppCompatActivity() {
     private fun toggleNotes() {
         notesMode = !notesMode
         btnNotes.text = if (notesMode) "笔记 开" else "笔记 关"
-        btnNotes.setTextColor(Color.parseColor(if (notesMode) "#EDC22E" else "#9A98A6"))
+        btnNotes.setTextColor(Palette.p(if (notesMode) "#EDC22E" else "#9A98A6"))
     }
 
     /**
@@ -336,7 +338,7 @@ class SudokuActivity : AppCompatActivity() {
         hintsLeft = MAX_HINTS
         updateHintButton()
         btnNotes.text = "笔记 关"
-        btnNotes.setTextColor(Color.parseColor("#9A98A6"))
+        btnNotes.setTextColor(Palette.p("#9A98A6"))
 
         val list = SudokuPuzzles.of(levelIndex)
         if (puzzleIndex >= list.size) puzzleIndex = 0
@@ -370,9 +372,9 @@ class SudokuActivity : AppCompatActivity() {
 
     private fun paintChips() {
         for ((i, b) in levelChips.withIndex()) {
-            b.setTextColor(Color.parseColor(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
+            b.setTextColor(Palette.p(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
             b.setBackgroundColor(
-                Color.parseColor(if (i == levelIndex) "#332C2A33" else "#00000000")
+                Palette.p(if (i == levelIndex) "#332C2A33" else "#00000000")
             )
         }
     }
@@ -386,7 +388,7 @@ class SudokuActivity : AppCompatActivity() {
 
     private fun stat(initial: String): TextView = TextView(this).apply {
         text = initial
-        setTextColor(Color.parseColor("#F2F1F5"))
+        setTextColor(Palette.p("#F2F1F5"))
         textSize = 15f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
@@ -394,7 +396,7 @@ class SudokuActivity : AppCompatActivity() {
 
     private fun restartBtn(): TextView = TextView(this).apply {
         text = "重来"
-        setTextColor(Color.parseColor("#EDC22E"))
+        setTextColor(Palette.p("#EDC22E"))
         textSize = 14f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
@@ -407,7 +409,7 @@ class SudokuActivity : AppCompatActivity() {
         text = label
         textSize = 13f
         gravity = Gravity.CENTER
-        setTextColor(Color.parseColor("#9A98A6"))
+        setTextColor(Palette.p("#9A98A6"))
         setPadding(0, dp(7), 0, dp(7))
         isClickable = true
         setOnClickListener { onClick() }
@@ -417,9 +419,9 @@ class SudokuActivity : AppCompatActivity() {
         text = label
         textSize = 22f
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(Color.parseColor("#F2F1F5"))
+        setTextColor(Palette.p("#F2F1F5"))
         gravity = Gravity.CENTER
-        setBackgroundColor(Color.parseColor("#2C2A33"))
+        setBackgroundColor(Palette.p("#2C2A33"))
         setPadding(0, dp(10), 0, dp(10))
         isClickable = true
         setOnClickListener { onClick() }
@@ -428,9 +430,9 @@ class SudokuActivity : AppCompatActivity() {
     private fun toolBtn(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
         textSize = 13f
-        setTextColor(Color.parseColor("#9A98A6"))
+        setTextColor(Palette.p("#9A98A6"))
         gravity = Gravity.CENTER
-        setBackgroundColor(Color.parseColor("#241F2B"))
+        setBackgroundColor(Palette.p("#241F2B"))
         setPadding(0, dp(9), 0, dp(9))
         isClickable = true
         setOnClickListener { onClick() }

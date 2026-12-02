@@ -1,5 +1,7 @@
 package com.qr2017.game.sudoku
 
+import com.qr2017.game.core.Palette
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -181,13 +183,13 @@ class SudokuView(context: Context) : View(context) {
     }
 
     private companion object {
-        const val BG = 0xFF1C1A22.toInt()
-        const val GRID = 0xFF3A3446.toInt()
-        const val BOX = 0xFF6E6C7A.toInt()
-        const val GIVEN = 0xFFF2F1F5.toInt()
-        const val PLAYER = 0xFF7EC8E3.toInt()
-        const val CONFLICT = 0xFFEF5350.toInt()
-        const val NOTE = 0xFF8A8798.toInt()
+        val BG: Int get() = Palette.i(0xFF1C1A22.toInt())
+        val GRID: Int get() = Palette.i(0xFF3A3446.toInt())
+        val BOX: Int get() = Palette.i(0xFF6E6C7A.toInt())
+        val GIVEN: Int get() = Palette.i(0xFFF2F1F5.toInt())
+        val PLAYER: Int get() = Palette.i(0xFF7EC8E3.toInt())
+        val CONFLICT: Int get() = Palette.i(0xFFEF5350.toInt())
+        val NOTE: Int get() = Palette.i(0xFF8A8798.toInt())
         const val HL_CROSS = 0x14FFFFFF
         const val HL_SAME = 0x22EDC22E
         const val HL_SELF = 0x33EDC22E

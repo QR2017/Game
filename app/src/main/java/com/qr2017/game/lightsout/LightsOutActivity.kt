@@ -1,5 +1,8 @@
 package com.qr2017.game.lightsout
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -10,7 +13,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Fx
@@ -23,7 +25,7 @@ import com.qr2017.game.core.Prefs
  * 不是理论最少步数 —— 算理论最少要跑一遍追灯法枚举，那是出题时的事，
  * 不该在结算时算给玩家看（会变成"你比最优多点了 3 下"这种指责）。
  */
-class LightsOutActivity : AppCompatActivity() {
+class LightsOutActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "lightsout"
@@ -59,7 +61,7 @@ class LightsOutActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
 
@@ -87,7 +89,7 @@ class LightsOutActivity : AppCompatActivity() {
         root.addView(row)
 
         tvBest = TextView(this).apply {
-            setTextColor(Color.parseColor("#EDC22E"))
+            setTextColor(Palette.p("#EDC22E"))
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -103,7 +105,7 @@ class LightsOutActivity : AppCompatActivity() {
 
         root.addView(TextView(this).apply {
             text = "点一盏灯，它和上下左右一起翻转 · 全部熄灭即胜"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, 0)
@@ -224,9 +226,9 @@ class LightsOutActivity : AppCompatActivity() {
 
     private fun refreshChips() {
         for ((i, c) in chips.withIndex()) {
-            c.setTextColor(Color.parseColor(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
+            c.setTextColor(Palette.p(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
             c.setBackgroundColor(
-                if (i == levelIndex) Color.parseColor("#332C2A33") else Color.TRANSPARENT
+                if (i == levelIndex) Palette.p("#332C2A33") else Color.TRANSPARENT
             )
         }
     }
@@ -248,7 +250,7 @@ class LightsOutActivity : AppCompatActivity() {
 
     private fun stat(initial: String): TextView = TextView(this).apply {
         text = initial
-        setTextColor(Color.parseColor("#F2F1F5"))
+        setTextColor(Palette.p("#F2F1F5"))
         textSize = 15f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
@@ -265,7 +267,7 @@ class LightsOutActivity : AppCompatActivity() {
 
     private fun textBtn(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
-        setTextColor(Color.parseColor("#9A98A6"))
+        setTextColor(Palette.p("#9A98A6"))
         textSize = 14f
         setPadding(dp(8), dp(6), dp(8), dp(6))
         isClickable = true

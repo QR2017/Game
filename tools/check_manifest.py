@@ -15,7 +15,8 @@
 
 这个脚本查什么：
     1. `Games.kt` 里每个 `startActivity(...XxxActivity::class.java)` 的实现类
-    2. 代码树里所有 `class Xxx : AppCompatActivity()` 的类
+    2. 代码树里所有 `class Xxx : AppCompatActivity()` / `ThemedActivity()` 的类
+       （`open class` / `abstract class` 是中间层基类，不需要注册，跳过）
     3. 两者都必须能在 AndroidManifest.xml 里找到对应 `<activity android:name=...>`
     4. 每个 `<activity>` 引用的 `@string/xxx` 必须在 strings.xml 里存在
        （少一个就是编译期报错，但早点发现总比等 CI 好）
@@ -61,7 +62,15 @@ def main():
                 continue
             p = os.path.join(dirpath, f)
             src = open(p, encoding="utf-8").read()
-            if re.search(r"class\s+\w+\s*:\s*(AppCompatActivity|ComponentActivity)\b", src):
+            # 基类不需要注册进清单：它是给人继承的，不会被 startActivity 调到。
+            # 这个应用的颜色主题靠 ThemedActivity 统一注入，17 个页面全继承它，
+            # 不排掉的话每加一个页面就会误报"基类未注册"。
+            if re.search(r"\b(open|abstract)\s+class\s+\w+", src):
+                continue
+            if re.search(
+                r"class\s+\w+\s*:\s*(AppCompatActivity|ComponentActivity|ThemedActivity)\b",
+                src,
+            ):
                 activities.append(rel_class_path(p))
 
     # ---- 2. 每个都必须注册 ----

@@ -1,5 +1,8 @@
 package com.qr2017.game.tetris
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -14,7 +17,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Fx
@@ -26,7 +28,7 @@ import com.qr2017.game.core.Prefs
  * 按键布局跟扫雷/贪吃蛇不同：这里的左手要能连点，所以左右下三个键横排在底部，
  * 旋转和硬降放到右侧竖排 —— 恰好对应拇指的活动范围。
  */
-class TetrisActivity : AppCompatActivity() {
+class TetrisActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "tetris"
@@ -82,7 +84,7 @@ class TetrisActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
             setPadding(dp(12), dp(10), dp(12), dp(12))
         }
 
@@ -129,13 +131,13 @@ class TetrisActivity : AppCompatActivity() {
         }
         side.addView(TextView(this).apply {
             text = "下一个"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 11f
             gravity = Gravity.CENTER
         })
         // 真画方块，不是写字母 —— 拼速度时没人有空把 T 翻译成形状
         nextView = NextPieceView(this).apply {
-            setBackgroundColor(Color.parseColor("#232229"))
+            setBackgroundColor(Palette.p("#232229"))
         }
         side.addView(nextView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -364,21 +366,21 @@ class TetrisActivity : AppCompatActivity() {
 
     private fun stat(initial: String): TextView = TextView(this).apply {
         text = initial
-        setTextColor(Color.parseColor("#F2F1F5"))
+        setTextColor(Palette.p("#F2F1F5"))
         textSize = 15f
         typeface = Typeface.MONOSPACE
         gravity = Gravity.CENTER
-        setBackgroundColor(Color.parseColor("#2C2A33"))
+        setBackgroundColor(Palette.p("#2C2A33"))
         setPadding(dp(8), dp(7), dp(8), dp(7))
     }
 
     /** 按键做得比 2048 更大：这里手要连点，小按钮按不准。 */
     private fun bigBtn(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
-        setTextColor(Color.parseColor("#EDC22E"))
+        setTextColor(Palette.p("#EDC22E"))
         textSize = 19f
         gravity = Gravity.CENTER
-        setBackgroundColor(Color.parseColor("#2C2A33"))
+        setBackgroundColor(Palette.p("#2C2A33"))
         isClickable = true
         setPadding(0, dp(16), 0, dp(16))
         setOnClickListener { onClick() }

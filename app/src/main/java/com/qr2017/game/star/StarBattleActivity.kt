@@ -1,5 +1,8 @@
 package com.qr2017.game.star
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -13,7 +16,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.Games
@@ -26,7 +28,7 @@ import com.qr2017.game.core.Prefs
  * 题目来自内置题库（[StarPuzzles]），**不在手机上现场生成** ——
  * 10×10 用局部搜索要跑十几秒，让玩家等着出题不值当。
  */
-class StarBattleActivity : AppCompatActivity() {
+class StarBattleActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "starbattle"
@@ -80,7 +82,7 @@ class StarBattleActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
 
@@ -97,7 +99,7 @@ class StarBattleActivity : AppCompatActivity() {
             textSize = 22f
             gravity = Gravity.CENTER
             setPadding(dp(18), dp(6), dp(18), dp(6))
-            setBackgroundColor(Color.parseColor("#2C2A33"))
+            setBackgroundColor(Palette.p("#2C2A33"))
             isClickable = true
             setOnClickListener { confirmRestart() }
         })
@@ -131,7 +133,7 @@ class StarBattleActivity : AppCompatActivity() {
         // ---------- 提示 ----------
         root.addView(TextView(this).apply {
             text = "点一下放星 · 再点变叉 · 按住打叉 · 滑动批量标记"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, 0)
@@ -139,7 +141,7 @@ class StarBattleActivity : AppCompatActivity() {
         // 规则提示必须随难度变 —— 只建一次的话，切到双星还写着"各一颗星"，
         // 玩家会按错规则做，而且完全不报错。所以存成字段，切档时刷新。
         tvRule = TextView(this).apply {
-            setTextColor(Color.parseColor("#4E4C58"))
+            setTextColor(Palette.p("#4E4C58"))
             textSize = 11f
             gravity = Gravity.CENTER
             setLineSpacing(dp(3).toFloat(), 1f)
@@ -262,12 +264,8 @@ class StarBattleActivity : AppCompatActivity() {
     private fun paintLevelChips() {
         for ((i, b) in levelChips.withIndex()) {
             val on = i == levelIndex
-            b.setTextColor(
-                Color.parseColor(if (on) "#EDC22E" else "#9A98A6")
-            )
-            b.setBackgroundColor(
-                Color.parseColor(if (on) "#3A3140" else "#00000000")
-            )
+            b.setTextColor(Palette.p(if (on) "#EDC22E" else "#9A98A6"))
+            b.setBackgroundColor(Palette.p(if (on) "#3A3140" else "#00000000"))
         }
         if (::tvRule.isInitialized) {
             tvRule.text = if (PER[levelIndex] == 1)
@@ -352,17 +350,17 @@ class StarBattleActivity : AppCompatActivity() {
 
     private fun stat(initial: String): TextView = TextView(this).apply {
         text = initial
-        setTextColor(Color.parseColor("#F2F1F5"))
+        setTextColor(Palette.p("#F2F1F5"))
         textSize = 18f
         typeface = Typeface.MONOSPACE
         gravity = Gravity.CENTER
-        setBackgroundColor(Color.parseColor("#2C2A33"))
+        setBackgroundColor(Palette.p("#2C2A33"))
         setPadding(dp(10), dp(6), dp(10), dp(6))
     }
 
     private fun chip(text: String, onClick: () -> Unit): TextView = TextView(this).apply {
         this.text = text
-        setTextColor(Color.parseColor("#9A98A6"))
+        setTextColor(Palette.p("#9A98A6"))
         textSize = 12f
         gravity = Gravity.CENTER
         setPadding(0, dp(8), 0, dp(8))

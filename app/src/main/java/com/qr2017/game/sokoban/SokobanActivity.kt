@@ -1,5 +1,8 @@
 package com.qr2017.game.sokoban
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -11,7 +14,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Fx
@@ -23,7 +25,7 @@ import com.qr2017.game.core.Prefs
  * 12 关内置，成绩用「步数」。
  * 每关一个榜 —— 第 1 关 10 步和第 12 关 19 步没法比。
  */
-class SokobanActivity : AppCompatActivity() {
+class SokobanActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "sokoban"
@@ -51,7 +53,7 @@ class SokobanActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
             setPadding(dp(12), dp(10), dp(12), dp(12))
         }
 
@@ -101,7 +103,7 @@ class SokobanActivity : AppCompatActivity() {
 
         root.addView(TextView(this).apply {
             text = "滑动屏幕挪人 · 走到箱子后面才能推动它"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, 0)
@@ -244,7 +246,7 @@ class SokobanActivity : AppCompatActivity() {
 
     private fun stat(initial: String): TextView = TextView(this).apply {
         text = initial
-        setTextColor(Color.parseColor("#F2F1F5"))
+        setTextColor(Palette.p("#F2F1F5"))
         textSize = 14f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
@@ -252,7 +254,7 @@ class SokobanActivity : AppCompatActivity() {
 
     private fun restartBtn(): TextView = TextView(this).apply {
         text = "重来"
-        setTextColor(Color.parseColor("#EDC22E"))
+        setTextColor(Palette.p("#EDC22E"))
         textSize = 14f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
@@ -264,9 +266,9 @@ class SokobanActivity : AppCompatActivity() {
     private fun navBtn(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
         textSize = 13f
-        setTextColor(Color.parseColor("#9A98A6"))
+        setTextColor(Palette.p("#9A98A6"))
         gravity = Gravity.CENTER
-        setBackgroundColor(Color.parseColor("#241F2B"))
+        setBackgroundColor(Palette.p("#241F2B"))
         setPadding(0, dp(9), 0, dp(9))
         isClickable = true
         setOnClickListener { onClick() }

@@ -1,5 +1,7 @@
 package com.qr2017.game.game2048
 
+import com.qr2017.game.core.Palette
+
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
@@ -29,23 +31,23 @@ class BoardView(ctx: Context) : View(ctx) {
 
         /** 方块配色，照官方。超过 2048 统一用深紫，不再区分。 */
         private fun colorOf(v: Int): Int = when (v) {
-            2 -> Color.parseColor("#EEE4DA")
-            4 -> Color.parseColor("#EDE0C8")
-            8 -> Color.parseColor("#F2B179")
-            16 -> Color.parseColor("#F59563")
-            32 -> Color.parseColor("#F67C5F")
-            64 -> Color.parseColor("#F65E3B")
-            128 -> Color.parseColor("#EDCF72")
-            256 -> Color.parseColor("#EDCC61")
-            512 -> Color.parseColor("#EDC850")
-            1024 -> Color.parseColor("#EDC53F")
-            2048 -> Color.parseColor("#EDC22E")
-            else -> Color.parseColor("#3C3A32")
+            2 -> Palette.p("#EEE4DA")
+            4 -> Palette.p("#EDE0C8")
+            8 -> Palette.p("#F2B179")
+            16 -> Palette.p("#F59563")
+            32 -> Palette.p("#F67C5F")
+            64 -> Palette.p("#F65E3B")
+            128 -> Palette.p("#EDCF72")
+            256 -> Palette.p("#EDCC61")
+            512 -> Palette.p("#EDC850")
+            1024 -> Palette.p("#EDC53F")
+            2048 -> Palette.p("#EDC22E")
+            else -> Palette.p("#3C3A32")
         }
 
         /** 深色块上用白字，浅色块上用深字。对比度不够会看不清 2 和 4。 */
         private fun textColorOf(v: Int): Int =
-            if (v <= 4) Color.parseColor("#776E65") else Color.parseColor("#F9F6F2")
+            if (v <= 4) Palette.p("#776E65") else Palette.p("#F9F6F2")
     }
 
     var board: Board2048 = Board2048()
@@ -120,14 +122,14 @@ class BoardView(ctx: Context) : View(ctx) {
         val n = board.size
 
         // 底板
-        pTile.color = Color.parseColor("#2C2A33")
+        pTile.color = Palette.p("#2C2A33")
         val radius = cell * 0.12f
         canvas.drawRoundRect(
             RectF(0f, 0f, width.toFloat(), height.toFloat()), radius * 2, radius * 2, pTile
         )
 
         // 空格子
-        pTile.color = Color.parseColor("#3A3841")
+        pTile.color = Palette.p("#3A3841")
         for (r in 0 until n) for (c in 0 until n) {
             canvas.drawRoundRect(
                 RectF(cellX(c), cellY(r), cellX(c) + cell, cellY(r) + cell),

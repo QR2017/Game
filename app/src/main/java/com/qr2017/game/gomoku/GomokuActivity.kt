@@ -1,5 +1,8 @@
 package com.qr2017.game.gomoku
 
+import com.qr2017.game.core.Palette
+import com.qr2017.game.core.ThemedActivity
+
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -12,7 +15,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Fx
@@ -32,7 +34,7 @@ import com.qr2017.game.core.Prefs
  * 期间把 `view.interactive` 关掉防连点。不上线程是因为
  * 棋盘状态不是线程安全的，为 0.5 秒引一套同步机制不值。
  */
-class GomokuActivity : AppCompatActivity() {
+class GomokuActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "gomoku"
@@ -63,7 +65,7 @@ class GomokuActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#16151A"))
+            setBackgroundColor(Palette.p("#16151A"))
         }
 
         // 顶栏：返回 + 状态
@@ -74,7 +76,7 @@ class GomokuActivity : AppCompatActivity() {
         }
         head.addView(textBtn("‹ 返回") { finish() })
         tvStatus = TextView(this).apply {
-            setTextColor(Color.parseColor("#F2F1F5"))
+            setTextColor(Palette.p("#F2F1F5"))
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -99,14 +101,14 @@ class GomokuActivity : AppCompatActivity() {
         root.addView(row)
 
         tvMoves = TextView(this).apply {
-            setTextColor(Color.parseColor("#9A98A6"))
+            setTextColor(Palette.p("#9A98A6"))
             textSize = 13f
             gravity = Gravity.CENTER
         }
         root.addView(tvMoves)
 
         tvBest = TextView(this).apply {
-            setTextColor(Color.parseColor("#EDC22E"))
+            setTextColor(Palette.p("#EDC22E"))
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -123,7 +125,7 @@ class GomokuActivity : AppCompatActivity() {
 
         root.addView(TextView(this).apply {
             text = "你执黑先行 · 连成五个即胜"
-            setTextColor(Color.parseColor("#6E6C7A"))
+            setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(6), 0, dp(10))
@@ -298,9 +300,9 @@ class GomokuActivity : AppCompatActivity() {
 
     private fun refreshChips() {
         for ((i, c) in chips.withIndex()) {
-            c.setTextColor(Color.parseColor(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
+            c.setTextColor(Palette.p(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
             c.setBackgroundColor(
-                if (i == levelIndex) Color.parseColor("#332C2A33") else Color.TRANSPARENT
+                if (i == levelIndex) Palette.p("#332C2A33") else Color.TRANSPARENT
             )
         }
     }
@@ -329,7 +331,7 @@ class GomokuActivity : AppCompatActivity() {
 
     private fun textBtn(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
-        setTextColor(Color.parseColor("#9A98A6"))
+        setTextColor(Palette.p("#9A98A6"))
         textSize = 14f
         setPadding(dp(8), dp(6), dp(8), dp(6))
         isClickable = true
