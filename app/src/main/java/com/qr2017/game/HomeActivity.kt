@@ -28,11 +28,29 @@ class HomeActivity : AppCompatActivity() {
         const val TAB_GAMES = 0
         const val TAB_RANK = 1
         const val TAB_ME = 2
+
+        /**
+         * 折叠时最多显示几档。
+         *
+         * 3 是"扫雷三档刚好全显示"的数 —— 它本来就不该有折叠按钮。
+         * 华容道 12 种布局、推箱子 12 关这种才需要收起。
+         */
+        const val COLLAPSED_ROWS = 3
     }
 
     private var tab = TAB_GAMES
 
-    /** 排行榜当前选中的游戏下标 / 榜内分组下标（扫雷的难度）。 */
+    /**
+     * 排行榜里**已展开**的游戏 id。
+     *
+     * 华容道 12 种布局、推箱子 12 关、数字华容道 3 档……
+     * 十三个游戏全铺开是四五十行，谁也不想滑到底。
+     * 所以默认只显示前 [COLLAPSED_ROWS] 档，点标题展开。
+     *
+     * 存在内存里而不是 SharedPreferences：这是"我正在看什么"的临时状态，
+     * 重启应用回到全折叠才是对的 —— 存起来反而会让下次进来莫名其妙展开一堆。
+     */
+    private val expanded = HashSet<String>()
 
     private lateinit var prefs: Prefs
 
@@ -247,6 +265,23 @@ class HomeActivity : AppCompatActivity() {
     }
 
     /**
+     * 展开/收起某个游戏的分档。
+     *
+     * 重绘整个排行榜会丢掉滚动位置 —— 华容道在页面中间偏下，
+     * 点一下展开就被弹回顶部，那这个交互就没法用了。所以存一下再还原。
+     */
+    private fun toggleRank(id: String) {
+        if (!expanded.add(id)) expanded.remove(id)
+
+        val scroll = body.parent as? ScrollView
+        val y = scroll?.scrollY ?: 0
+        body.removeAllViews()
+        renderRank()
+        // 布局还没量完时 scrollTo 会被忽略，所以排到下一帧
+        scroll?.post { scroll.scrollTo(0, y) }
+    }
+
+    /**
      * 一个游戏的榜单卡片。
      *
      * 多榜游戏（扫雷三档、星之战三档）每一档各占一行 ——
@@ -286,10 +321,28 @@ class HomeActivity : AppCompatActivity() {
                 textSize = 12f
             })
         }
+
+        // 分档超过 COLLAPSED_ROWS 的才给折叠开关。
+        // 扫雷三档本来就能一屏看完，给它加个"展开"是纯噪音。
+        val collapsible = g.boards.size > COLLAPSED_ROWS
+        val open = !collapsible || expanded.contains(g.id)
+        if (collapsible) {
+            head.addView(TextView(this).apply {
+                text = if (open) "收起 ⌃" else "展开 ${g.boards.size} 档 ⌄"
+                setTextColor(Color.parseColor("#EDC22E"))
+                textSize = 12f
+                setPadding(dp(8), dp(2), 0, dp(2))
+            })
+            // 整张卡片的标题行都能点，不用精确点到那三个字
+            head.isClickable = true
+            head.setPadding(0, 0, 0, dp(2))
+            head.setOnClickListener { toggleRank(g.id) }
+        }
         card.addView(head)
 
         // ---- 每一档一行 ----
-        for (b in g.boards) {
+        val shown = if (open) g.boards else g.boards.take(COLLAPSED_ROWS)
+        for (b in shown) {
             val list = prefs.records(Games.key(g.id, b))
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -341,6 +394,18 @@ class HomeActivity : AppCompatActivity() {
                 }
             }
             card.addView(row)
+        }
+
+        // 收起时明确告诉用户"后面还有"，否则会以为这游戏只有 3 档
+        if (collapsible && !open) {
+            card.addView(TextView(this).apply {
+                text = "还有 ${g.boards.size - COLLAPSED_ROWS} 档 · 点标题展开"
+                setTextColor(Color.parseColor("#5A5866"))
+                textSize = 11f
+                setPadding(0, dp(8), 0, 0)
+                isClickable = true
+                setOnClickListener { toggleRank(g.id) }
+            })
         }
         return card
     }
