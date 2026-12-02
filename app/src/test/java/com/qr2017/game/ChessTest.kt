@@ -273,9 +273,16 @@ class ChessTest {
         g.board[idx(0, 4)] = -Chess.ROOK
         g.board[idx(5, 4)] = Chess.ROOK
         g.turn = Chess.WHITE
-        // 白车一动就露出白王 → 一步也不能走
+        // 白车横走就露出白王 → 不能离开 c=4 这一列。
+        // 但**沿列上下移动仍然是合法的**（仍然挡在中间），
+        // 写成“一步也不能走”是错的：车还能退到 (6,4) 呢。
         val t = targetsOf(g, idx(5, 4))
-        assertEquals("被牵制的子不能动", 0, t.size)
+        assertTrue(
+            "被牵制的车不能横走：${t.map { it % 8 }.distinct()}",
+            t.all { it % 8 == 4 }
+        )
+        assertTrue("沿列上下仍可走", t.contains(idx(6, 4)))
+        assertFalse("不能横走", t.contains(idx(5, 0)))
     }
 
     @Test
