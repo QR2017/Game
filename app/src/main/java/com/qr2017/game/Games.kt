@@ -22,6 +22,9 @@ object Games {
     const val ID_PUZZLE15 = "puzzle15"
     const val ID_GOMOKU = "gomoku"
     const val ID_OTHELLO = "othello"
+    const val ID_CONNECT4 = "connect4"
+    const val ID_LIGHTS = "lightsout"
+    const val ID_MAZE = "maze"
 
     /**
      * 一个独立榜单。
@@ -117,6 +120,20 @@ object Games {
         Board("2", "困难")
     )
 
+    /** 关灯三档盘面，顺序必须和 LightsOutActivity.levels 一致。 */
+    val LIGHTS_BOARDS: List<Board> = listOf(
+        Board("0", "3×3"),
+        Board("1", "4×4"),
+        Board("2", "5×5")
+    )
+
+    /** 迷宫三档尺寸，顺序必须和 MazeActivity.levels 一致。 */
+    val MAZE_BOARDS: List<Board> = listOf(
+        Board("0", "12×12"),
+        Board("1", "18×18"),
+        Board("2", "24×24")
+    )
+
     /**
      * 华容道 12 种布局，**每种一个榜**。
      * 24 步的「初出茅庐」和 117 步的「横刀立马」放在一个榜里毫无意义。
@@ -194,6 +211,24 @@ object Games {
             boards = AI_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.othello.OthelloActivity::class.java))
+        },
+        Info(
+            ID_CONNECT4, "四子棋", "轮流落子，先连成四个", "🔴", "步", true, true,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.connect4.Connect4Activity::class.java))
+        },
+        Info(
+            ID_LIGHTS, "关灯", "点一盏，连着的四盏一起翻转", "💡", "步", true, true,
+            boards = LIGHTS_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.lightsout.LightsOutActivity::class.java))
+        },
+        Info(
+            ID_MAZE, "走迷宫", "找路走到出口", "🌀", "步", true, true,
+            boards = MAZE_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.maze.MazeActivity::class.java))
         }
     )
 

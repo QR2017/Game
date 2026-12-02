@@ -1,0 +1,105 @@
+package com.qr2017.game.lightsout
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.MotionEvent
+import android.view.View
+import kotlin.math.min
+
+/**
+ * 关灯棋盘。
+ *
+ * 亮灯用暖黄 + 外发光，灭灯用深灰 —— 两种状态的**亮度差要足够大**，
+ * 光靠颜色（比如蓝/紫）区分，在低亮度屏幕上会看不清。
+ * 这是华容道卒子那次的教训。
+ */
+class LightsOutView(context: Context) : View(context) {
+
+    var game: LightsOut? = null
+        set(v) {
+            field = v
+            invalidate()
+        }
+
+    var onTap: ((Int, Int) -> Unit)? = null
+    var interactive = true
+
+    private val tile = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+
+    private var cell = 0f
+    private var originX = 0f
+    private var originY = 0f
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec).let {
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED || it == 0) w else it
+        }
+        // 方形：竖屏下高度大，取短边，否则格子会被拉成长方形
+        val side = min(w, h)
+        setMeasuredDimension(side, side)
+    }
+
+    private fun layoutGrid() {
+        val n = game?.size ?: 5
+        cell = min(width.toFloat(), height.toFloat()) / n
+        originX = (width - cell * n) / 2f
+        originY = (height - cell * n) / 2f
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val g = game ?: return
+        layoutGrid()
+        val n = g.size
+        val gap = cell * 0.07f
+        val radius = cell * 0.16f
+
+        for (r in 0 until n) {
+            for (c in 0 until n) {
+                val on = g.lights[r * n + c]
+                val left = originX + c * cell + gap
+                val top = originY + r * cell + gap
+                val right = left + cell - gap * 2
+                val bottom = top + cell - gap * 2
+                rect.set(left, top, right, bottom)
+
+                if (on) {
+                    // 外发光：先画一层半透明大圆角，再画本体
+                    glow.color = GLOW
+                    canvas.drawRoundRect(
+                        left - gap, top - gap, right + gap, bottom + gap,
+                        radius * 1.4f, radius * 1.4f, glow
+                    )
+                    tile.color = ON
+                } else {
+                    tile.color = OFF
+                }
+                canvas.drawRoundRect(rect, radius, radius, tile)
+            }
+        }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!interactive) return true
+        val g = game ?: return true
+        if (event.actionMasked != MotionEvent.ACTION_UP) return true
+        if (cell <= 0f) return true
+
+        val c = ((event.x - originX) / cell).toInt()
+        val r = ((event.y - originY) / cell).toInt()
+        if (r !in 0 until g.size || c !in 0 until g.size) return true
+        onTap?.invoke(r, c)
+        return true
+    }
+
+    private companion object {
+        val ON = 0xFFFFD54A.toInt()
+        val OFF = 0xFF2A2833.toInt()
+        val GLOW = 0x33FFD54A
+    }
+}

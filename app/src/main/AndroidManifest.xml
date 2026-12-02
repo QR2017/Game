@@ -96,6 +96,24 @@
             android:exported="false"
             android:label="@string/game_othello"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".connect4.Connect4Activity"
+            android:exported="false"
+            android:label="@string/game_connect4"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".lightsout.LightsOutActivity"
+            android:exported="false"
+            android:label="@string/game_lightsout"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".maze.MazeActivity"
+            android:exported="false"
+            android:label="@string/game_maze"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>
