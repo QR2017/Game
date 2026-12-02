@@ -313,13 +313,13 @@ class Chess(private val rng: Random = Random.Default) {
             val t = board[to]
             if (t != EMPTY && sideOf(t) != side) {
                 addPawnMove(from, to, promoRow, out)
-        // 吃过路兵：目标格是空的，吃的是它旁边那颗子（在 make 里处理）。
-        // **搜索里不生成**：`epSquare` 在递归中不会被逐层更新，
-        // 带一层台阶的快照又很容易漏，干脆在搜索里放弃这步棋。
-        // 真实对局走 `move()` → `applyMove()`，那里的吃过路兵是完整实现的。
-        if (t == EMPTY && to == epSquare && !inSearch) {
-            out.add(encode(from, to))
-        }
+            } else if (t == EMPTY && to == epSquare && !inSearch) {
+                // 吃过路兵：目标格是空的，吃的是它旁边那颗子（在 make 里处理）。
+                // **搜索里不生成**：`epSquare` 在递归中不会被逐层更新，
+                // 带一层台阶的快照又很容易漏，干脆在搜索里放弃这步棋。
+                // 真实对局走 `move()` → `applyMove()`，那里的吃过路兵是完整实现的。
+                out.add(encode(from, to))
+            }
         }
     }
 
