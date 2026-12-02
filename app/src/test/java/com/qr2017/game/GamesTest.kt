@@ -56,6 +56,25 @@ class GamesTest {
     }
 
     @Test
+    fun `puzzle15 has one board per size`() {
+        val g = Games.byId(Games.ID_PUZZLE15)!!
+        assertEquals(3, g.boards.size)
+        assertEquals(listOf("puzzle15/0", "puzzle15/1", "puzzle15/2"), Games.keysOf(g))
+        assertEquals("3×3", g.boards.first().label)
+    }
+
+    @Test
+    fun `ai games separate each difficulty`() {
+        // 简单档 10 步赢和困难档 60 步赢不能同榜，否则简单档必然霸榜
+        for (id in listOf(Games.ID_GOMOKU, Games.ID_OTHELLO)) {
+            val g = Games.byId(id)!!
+            assertEquals("$id 应有三个难度档", 3, g.boards.size)
+            assertEquals(listOf("简单", "普通", "困难"), g.boards.map { it.label })
+            assertEquals(listOf("$id/0", "$id/1", "$id/2"), Games.keysOf(g))
+        }
+    }
+
+    @Test
     fun `minesweeper boards match activity difficulty count`() {
         // 扫雷界面里的 levels 有三档，榜单分组也必须是三档。
         // 多一档会出现永远空的榜，少一档会有一段成绩无处可存。

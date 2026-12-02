@@ -10,4 +10,7 @@
     <string name="game_sudoku">数独</string>
     <string name="game_sokoban">推箱子</string>
     <string name="game_link">连连看</string>
+    <string name="game_puzzle15">数字华容道</string>
+    <string name="game_gomoku">五子棋</string>
+    <string name="game_othello">黑白棋</string>
 </resources>

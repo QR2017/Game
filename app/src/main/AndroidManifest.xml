@@ -79,6 +79,23 @@
             android:exported="false"
             android:label="@string/game_link"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity
+            android:name=".puzzle15.Puzzle15Activity"
+            android:exported="false"
+            android:label="@string/game_puzzle15"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".gomoku.GomokuActivity"
+            android:exported="false"
+            android:label="@string/game_gomoku"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".othello.OthelloActivity"
+            android:exported="false"
+            android:label="@string/game_othello"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>

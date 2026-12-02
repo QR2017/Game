@@ -1,0 +1,335 @@
+package com.qr2017.game.othello
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.qr2017.game.core.Fx
+import com.qr2017.game.core.Prefs
+
+/**
+ * 黑白棋。玩家执黑先手，AI 执白。
+ *
+ * 成绩记**最终子数差**（我 - AI），越高越好。注意和五子棋反过来：
+ * 黑白棋一局总是下满（或双方都动不了），没有"几步赢"这个口径，
+ * 比的是赢多少。输了（差值 <= 0）不记成绩。
+ *
+ * 跳子提示很重要：黑白棋经常出现一方无子可下，
+ * 不提示的话玩家会盯着棋盘等 AI，以为卡住了。
+ */
+class OthelloActivity : AppCompatActivity() {
+
+    private companion object {
+        const val GAME_ID = "othello"
+    }
+
+    private val levelNames = listOf("简单", "普通", "困难")
+
+    private var levelIndex = 1
+    private lateinit var game: Othello
+    private lateinit var view: OthelloView
+    private lateinit var tvStatus: TextView
+    private lateinit var tvScore: TextView
+    private lateinit var tvBest: TextView
+    private val chips = ArrayList<TextView>()
+
+    private val sp by lazy { getSharedPreferences("othello", Context.MODE_PRIVATE) }
+    private val prefs by lazy { Prefs(this) }
+    private lateinit var fx: Fx
+    private val ui = Handler(Looper.getMainLooper())
+
+    private var roundAt = System.currentTimeMillis()
+    private var finished = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        fx = Fx(this)
+        levelIndex = sp.getInt("level", 1).coerceIn(0, levelNames.size - 1)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#16151A"))
+        }
+
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(6))
+        }
+        head.addView(textBtn("‹ 返回") { finish() })
+        tvStatus = TextView(this).apply {
+            setTextColor(Color.parseColor("#F2F1F5"))
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }
+        head.addView(tvStatus, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(textBtn("重开") { confirmNew() })
+        root.addView(head)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(14), 0, dp(14), dp(6))
+        }
+        for ((i, name) in levelNames.withIndex()) {
+            val c = chip(name) { setLevel(i) }
+            chips.add(c)
+            row.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        root.addView(row)
+
+        // 比分条：黑白子数直观摆出来，比分数字更直观
+        tvScore = TextView(this).apply {
+            setTextColor(Color.parseColor("#F2F1F5"))
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        root.addView(tvScore)
+
+        tvBest = TextView(this).apply {
+            setTextColor(Color.parseColor("#EDC22E"))
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(6))
+        }
+        root.addView(tvBest)
+
+        view = OthelloView(this)
+        view.onTap = { r, c -> onTap(r, c) }
+        root.addView(
+            FrameLayout(this).apply { addView(view) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
+
+        root.addView(TextView(this).apply {
+            text = "你执黑先行 · 夹住对方棋子才会翻面"
+            setTextColor(Color.parseColor("#6E6C7A"))
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, dp(10))
+        })
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(0, b.top, 0, b.bottom)
+            insets
+        }
+        setContentView(root)
+
+        restoreOrNew()
+        refreshChips()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // 兜底：万一 onCreate 半路挂了，别在 onPause 里再崩一次
+        if (!this::game.isInitialized) return
+        if (!finished && !game.isOver) {
+            sp.edit().putString("board_$levelIndex", game.serialize()).apply()
+            sp.edit().putInt("last_r", view.lastR).putInt("last_c", view.lastC).apply()
+        } else {
+            sp.edit().remove("board_$levelIndex").apply()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        ui.removeCallbacksAndMessages(null)
+        if (::fx.isInitialized) fx.release()
+    }
+
+    // ---------- 局面 ----------
+
+    private fun restoreOrNew() {
+        val g = Othello()
+        val saved = sp.getString("board_$levelIndex", null)
+        if (saved != null && g.deserialize(saved) && !g.isOver) {
+            game = g
+            finished = false
+            roundAt = System.currentTimeMillis()
+            view.game = game
+            view.markLast(sp.getInt("last_r", -1), sp.getInt("last_c", -1))
+            refreshLabels()
+            if (game.turn == Othello.WHITE) aiTurn()
+        } else {
+            newGame()
+        }
+    }
+
+    private fun newGame() {
+        game = Othello()
+        finished = false
+        roundAt = System.currentTimeMillis()
+        sp.edit().remove("board_$levelIndex").apply()
+        view.game = game
+        view.clearLast()
+        view.interactive = true
+        refreshLabels()
+    }
+
+    private fun onTap(r: Int, c: Int) {
+        if (finished || game.isOver || game.turn != Othello.BLACK) return
+        val flips = game.flips(r, c, Othello.BLACK)
+        if (flips.isEmpty()) {
+            // 点了个不合法的位置：不惩罚，只是提示一下，不然像卡了
+            tvStatus.text = "这里夹不住子，换个位置"
+            fx.buzz(15)
+            return
+        }
+        game.place(r, c)
+        view.markLast(r, c)
+        view.invalidate()
+        fx.buzz(8)
+        refreshLabels()
+        if (settle()) return
+        if (game.turn == Othello.WHITE) aiTurn()
+    }
+
+    private fun aiTurn() {
+        if (game.isOver || finished) return
+        view.interactive = false
+        tvStatus.text = "AI 思考中…"
+        ui.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            val idx = game.aiMove(levelIndex, Othello.WHITE)
+            if (idx >= 0) {
+                val r = idx / game.size
+                val c = idx % game.size
+                game.place(r, c)
+                view.markLast(r, c)
+                view.invalidate()
+                fx.buzz(5)
+            }
+            view.interactive = true
+            refreshLabels()
+            if (settle()) return@postDelayed
+            // 跳过说明：AI 下完轮到我，如果中间它被迫连走，要讲清楚
+            if (game.lastSkipped != 0 && !game.isOver) {
+                tvStatus.text = "对方无子可下，你接着下"
+            }
+        }, 60)
+    }
+
+    private fun settle(): Boolean {
+        if (!game.isOver) return false
+
+        finished = true
+        view.invalidate()
+        sp.edit().remove("board_$levelIndex").apply()
+        refreshLabels()
+
+        val b = game.count(Othello.BLACK)
+        val w = game.count(Othello.WHITE)
+        val win = game.winner()
+
+        if (win == Othello.BLACK) {
+            fx.beep(Fx.Kind.SCORE)
+            val diff = b - w
+            val rank = prefs.addRecord(boardKey(), diff, roundAt, lowerIsBetter = false)
+            refreshLabels()
+            AlertDialog.Builder(this)
+                .setTitle("你赢了")
+                .setMessage(
+                    "$b : $w，胜 $diff 子" +
+                        if (rank == 1) "（新纪录！）" else if (rank > 0) "（第 $rank 名）" else ""
+                )
+                .setCancelable(false)
+                .setNegativeButton("退出") { _, _ -> finish() }
+                .setPositiveButton("再来") { _, _ -> newGame() }
+                .show()
+        } else {
+            fx.beep(if (win == Othello.WHITE) Fx.Kind.OVER else Fx.Kind.SCORE)
+            AlertDialog.Builder(this)
+                .setTitle(if (win == 0) "平局" else "AI 赢了")
+                .setMessage("$b : $w" + if (win == 0) "" else "，这局不算成绩。")
+                .setCancelable(false)
+                .setNegativeButton("退出") { _, _ -> finish() }
+                .setPositiveButton("再来") { _, _ -> newGame() }
+                .show()
+        }
+        return true
+    }
+
+    private fun refreshLabels() {
+        tvStatus.text = when {
+            game.isOver && game.winner() == Othello.BLACK -> "你赢了"
+            game.isOver && game.winner() == Othello.WHITE -> "AI 赢了"
+            game.isOver -> "平局"
+            game.turn == Othello.BLACK -> "轮到你"
+            else -> "AI 思考中…"
+        }
+        tvScore.text = "● ${game.count(Othello.BLACK)}   ○ ${game.count(Othello.WHITE)}"
+        val best = prefs.best(boardKey(), lowerIsBetter = false)
+        tvBest.text = "最好赢 ${if (best == Int.MIN_VALUE || best <= 0) "—" else "$best 子"}"
+    }
+
+    private fun setLevel(i: Int) {
+        if (i == levelIndex) return
+        if (!finished && !game.isOver) {
+            sp.edit().putString("board_$levelIndex", game.serialize()).apply()
+        }
+        levelIndex = i
+        sp.edit().putInt("level", i).apply()
+        restoreOrNew()
+        refreshChips()
+    }
+
+    private fun boardKey(): String =
+        com.qr2017.game.Games.key(GAME_ID, com.qr2017.game.Games.AI_BOARDS[levelIndex])
+
+    private fun refreshChips() {
+        for ((i, c) in chips.withIndex()) {
+            c.setTextColor(Color.parseColor(if (i == levelIndex) "#EDC22E" else "#9A98A6"))
+            c.setBackgroundColor(
+                if (i == levelIndex) Color.parseColor("#332C2A33") else Color.TRANSPARENT
+            )
+        }
+    }
+
+    private fun confirmNew() {
+        if (game.plies == 0) {
+            newGame()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("重新开局？")
+            .setMessage("当前进度会清空。")
+            .setNegativeButton("再想想", null)
+            .setPositiveButton("重开") { _, _ -> newGame() }
+            .show()
+    }
+
+    private fun chip(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
+        text = label
+        textSize = 13f
+        gravity = Gravity.CENTER
+        setPadding(0, dp(6), 0, dp(6))
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun textBtn(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
+        text = label
+        setTextColor(Color.parseColor("#9A98A6"))
+        textSize = 14f
+        setPadding(dp(8), dp(6), dp(8), dp(6))
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+}

@@ -19,6 +19,9 @@ object Games {
     const val ID_SUDOKU = "sudoku"
     const val ID_SOKOBAN = "sokoban"
     const val ID_LINK = "link"
+    const val ID_PUZZLE15 = "puzzle15"
+    const val ID_GOMOKU = "gomoku"
+    const val ID_OTHELLO = "othello"
 
     /**
      * 一个独立榜单。
@@ -95,6 +98,25 @@ object Games {
      */
     val SOKOBAN_BOARDS: List<Board> = (0 until 12).map { Board("$it", "第 ${it + 1} 关") }
 
+    /** 数字华容道三档盘面，顺序必须和 Puzzle15Activity.levels 一致。 */
+    val PUZZLE15_BOARDS: List<Board> = listOf(
+        Board("0", "3×3"),
+        Board("1", "4×4"),
+        Board("2", "5×5")
+    )
+
+    /**
+     * 五子棋 / 黑白棋：**每个 AI 难度一个榜**。
+     *
+     * 简单档和困难档的"25 步取胜"完全不是一个含金量，
+     * 混在一起排等于让简单档霸榜，那榜就没有意义了。
+     */
+    val AI_BOARDS: List<Board> = listOf(
+        Board("0", "简单"),
+        Board("1", "普通"),
+        Board("2", "困难")
+    )
+
     /**
      * 华容道 12 种布局，**每种一个榜**。
      * 24 步的「初出茅庐」和 117 步的「横刀立马」放在一个榜里毫无意义。
@@ -154,6 +176,24 @@ object Games {
             boards = MEMORY_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.memory.MatchActivity::class.java))
+        },
+        Info(
+            ID_PUZZLE15, "数字华容道", "滑动方块，按顺序排好", "🔢", "步", true, true,
+            boards = PUZZLE15_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.puzzle15.Puzzle15Activity::class.java))
+        },
+        Info(
+            ID_GOMOKU, "五子棋", "轮流落子，先连成五个", "⚫", "步", true, true,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.gomoku.GomokuActivity::class.java))
+        },
+        Info(
+            ID_OTHELLO, "黑白棋", "夹住的棋子会翻面", "⚪", "子", false, true,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.othello.OthelloActivity::class.java))
         }
     )
 
