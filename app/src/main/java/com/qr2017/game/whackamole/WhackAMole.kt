@@ -164,7 +164,8 @@ class WhackAMole(
      * 只存「局面」不存「剩余时间」的中间态：
      * 打地鼠本来就是几十秒一局，退出即弃是合理的（不写半局存档）。
      */
-    fun serialize(): String = "$rows|$cols|$score|$misses|$elapsedMs|$over"
+    fun serialize(): String =
+        "$rows|$cols|$score|$misses|$elapsedMs|" + (if (over) 1 else 0)
 
     fun deserialize(s: String): Boolean {
         val p = s.split('|')
