@@ -70,13 +70,14 @@ class PegSolitaireTest {
     @Test
     fun `中间没子不能跳`() {
         val g = PegSolitaire()
-        // 先把中间那枚子吃掉：(0,2) 跳过 (0,3) 落到 (0,4) —— 但 (0,4) 有子，非法
-        assertFalse(g.canMove(idx(0, 2), idx(0, 4)))
-        // 现在真的清空 (0,3)：从 (2,3) 跳过 (1,3) 落到 (0,3)，合法
-        assertTrue(g.move(idx(2, 3), idx(0, 3)))
-        assertFalse(g.at(idx(1, 3)))
-        // (0,2) 到 (0,4) 之间隔的 (0,3) 是空孔了 —— 仍然非法（终点有子）
-        assertFalse(g.canMove(idx(0, 2), idx(0, 4)))
+        // 先把 (3,2) 吃掉：(3,1) 跳过 (3,2) 落到中心
+        assertTrue(g.move(idx(3, 1), idx(3, 3)))
+        assertFalse(g.at(idx(3, 2)))
+
+        // 此时 (3,3) 有子、(3,1) 是空孔，但中间 (3,2) 已经空了 —— 跳不过去
+        assertFalse(g.canMove(idx(3, 3), idx(3, 1)))
+        // 同理 (3,0) 有子、可以落在 (3,2)，但中间 (3,1) 也空了
+        assertFalse(g.canMove(idx(3, 0), idx(3, 2)))
     }
 
     @Test
