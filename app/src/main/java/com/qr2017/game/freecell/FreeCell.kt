@@ -318,8 +318,10 @@ class FreeCell(seed: Int) {
             cols[i].clear()
             cols[i].addAll(newCols[i])
         }
-        nc.copyInto(cells)
-        nf.copyInto(found)
+        // `nf` / `nc` 是 List<Int>，`copyInto` 只存在于数组上 ——
+        // 先 toIntArray 再用，和仓库其它地方一致
+        nc.toIntArray().copyInto(cells)
+        nf.toIntArray().copyInto(found)
         moves = m
         seed = savedSeed
         history.clear()

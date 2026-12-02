@@ -300,7 +300,8 @@ class Klondike(seed: Int, private val rng: Random = Random.Default) {
         }
         stock = ArrayList(ns)
         waste.clear(); waste.addAll(nw)
-        nf.copyInto(found)
+        // 同空当接龙：`nf` 是 List<Int>，先 toIntArray 才能 copyInto
+        nf.toIntArray().copyInto(found)
         moves = m
         seed = savedSeed
         history.clear()

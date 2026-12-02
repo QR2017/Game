@@ -48,6 +48,9 @@ class Breakout(
 
         const val BRICK_H = 0.045f
         const val BRICK_GAP = 0.006f
+
+        /** 行数上限 —— 再多屏幕就放不下了。 */
+        const val MAX_ROWS = 9
     }
 
     /** 行数。过关时会涨，所以是 var —— 涨的时候 [bricks] 要一起换长度。 */
