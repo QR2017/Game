@@ -33,8 +33,11 @@ class Akari(
         /** 白格。 */
         const val WHITE = -1
 
-        /** 一局最多摆多少盏灯（存档长度用）。 */
-        const val MAX_LIGHTS = 64
+        /** 四个方向（上、下、左、右）。**必须放在 companion 里**：
+         *  `generate()` 在 `init` 里跑，而属性按声明顺序初始化 ——
+         *  把这两个数组写成实例属性，构造时它们还是 null，一碰就 NPE。 */
+        private val DR = intArrayOf(-1, 1, 0, 0)
+        private val DC = intArrayOf(0, 0, -1, 1)
     }
 
     /** 是不是黑格。 */
@@ -125,9 +128,6 @@ class Akari(
             clue[i] = n
         }
     }
-
-    private val DR = intArrayOf(-1, 1, 0, 0)
-    private val DC = intArrayOf(0, 0, -1, 1)
 
     // ---------- 光照 ----------
 

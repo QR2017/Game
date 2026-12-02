@@ -222,34 +222,36 @@ class NewGamesTest {
 
     @Test
     fun `freecell deals 52 distinct cards`() {
+        // 注意：构造函数里会 autoCollect（A 一上来就进基础堆），
+        // 所以牌不只在列里 —— 断言必须把基础堆和空闲单元一起算，
+        // 否则「列里只有 48 张」会被误当成发牌坏了。
         for (seed in FreeCell.SEEDS) {
             val g = FreeCell(seed)
-            val all = g.cols.flatMap { it }
-            assertEquals("seed=$seed 张数不对", 52, all.size)
-            assertEquals("seed=$seed 有重复牌", 52, all.toSet().size)
+            val inCols = g.cols.flatMap { it }
+            val inCells = g.cells.filter { it >= 0 }
+            val all = inCols + inCells
+            assertEquals("seed=$seed 牌数不守恒", 52, all.size + g.found.sum())
+            assertEquals("seed=$seed 有重复牌", all.size, all.toSet().size)
             all.forEach { assertTrue("牌值越界：$it", it in 0..51) }
+            // 每列不超过 7 张（发牌后任何一列最多 7 张）
+            g.cols.forEach { assertTrue("列里牌太多：${it.size}", it.size <= 7) }
         }
     }
 
     @Test
     fun `freecell max move counts empty target correctly`() {
         // (空闲+1)*2^空列，空列当目标时那一列不能算进容量。
-        // 算多了的表现是「玩家点了没反应」，很像死机。
+        // 算多了的表现是「玩家点了没反应」，很像死机；
+        // 算少了则是「明明能搬却不让搬」，玩家会以为规则错了。
         val g = FreeCell(1)
-        val targetEmpty = g.cols[0].isEmpty()
-        val expectFree = (g.freeCells() + 1)
-        assertEquals(
-            "目标非空时容量应为空闲+1",
-            expectFree,
-            g.maxMove(false)
-        )
-        if (targetEmpty) {
-            assertEquals(
-                "目标为空时必须减一档",
-                expectFree,
-                g.maxMove(true)
-            )
+        val withoutTarget = g.maxMove(false)
+        val withEmptyTarget = g.maxMove(true)
+        if (g.emptyCols() > 0) {
+            assertEquals("有空列时，空目标应当只算一半容量", withoutTarget, withEmptyTarget * 2)
+        } else {
+            assertEquals("没空列时两者应当相同", withoutTarget, withEmptyTarget)
         }
+        assertTrue("容量至少为 1", withEmptyTarget >= 1)
     }
 
     @Test

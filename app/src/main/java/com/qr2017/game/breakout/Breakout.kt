@@ -275,9 +275,18 @@ class Breakout(
         val l = p[1].toIntOrNull() ?: return false
         val sc = p[2].toIntOrNull() ?: return false
         val bs = p[3]
-        if (bs.length != cols * rows) return false
         val px = p[4].toFloatOrNull() ?: return false
         if (lv < 1 || l < 0 || sc < 0) return false
+
+        // 行数由关数反推，**不能拿当前对象的 rows 去比**：
+        // 存在第 5 关（8 行）时退出，下次新建的对象是 6 行，
+        // 直接比长度会永远不等 —— 表现是「退出再进，进度没了」。
+        val wantRows = (6 + (lv - 1) / 2).coerceAtMost(MAX_ROWS)
+        if (bs.length != cols * wantRows) return false
+        if (wantRows != rows) {
+            rows = wantRows
+            bricks = IntArray(cols * rows)
+        }
 
         for ((i, ch) in bs.withIndex()) {
             val v = ch - '0'

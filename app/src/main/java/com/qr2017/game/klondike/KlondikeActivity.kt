@@ -200,8 +200,6 @@ class KlondikeActivity : ThemedActivity() {
                 game.moveColToCol(view.selIndex, view.selCount, idx)
             view.selArea == 0 && area == 3 -> {
                 if (view.selCount == 1) {
-                    // 必须是这一列最顶上那张才能进基础堆
-                    val col = game.cols[view.selIndex]
                     game.moveColToFoundation(view.selIndex)
                 } else false
             }
