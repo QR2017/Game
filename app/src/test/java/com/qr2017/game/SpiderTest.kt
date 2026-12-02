@@ -69,7 +69,8 @@ class SpiderTest {
         assertTrue(deck.all { SpiderDeck.suitOf(it) in 0..1 })
         // 每个花色 4 副，所以每个 (花色,点数) 正好 4 张
         val counts = deck.toList().groupingBy { it }.eachCount()
-        assertEquals(52, counts.size)
+        // 2 花色 × 13 点数 = 26 种，每种 4 张（8 副 / 2 花色）
+        assertEquals(26, counts.size)
         assertTrue(counts.values.all { it == 4 })
         // 与 Python 侧对拍
         assertEquals(listOf(4, 3, 12, 10, 0, 8, 3, 25, 9, 12), deck.take(10))
@@ -100,8 +101,8 @@ class SpiderTest {
         assertEquals("A", SpiderDeck.name(0))
         assertEquals("T", SpiderDeck.name(9))
         assertEquals("K", SpiderDeck.name(12))
-        assertEquals(0, SpiderDeck.suitOf(25))
-        assertEquals(1, SpiderDeck.suitOf(26))
+        assertEquals(1, SpiderDeck.suitOf(25))
+        assertEquals(2, SpiderDeck.suitOf(26))
         assertEquals(13, SpiderDeck.rankOf(12))
     }
 
@@ -151,14 +152,12 @@ class SpiderTest {
         // 空列没有任何顶牌，所以任何合法段都能落进去 —— 这是玩法的基础，
         // 之前那版测试断言「整列不能搬到空列」，跟规则不符（能搬，只是没意义）。
         val g = Spider(2, 1)
-        val s = mk(
-            cols = listOf(
-                listOf(SpiderDeck.card(0, 5)),               // 第 0 列：只有一张 5
-                emptyList(),                                  // 第 1 列：空
-            ) + List(8) { listOf(SpiderDeck.card(0, 9)) },
-            stock = List(104 - 2 - 8) { SpiderDeck.card(0, (it % 13) + 1) },
-        )
-        assertTrue(g.deserialize(s))
+        val cols = listOf(
+            listOf(SpiderDeck.card(0, 5)),        // 第 0 列：只有一张 5
+            emptyList(),                           // 第 1 列：空
+        ) + List(8) { listOf(SpiderDeck.card(0, 9)) }
+        val stock = List(104 - 9) { SpiderDeck.card(0, (it % 13) + 1) }
+        assertTrue(g.deserialize(mk(cols, stock)))
         assertTrue(g.cols[1].isEmpty())
         // 5 落到空列：合法
         assertTrue(g.canMove(0, 1, 1))
@@ -347,38 +346,16 @@ class SpiderTest {
 
     @Test
     fun `有空列时不能发牌`() {
+        // 9 列各 6 张、第 10 列空 —— 这种局面下不许发牌
+        val cols = (0 until 9).map { col ->
+            (0 until 6).map { k -> SpiderDeck.card(0, (col * 6 + k) % 13 + 1) }
+        } + listOf(emptyList())
+        val stock = List(104 - 54) { SpiderDeck.card(0, (it % 13) + 1) }
         val g = Spider(2, 1)
-        // 手动清空一列来模拟
-        val saved = g.serialize().split('|').toMutableList()
-        // 第 9 列改成空
-        val cols = saved[5].split(';').toMutableList()
-        cols[9] = "0:"
-        saved[5] = cols.joinToString(";")
-        val h = Spider(2, 1)
-        assertFalse(h.deserialize(saved.joinToString("|")))   // 牌数不守恒，读不进来
-        // 换个办法：直接验证 deal 在有空格时返回 false
-        // 用真实局面：把某列搬到空列不可能，所以用一个「已经空了一列」的构造
-        val g2 = Spider(2, 1)
-        // 造局面：9 列有牌，1 列空
-        val sb = StringBuilder("2|1|0|0||")
-        val cards = ArrayList<Int>()
-        var c = 0
-        for (i in 0 until 9) {
-            repeat(6) { cards.add(SpiderDeck.card(0, (c % 13) + 1)); c++ }
-        }
-        val stock = IntArray(104 - cards.size) { SpiderDeck.card(0, (it % 13) + 1) }
-        sb.append(stock.joinToString(",")).append('|')
-        for (i in 0 until Spider.COLS) {
-            if (i > 0) sb.append(';')
-            if (i == 9) sb.append("0:") else {
-                val seg = cards.subList(i * 6, i * 6 + 6)
-                sb.append("0:").append(seg.joinToString(","))
-            }
-        }
-        val g3 = Spider(2, 1)
-        assertTrue(g3.deserialize(sb.toString()))
-        assertTrue(g3.cols[9].isEmpty())
-        assertFalse(g3.deal())
+        assertTrue(g.deserialize(mk(cols, stock)))
+        assertTrue(g.cols[9].isEmpty())
+        assertFalse(g.deal())
+        assertEquals(5, g.dealsLeft())
     }
 
     // ---------- 种子表 ----------
