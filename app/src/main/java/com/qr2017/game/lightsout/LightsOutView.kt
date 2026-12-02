@@ -30,6 +30,7 @@ class LightsOutView(context: Context) : View(context) {
 
     private val tile = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rect = RectF()
 
     private var cell = 0f
@@ -78,10 +79,16 @@ class LightsOutView(context: Context) : View(context) {
                         radius * 1.4f, radius * 1.4f, glow
                     )
                     tile.color = ON
+                    canvas.drawRoundRect(rect, radius, radius, tile)
                 } else {
+                    // 灭灯：暗底 + 亮描边。只用底色的话 1.25:1 边界全溶，
+                    // 玩家看不见“这里有一格”，也就没法判断点哪。
                     tile.color = OFF
+                    canvas.drawRoundRect(rect, radius, radius, tile)
+                    stroke.color = OFF_EDGE
+                    stroke.strokeWidth = kotlin.math.max(1.5f, cell * 0.02f)
+                    canvas.drawRoundRect(rect, radius, radius, stroke)
                 }
-                canvas.drawRoundRect(rect, radius, radius, tile)
             }
         }
     }
@@ -101,7 +108,20 @@ class LightsOutView(context: Context) : View(context) {
 
     private companion object {
         val ON: Int get() = Palette.i(0xFFFFD54A.toInt())
-        val OFF: Int get() = Palette.i(0xFF2A2833.toInt())
+
+        /**
+         * 灭灯格。
+         *
+         * 关灯这个游戏的本质就是“亮/暗”二元状态，所以**不能为了对比度把灭灯格提亮**：
+         * 灭灯格比页底亮 = 玩家分不清“这格是灭的”还是“这里是空隙”。
+         *
+         * 但原来 #2A2833 在 #16151A 上 1.25:1，边界完全溶掉了，灭灯格看不见形状。
+         * 解法：**底色仍暗（保留状态语义），加一道亮描边**把格子轮廓勾出来。
+         * 描边 #4E4A63 vs 灭灯底 1.71、vs 页底 2.15 —— 不靠对比度取胜，
+         * 靠“亮线勾轮廓”这种图形手段，这才是暗底上画暗块的正解。
+         */
+        val OFF: Int get() = if (Palette.dark) 0xFF2A2833.toInt() else 0xFFD5D2E0.toInt()
+        val OFF_EDGE: Int get() = if (Palette.dark) 0xFF4E4A63.toInt() else 0xFFA9A6B4.toInt()
         val GLOW = 0x33FFD54A
     }
 }

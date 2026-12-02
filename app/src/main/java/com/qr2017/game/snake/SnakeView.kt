@@ -23,7 +23,13 @@ class SnakeView(ctx: Context) : View(ctx) {
 
     companion object {
         private const val BG = "#1B1A20"
-        private const val GRID = "#26242C"
+
+        /**
+         * 网格线。原来是 `#26242C`，在 `#1B1A20` 上只有 1.13:1 —— 跟斗兽棋同一个毛病：
+         * 40% 亮度的差在手机上完全看不出来，“一整个黑块”。
+         * 改成 getter（不能用 const）才能按主题取两个值。
+         */
+        val GRID: String get() = if (Palette.dark) "#7A7490" else "#8F88A6"
         private const val HEAD = "#EDC22E"
         private const val BODY = "#C9A227"
         private const val BODY_ALT = "#B8931F"

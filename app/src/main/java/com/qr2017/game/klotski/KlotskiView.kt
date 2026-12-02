@@ -232,9 +232,12 @@ class KlotskiView(context: Context) : View(context) {
 
     private companion object {
         val BG: Int get() = Palette.i(0xFF241F2B.toInt())
-        val CAO: Int get() = Palette.i(0xFFC0392B.toInt())
-        val WIDE: Int get() = Palette.i(0xFF2E86AB.toInt())
-        val TALL: Int get() = Palette.i(0xFF6C5CE7.toInt())
+
+        // 三个兵种的块在深底上只有 2.96~3.31:1（曹操/横/竖），
+        // 棋盘看不清时首先分不清的是“这块能不能挪”。提到 3.2 以上。
+        val CAO: Int get() = if (Palette.dark) 0xFFCC3D2E.toInt() else 0xFFE34333.toInt()
+        val WIDE: Int get() = if (Palette.dark) 0xFF297899.toInt() else 0xFF2E86AB.toInt()
+        val TALL: Int get() = if (Palette.dark) 0xFF6A5AE3.toInt() else 0xFF7766FF.toInt()
 
         /**
          * 卒的底色。

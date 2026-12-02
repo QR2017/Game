@@ -116,8 +116,10 @@ class MatchView(context: Context) : View(context) {
     }
 
     private companion object {
-        val BACK: Int get() = Palette.i(0xFF3A3140.toInt())
-        val BACK_EDGE: Int get() = Palette.i(0xFF4E4458.toInt())
+        // 背面原来 #3A3140 在页底上 1.46:1，背面跟背景一样黑，
+        // “哪些牌还没翻”直接看不出来（记忆翻牌靠这个判进度）。
+        val BACK: Int get() = if (Palette.dark) 0xFF746280.toInt() else 0xFF8C8B91.toInt()
+        val BACK_EDGE: Int get() = if (Palette.dark) 0xFF887699.toInt() else 0xFF5F5D66.toInt()
         val FACE_OPEN: Int get() = Palette.i(0xFFEDE7F6.toInt())
         val FACE_DONE: Int get() = Palette.i(0xFF6C5CE7.toInt())
         /** 浅色卡面上的字。卡面不跟主题走，所以字也不跟 —— 固定深色。 */

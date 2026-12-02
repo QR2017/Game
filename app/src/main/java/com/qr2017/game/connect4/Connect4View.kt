@@ -210,9 +210,14 @@ class Connect4View(context: Context) : View(context) {
     }
 
     private companion object {
-        val BOARD_BLUE: Int get() = Palette.i(0xFF1F4E79.toInt())
+        // 蓝色底板。原来是 #1F4E79，和洞的 #14161C 只差 2.09:1 ——
+        // 洞几乎看不出是洞，整块就是一片深蓝。提亮一档到 3.19:1。
+        val BOARD_BLUE: Int get() = if (Palette.dark) 0xFF2A6BA0.toInt() else 0xFF7FB2D6.toInt()
         val HOLE: Int get() = Palette.i(0xFF14161C.toInt())
-        val DISC_RED: Int get() = Palette.i(0xFFE2453C.toInt())
+
+        // 红子原来 #E2453C 压在底盘上 2.12:1，偏暗。
+        // 但子坐进洞后对着洞是 4.4:1，所以只需提亮一点应付「幽灵预览」和「棋子压盘」。
+        val DISC_RED: Int get() = if (Palette.dark) 0xFFFF5A50.toInt() else 0xFFE2453C.toInt()
         val DISC_YELLOW: Int get() = Palette.i(0xFFF2C230.toInt())
         val GHOST_RED = 0x55E2453C
         val GHOST_YELLOW = 0x55F2C230

@@ -184,8 +184,11 @@ class SudokuView(context: Context) : View(context) {
 
     private companion object {
         val BG: Int get() = Palette.i(0xFF1C1A22.toInt())
-        val GRID: Int get() = Palette.i(0xFF3A3446.toInt())
-        val BOX: Int get() = Palette.i(0xFF6E6C7A.toInt())
+        // 宫线。原来是 #3A3446，在 #1C1A22 上只有 1.44:1 —— 数独的“宫”完全看不出来，
+        // 而九宫格是判断重复的唯一线索（用户报斗兽棋看不清后全量审计发现）。
+        val GRID: Int get() = if (Palette.dark) 0xFF81749C.toInt() else 0xFF94929C.toInt()
+        // 粗宫线（每 3 格）要比细线更重，否则宫界不突出。
+        val BOX: Int get() = if (Palette.dark) 0xFF9A97AB.toInt() else 0xFF9390A3.toInt()
         val GIVEN: Int get() = Palette.i(0xFFF2F1F5.toInt())
         val PLAYER: Int get() = Palette.i(0xFF7EC8E3.toInt())
         val CONFLICT: Int get() = Palette.i(0xFFEF5350.toInt())

@@ -187,8 +187,10 @@ class DraughtsView(context: Context) : View(context) {
 
     private companion object {
         val BG: Int get() = Palette.i(0xFF241F2B.toInt())
-        val LIGHT_SQ: Int get() = Palette.i(0xFF4A4155.toInt())
-        val RED_MAN: Int get() = Palette.i(0xFFC0392B.toInt())
+        // 深色格靠背景色区分，浅色格如果跟背景太近，整盘棋子看上去"悬在半空"。
+        // 原来 1.67:1，用户报斗兽棋看不清后全量审计发现。
+        val LIGHT_SQ: Int get() = if (Palette.dark) 0xFF78698A.toInt() else 0xFF87779C.toInt()
+        val RED_MAN: Int get() = if (Palette.dark) 0xFFCC3D2E.toInt() else 0xFFE34333.toInt()
         val BLUE_MAN: Int get() = Palette.i(0xFF2E86AB.toInt())
         val EDGE_RED = 0x66FFD9D2
         val EDGE_BLUE = 0x66D2ECFF
@@ -196,6 +198,8 @@ class DraughtsView(context: Context) : View(context) {
         val MOVABLE = 0x55FFFFFF
         val SELECT: Int get() = Palette.p("#EDC22E")
         val TARGET = 0x66FFFFFF
-        val LAST: Int get() = Palette.i(0xFFE23B3B.toInt())
+        // 最后一手标记。原来 #E23B3B 跟红子 #CC3D2E 只差 1.27:1 ——
+        // 红框套红子，分不清“这是子”还是“这是标记”。换成青绿，两种子都拉开。
+        val LAST: Int get() = if (Palette.dark) 0xFF2ED3A0.toInt() else 0xFF0A7A5C.toInt()
     }
 }

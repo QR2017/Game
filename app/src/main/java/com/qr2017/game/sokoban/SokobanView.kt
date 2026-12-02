@@ -159,9 +159,12 @@ class SokobanView(context: Context) : View(context) {
     }
 
     private companion object {
-        val WALL: Int get() = Palette.i(0xFF3A3446.toInt())
+        // 墙和地面原来只差 1.44:1 —— 推箱子里「挡住」这件事全靠墙面看出来，
+        // 墙跟地一样，玩家会以为这格能走进去（用户 2026-12-02 报棋盘看不清后全量审计发现）。
+        val WALL: Int get() = if (Palette.dark) 0xFF72668A.toInt() else 0xFF9888B8.toInt()
         val FLOOR: Int get() = Palette.i(0xFF1C1A22.toInt())
-        val GOAL: Int get() = Palette.i(0xFF4E4458.toInt())
+        // 目标点是另一个关键地形（箱子该推哪去），原来 1.88:1。
+        val GOAL: Int get() = if (Palette.dark) 0xFF766685.toInt() else 0xFF9C88B0.toInt()
         val BOX: Int get() = Palette.i(0xFFB07A3C.toInt())
         val BOX_DONE: Int get() = Palette.i(0xFF4CAF50.toInt())
         const val BOX_LINE = 0x55000000

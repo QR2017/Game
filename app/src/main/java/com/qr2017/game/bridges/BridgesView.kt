@@ -231,8 +231,10 @@ class BridgesView(context: Context) : View(context) {
     }
 
     private companion object {
-        // 棋盘是"实物"：木色底、深色岛，不参与主题映射
-        const val ISLAND = 0xFF6B5333.toInt()
+        // 棋盘是“实物”：木色底、深色岛，不参与主题映射。
+        // 但岛原来 #6B5333 在 #16151A 上只有 2.52:1 —— 整盘就是几个看不清的暗点。
+        // 这次只调亮度，岛仍是木褐色（仍是“实物”，不跟着主题变）。
+        val ISLAND: Int get() = if (Palette.dark) 0xFF80633D.toInt() else 0xFF7A5F3A.toInt()
         const val ISLAND_DONE = 0xFF2F6B4F.toInt()
         const val ISLAND_OVER = 0xFF8C2B26.toInt()
         const val INK = 0xFFF8EFDA.toInt()

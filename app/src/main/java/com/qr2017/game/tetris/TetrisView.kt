@@ -19,7 +19,9 @@ class TetrisView(ctx: Context) : View(ctx) {
 
     companion object {
         private const val BG = "#1B1A20"
-        private const val GRID = "#26242C"
+
+        /** 同贪吃蛇：原 `#26242C` 在 `#1B1A20` 上只有 1.13:1，网格等于没画。 */
+        val GRID: String get() = if (Palette.dark) "#7A7490" else "#8F88A6"
     }
 
     var game: Tetris? = null

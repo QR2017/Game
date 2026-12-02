@@ -154,7 +154,9 @@ class OthelloView(context: Context) : View(context) {
 
     private companion object {
         val BOARD: Int get() = Palette.i(0xFF2E7D5B.toInt())
-        val GRID: Int get() = Palette.i(0x99202830.toInt())
+        // 网格线。原 0x99202830 叠在绿盘 #2E7D5B 上只有 1.96:1 —— 棋盘看上去没格子，
+        // 黑白棋靠格子数算步，没格子等于没法落子。改成亮白半透明，叠出 3.33:1。
+        val GRID: Int get() = if (Palette.dark) 0xB3FFFFFF.toInt() else 0x66000000
         val DISC_BLACK: Int get() = Palette.i(0xFF101015.toInt())
         val DISC_WHITE: Int get() = Palette.white   // 实体白：浅色模式下也得是白子
         val EDGE_ON_BLACK = 0x55FFFFFF

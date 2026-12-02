@@ -162,8 +162,12 @@ class LinkView(context: Context) : View(context) {
     private fun symbolColor(s: Int): Int = PALETTE[(s - 1) % PALETTE.size]
 
     private companion object {
-        val TILE: Int get() = Palette.i(0xFF2C2A33.toInt())
-        val TILE_SEL: Int get() = Palette.i(0xFF4A4155.toInt())
+        // 瓦片原来是 #2C2A33，跟页底 #16151A 只差 1.29:1 —— 整屏看下去就是一片黑，
+        // 分不出“哪里有块”。这是连连看最要命的一条：看不见块就无从下手。
+        val TILE: Int get() = if (Palette.dark) 0xFF6A657A.toInt() else 0xFF8D8C91.toInt()
+
+        // 选中态得比瓦片更突出。深色下用暗色（下沉）+ 金边，浅色下用暗色 + 金边。
+        val TILE_SEL: Int get() = if (Palette.dark) 0xFF4A4459.toInt() else 0xFF3F3A4E.toInt()
         val SEL_EDGE: Int get() = Palette.i(0xFFEDC22E.toInt())
         val LINK: Int get() = Palette.i(0xFF7EC8E3.toInt())
 

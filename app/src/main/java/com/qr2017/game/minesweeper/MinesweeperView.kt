@@ -38,8 +38,12 @@ class MinesweeperView(ctx: Context) : View(ctx) {
             else -> Palette.p("#757575")
         }
 
-        private const val HIDDEN_TOP = "#4A4750"
-        private const val HIDDEN_BOTTOM = "#3A3841"
+        // 未翻开格：上亮下暗的渐变做“凸起”质感。
+        // 原来 #4A4750/#3A3841 跟翻开格 #2A2830 只差 1.60:1 —— 扫雷最核心的
+        // “这格翻没翻开”直接看不出来，等于看不到盘面。
+        // 用 getter 不用 const，因为深浅两套必须各给一个值。
+        val HIDDEN_TOP: String get() = if (Palette.dark) "#78748A" else "#847F8C"
+        val HIDDEN_BOTTOM: String get() = if (Palette.dark) "#68647A" else "#767180"
         private const val OPEN_BG = "#2A2830"
         private const val FLAG_RED = "#E53935"
         private const val MINE_DARK = "#212026"

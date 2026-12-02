@@ -178,7 +178,7 @@ class Puzzle15View(context: Context) : View(context) {
         val BG: Int get() = Palette.i(0xFF1E1D24.toInt())
 
         /** 还没归位的块。 */
-        val TILE: Int get() = Palette.i(0xFF3C5A78.toInt())
+        val TILE: Int get() = if (Palette.dark) 0xFF4B7196.toInt() else 0xFF45719B.toInt()
 
         /** 已经归位的块 —— 绿色，进度一眼可见。 */
         val PLACED: Int get() = Palette.i(0xFF2E7D5B.toInt())
