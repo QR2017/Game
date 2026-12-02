@@ -158,7 +158,7 @@ class HomeActivity : ThemedActivity() {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, dp(4))
+            setPadding(dp(10), dp(7), dp(10), dp(5))
             isClickable = true
             setOnClickListener { show(index) }
         }
@@ -183,12 +183,20 @@ class HomeActivity : ThemedActivity() {
 
     private fun show(index: Int) {
         tab = index
+        // 旧版只改了文字颜色，但图标是 emoji（🎮🏆👤）——
+        // **emoji 字形自带颜色，setTextColor 对它完全无效**，
+        // 于是选中时只有 11sp 的小字在变色，用户报「排行榜没有选中效果」。
+        // 现在改用「背景药丸 + 标签加粗」做选中态，跟图标是什么无关。
         for ((i, col) in navItems.withIndex()) {
             val on = i == index
-            val color = if (on) Palette.p("#EDC22E") else Palette.p("#6E6C7A")
+            val color = if (on) Palette.accent else Palette.p("#6E6C7A")
             navIcons[i].setTextColor(color)
             navLabels[i].setTextColor(color)
-            col.alpha = if (on) 1f else 0.8f
+            navLabels[i].setTypeface(
+                null, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL
+            )
+            col.background = if (on) navPill() else null
+            col.alpha = 1f
         }
         body.removeAllViews()
         when (index) {
@@ -764,4 +772,16 @@ class HomeActivity : ThemedActivity() {
         android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show()
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    /**
+     * 底部导航选中时的背景药丸。
+     *
+     * 用低透明度强调色而不是实心块：实心黄底上标签得换成深色，
+     * 而深色在两种主题下又得再算一遍对比度。低透明度底色不改变文字可读性，
+     * 哪种主题下都成立。
+     */
+    private fun navPill() = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = dp(14).toFloat()
+        setColor(if (Palette.dark) 0x22EDC22E else 0x1FA8790A)
+    }
 }

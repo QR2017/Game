@@ -146,6 +146,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
+            android:name=".solitaire.PegSolitaireActivity"
+            android:exported="false"
+            android:label="@string/game_peg"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".bridges.BridgesActivity"
             android:exported="false"
             android:label="@string/game_bridges"

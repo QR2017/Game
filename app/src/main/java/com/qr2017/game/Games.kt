@@ -31,6 +31,7 @@ object Games {
     const val ID_XIANGQI = "xiangqi"
     const val ID_CHESS = "chess"
     const val ID_BRIDGES = "bridges"
+    const val ID_PEG = "pegsolitaire"
 
     /**
      * 一个独立榜单。
@@ -159,6 +160,11 @@ object Games {
         Board("0", "7×7"),
         Board("1", "8×8"),
         Board("2", "9×9")
+    )
+
+    /** 独立钻石只有一局经典 33 孔，一份榜。 */
+    val PEG_BOARDS: List<Board> = listOf(
+        Board("", "经典 33 孔")
     )
 
     /** 迷宫三档尺寸，顺序必须和 MazeActivity.levels 一致。 */
@@ -340,6 +346,13 @@ object Games {
             "两个岛之间最多连 **2 座**桥；双桥画成两条平行线",
             "所有岛必须**连成一片** —— 分成两堆就算没完成",
             "点一个岛再点另一个：连 1 座 → 2 座 → 取消，反复点同一对就行"
+        ),
+        ID_PEG to listOf(
+            "开局只有正中心是空的，其余 32 个孔都有子",
+            "一枚子跳过**相邻**的一枚落到空孔，被跳过的那枚被吃掉",
+            "只能上下左右跳，**不能斜着跳**，所以每次正好隔两格",
+            "一局从 32 枚吃到 1 枚，必然是 31 步 —— 成绩比的是用时",
+            "最后一枚停在**正中心**叫「完美」，会单独提示你"
         )
     )
 
@@ -488,6 +501,13 @@ object Games {
             boards = BRIDGE_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.bridges.BridgesActivity::class.java))
+        },
+        Info(
+            ID_PEG, "独立钻石", "跳子吃子，最后只剩一枚", "⚪", "秒", true, true,
+            cat = Cat.PUZZLE,
+            boards = PEG_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.solitaire.PegSolitaireActivity::class.java))
         }
     )
 
