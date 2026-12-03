@@ -176,11 +176,11 @@ class SpiderActivity : ThemedActivity() {
      * 的档位，比不摆更糟。
      */
     private fun firstPlayable(): Int =
-        listOf(1, 2, 4).firstOrNull { SpiderSeeds.has(it) } ?: 1
+        listOf(1, 2).firstOrNull { SpiderSeeds.has(it) } ?: 1
 
     private fun buildLevelChips() {
         levelRow.removeAllViews()
-        for (s in listOf(1, 2, 4).filter { SpiderSeeds.has(it) }) {
+        for (s in listOf(1, 2).filter { SpiderSeeds.has(it) }) {
             val on = s == suits
             val tv = TextView(this).apply {
                 text = "${s}花"
@@ -205,7 +205,7 @@ class SpiderActivity : ThemedActivity() {
             ).apply { rightMargin = dp(6) })
         }
         // 只有一档时不显示任何提示；两档以上给一句说明难度递增
-        if (listOf(1, 2, 4).count { SpiderSeeds.has(it) } > 1) {
+        if (listOf(1, 2).count { SpiderSeeds.has(it) } > 1) {
             levelRow.addView(TextView(this).apply {
                 text = "· 花色越多越难"
                 setTextColor(Palette.p("#6E6C7A"))

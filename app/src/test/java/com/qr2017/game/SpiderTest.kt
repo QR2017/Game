@@ -77,15 +77,14 @@ class SpiderTest {
     }
 
     @Test
-    fun `四花色每个点数正好 8 张`() {
-        val deck = SpiderDeck.build(1, 4)
+    fun `双花色每个点数正好 4 张`() {
+        val deck = SpiderDeck.build(1, 2)
         assertEquals(104, deck.size)
-        assertTrue(deck.all { SpiderDeck.suitOf(it) in 0..3 })
-        assertEquals(listOf(16, 32, 49, 9, 48, 31, 48, 28), deck.take(8))
-        // 四个花色各 2 副 → 每个 (花色,点数) 2 张，共 52 个组合
+        assertTrue(deck.all { SpiderDeck.suitOf(it) in 0..1 })
+        // 两个花色各 4 副 → 每个 (花色,点数) 4 张，共 26 个组合
         val counts = deck.toList().groupingBy { it }.eachCount()
-        assertEquals(52, counts.size)
-        assertTrue(counts.values.all { it == 2 })
+        assertEquals(26, counts.size)
+        assertTrue(counts.values.all { it == 4 })
     }
 
     @Test
@@ -362,7 +361,7 @@ class SpiderTest {
 
     @Test
     fun `种子表里的种子开局都不算已胜`() {
-        for (suits in listOf(1, 2, 4)) {
+        for (suits in listOf(1, 2)) {
             for (seed in SpiderSeeds.forSuits(suits)) {
                 val g = Spider(seed, suits)
                 assertFalse("种子 $seed/$suits 开局就赢了", g.isWon())

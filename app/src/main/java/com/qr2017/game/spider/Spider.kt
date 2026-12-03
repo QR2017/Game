@@ -46,7 +46,7 @@ object SpiderDeck {
      * @param suits 1 / 2 / 4 个花色。每个花色 `8 / suits` 副。
      */
     fun build(seed: Int, suits: Int): IntArray {
-        require(suits in listOf(1, 2, 4)) { "花色数只能是 1/2/4，收到 $suits" }
+        require(suits == 1 || suits == 2) { "花色数只能是 1/2（四花色已不做），收到 $suits" }
         val copies = 8 / suits
         val deck = IntArray(DECK_SIZE)
         var k = 0

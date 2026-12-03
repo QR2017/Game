@@ -188,11 +188,13 @@ object Games {
         Board("2", "9×9")
     )
 
-    /** 蜘蛛纸牌三档花色。key 必须和 SpiderActivity 里的 `"s$suits"` 对齐。 */
+    /** 蜘蛛纸牌两档花色。key 必须和 SpiderActivity 里的 `"s$suits"` 对齐。
+     *
+     * 四花色**不做**（实测 6 种求解算法 0 命中），故只摆两档。
+     * 详见 `spider/SpiderSeeds.kt` 的 `forSuits` 注释。 */
     val SPIDER_BOARDS: List<Board> = listOf(
         Board("s1", "单花色"),
-        Board("s2", "双花色"),
-        Board("s4", "四花色")
+        Board("s2", "双花色")
     )
 
     /** 迷宫三档尺寸，顺序必须和 MazeActivity.levels 一致。 */
