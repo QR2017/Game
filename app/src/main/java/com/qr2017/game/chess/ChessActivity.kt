@@ -43,6 +43,10 @@ class ChessActivity : ThemedActivity() {
     private val twoPlayer get() = levelIndex == TWO_PLAYER
 
     private var levelIndex = 1
+
+    /** 玩家是不是先手。双人同屏无意义 —— 两人各执一色。 */
+    private var playerFirst = true
+
     private lateinit var game: Chess
     private lateinit var view: ChessView
     private lateinit var tvStatus: TextView
@@ -50,6 +54,8 @@ class ChessActivity : ThemedActivity() {
     private lateinit var tvBest: TextView
     private lateinit var tvHint: TextView
     private val chips = ArrayList<TextView>()
+    private val firstChips = ArrayList<TextView>()
+    private lateinit var firstRow: LinearLayout
 
     private val sp by lazy { getSharedPreferences("chess", Context.MODE_PRIVATE) }
     private val prefs by lazy { Prefs(this) }
@@ -59,10 +65,15 @@ class ChessActivity : ThemedActivity() {
     private var roundAt = System.currentTimeMillis()
     private var finished = false
 
+    /** 玩家执的那一方；AI 执另一方。 */
+    private val playerSide get() = if (playerFirst) Chess.WHITE else Chess.BLACK
+    private val aiSide get() = if (playerFirst) Chess.BLACK else Chess.WHITE
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         fx = Fx(this)
         levelIndex = sp.getInt("level", 1).coerceIn(0, levelNames.size - 1)
+        playerFirst = sp.getBoolean("first", true)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -101,6 +112,32 @@ class ChessActivity : ThemedActivity() {
             )
         }
         root.addView(row)
+
+        // 先手/后手：单人模式下玩家可选执先手方还是后手方。
+        // 双人同屏两人各执一色，「我下」没有意义 → 整行隐藏（见 refreshChips）。
+        firstRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(14), 0, dp(14), dp(6))
+        }
+        firstRow.addView(TextView(this).apply {
+            text = "我下："
+            setTextColor(Palette.p("#6E6C7A"))
+            textSize = 12f
+        })
+        for ((i, label) in listOf("先手", "后手").withIndex()) {
+            val c = chip(label) { setFirst(i == 0) }
+            c.setPadding(dp(12), dp(6), dp(12), dp(6))
+            firstChips.add(c)
+            firstRow.addView(
+                c,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { leftMargin = dp(6) }
+            )
+        }
+        root.addView(firstRow)
 
         tvMoves = TextView(this).apply {
             setTextColor(Palette.p("#9A98A6"))
@@ -179,7 +216,7 @@ class ChessActivity : ThemedActivity() {
             view.game = game
             view.markLast(sp.getInt("last_from", -1), sp.getInt("last_to", -1))
             refreshLabels()
-            if (!twoPlayer && game.turn == Chess.BLACK) aiTurn()
+            maybeAiTurn()
         } else {
             newGame()
         }
@@ -195,11 +232,18 @@ class ChessActivity : ThemedActivity() {
         view.select(-1)
         view.interactive = true
         refreshLabels()
+        maybeAiTurn()
+    }
+
+    /** 该 AI 走就走 —— 含玩家选后手时的开局第一手。 */
+    private fun maybeAiTurn() {
+        if (twoPlayer || finished || game.isOver) return
+        if (game.turn == aiSide) aiTurn()
     }
 
     private fun onTap(r: Int, c: Int) {
         if (finished || game.isOver || !view.interactive) return
-        if (!twoPlayer && game.turn != Chess.WHITE) return
+        if (!twoPlayer && game.turn != playerSide) return
 
         val idx = r * Chess.COLS + c
         val v = game.at(idx)
@@ -237,7 +281,7 @@ class ChessActivity : ThemedActivity() {
         fx.buzz(8)
         refreshLabels()
         if (settle()) return
-        if (!twoPlayer && game.turn == Chess.BLACK) aiTurn()
+        if (!twoPlayer) maybeAiTurn()
     }
 
     private fun aiTurn() {
@@ -246,7 +290,7 @@ class ChessActivity : ThemedActivity() {
         tvStatus.text = "AI 思考中…"
         ui.postDelayed({
             if (isFinishing || isDestroyed) return@postDelayed
-            val m = game.aiMove(levelIndex, Chess.BLACK)
+            val m = game.aiMove(levelIndex, aiSide)
             if (m >= 0) {
                 game.move(
                     game.fromOf(m), game.toOf(m),
@@ -257,7 +301,10 @@ class ChessActivity : ThemedActivity() {
             }
             view.interactive = true
             refreshLabels()
-            settle()
+            if (settle()) return@postDelayed
+            // 只在这一手真的落下后才继续判 —— 否则 AI 无着可走时
+            // 轮次还在它手里，会每 60ms 空转重试，停不下来
+            if (m >= 0) maybeAiTurn()
         }, 60)
     }
 
@@ -295,7 +342,7 @@ class ChessActivity : ThemedActivity() {
             return true
         }
 
-        if (w == Chess.WHITE) {
+        if (w == playerSide) {
             fx.beep(Fx.Kind.SCORE)
             val steps = game.plies
             val rank = prefs.addRecord(boardKey(), steps, roundAt, lowerIsBetter = true)
@@ -340,17 +387,29 @@ class ChessActivity : ThemedActivity() {
             tvBest.text = "双人同屏 · 不计成绩"
         } else {
             tvStatus.text = when {
-                game.winner == Chess.WHITE -> "你赢了"
-                game.winner == Chess.BLACK -> "AI 赢了"
+                game.winner == playerSide -> "你赢了"
+                game.winner == aiSide -> "AI 赢了"
                 game.draw -> "和棋"
-                game.turn == Chess.WHITE -> "轮到你"
+                game.turn == playerSide -> "轮到你"
                 else -> "AI 思考中…"
             }
             tvMoves.text =
-                "你 ${game.count(Chess.WHITE)} 子 · AI ${game.count(Chess.BLACK)} 子 · ${game.plies} 步"
+                "你 ${game.count(playerSide)} 子 · AI ${game.count(aiSide)} 子 · ${game.plies} 步"
             val best = prefs.best(boardKey(), lowerIsBetter = true)
             tvBest.text = "最好 ${if (best <= 0) "—" else "$best 步"}"
         }
+    }
+
+    /** 切先手/后手：换的是「我执哪一方」，旧局面属于旧阵营，直接重开。 */
+    private fun setFirst(first: Boolean) {
+        if (first == playerFirst) return
+        playerFirst = first
+        sp.edit().putBoolean("first", first).apply()
+        // 各档存档都是按旧阵营存的，一并清掉，免得读到「我的子被对方拿着」
+        for (i in levelNames.indices) sp.edit().remove("board_$i").apply()
+        newGame()
+        refreshChips()
+        refreshHint()
     }
 
     private fun setLevel(i: Int) {
@@ -367,9 +426,11 @@ class ChessActivity : ThemedActivity() {
 
     private fun refreshHint() {
         tvHint.text = if (twoPlayer) {
-            "两人轮流 · 白先黑后 · 将死对方即胜"
-        } else {
+            "两人轮流 · 白先黑后 · 将死对方即胜 · 兵到底线升后"
+        } else if (playerFirst) {
             "你执白先行 · 将死对方即胜 · 兵到底线升后"
+        } else {
+            "你执黑后行 · 将死对方即胜 · 兵到底线升后"
         }
     }
 
@@ -383,6 +444,13 @@ class ChessActivity : ThemedActivity() {
             c.setBackgroundColor(
                 if (i == levelIndex) Palette.p("#332C2A33") else Color.TRANSPARENT
             )
+        }
+        // 双人同屏两方各执一色，没有「我的先手」可言，整行隐藏
+        firstRow.visibility = if (twoPlayer) android.view.View.GONE else android.view.View.VISIBLE
+        for ((i, c) in firstChips.withIndex()) {
+            val on = (i == 0) == playerFirst
+            c.setTextColor(Palette.p(if (on) "#EDC22E" else "#9A98A6"))
+            c.setBackgroundColor(if (on) Palette.p("#332C2A33") else Color.TRANSPARENT)
         }
     }
 

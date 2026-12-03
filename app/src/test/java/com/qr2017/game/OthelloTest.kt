@@ -183,6 +183,25 @@ class OthelloTest {
     }
 
     @Test
+    fun `ai 能为指定的一方走棋`() {
+        // 玩家可以选先手/后手，所以 AI 既可能执黑也可能执白。
+        // 之前所有测试都走 aiMove(level) 的默认参数 = 当前行棋方，
+        // 传「白方」这条路一次都没验过 —— 而它正是「玩家选先手」时的真实路径。
+        for (level in 0..2) {
+            val g = Othello()
+            // 黑先走一步，轮到白
+            assertTrue(g.place(2, 3))
+            assertEquals(Othello.WHITE, g.turn)
+            val mv = g.aiMove(level, Othello.WHITE)
+            assertTrue("level=$level 白方返回非法位置 $mv", mv in 0 until 64)
+            assertTrue(
+                "level=$level 白方下了夹不住的位置 (${mv / 8},${mv % 8})",
+                g.flips(mv / 8, mv % 8, Othello.WHITE).isNotEmpty()
+            )
+        }
+    }
+
+    @Test
     fun `easy ai still makes a legal move`() {
         // 简单档的价值在于"像个不太会玩的人"，不是"会送死"：
         // 任何时候都必须落在合法点上。

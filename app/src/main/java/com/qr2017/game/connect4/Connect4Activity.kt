@@ -40,6 +40,10 @@ class Connect4Activity : ThemedActivity() {
     private val twoPlayer get() = levelIndex == TWO_PLAYER
 
     private var levelIndex = 1
+
+    /** 玩家是不是先手。双人同屏无意义 —— 两人各执一色。 */
+    private var playerFirst = true
+
     private lateinit var game: Connect4
     private lateinit var view: Connect4View
     private lateinit var tvStatus: TextView
@@ -47,6 +51,8 @@ class Connect4Activity : ThemedActivity() {
     private lateinit var tvBest: TextView
     private lateinit var tvHint: TextView
     private val chips = ArrayList<TextView>()
+    private val firstChips = ArrayList<TextView>()
+    private lateinit var firstRow: LinearLayout
 
     private val sp by lazy { getSharedPreferences("connect4", Context.MODE_PRIVATE) }
     private val prefs by lazy { Prefs(this) }
@@ -56,10 +62,15 @@ class Connect4Activity : ThemedActivity() {
     private var roundAt = System.currentTimeMillis()
     private var finished = false
 
+    /** 玩家执的那一方；AI 执另一方。 */
+    private val playerSide get() = if (playerFirst) Connect4.RED else Connect4.YELLOW
+    private val aiSide get() = if (playerFirst) Connect4.YELLOW else Connect4.RED
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         fx = Fx(this)
         levelIndex = sp.getInt("level", 1).coerceIn(0, levelNames.size - 1)
+        playerFirst = sp.getBoolean("first", true)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -101,6 +112,32 @@ class Connect4Activity : ThemedActivity() {
             )
         }
         root.addView(row)
+
+        // 先手/后手：单人模式下玩家可选执先手方还是后手方。
+        // 双人同屏两人各执一色，「我下」没有意义 → 整行隐藏（见 refreshChips）。
+        firstRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(14), 0, dp(14), dp(6))
+        }
+        firstRow.addView(TextView(this).apply {
+            text = "我下："
+            setTextColor(Palette.p("#6E6C7A"))
+            textSize = 12f
+        })
+        for ((i, label) in listOf("先手", "后手").withIndex()) {
+            val c = chip(label) { setFirst(i == 0) }
+            c.setPadding(dp(12), dp(6), dp(12), dp(6))
+            firstChips.add(c)
+            firstRow.addView(
+                c,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { leftMargin = dp(6) }
+            )
+        }
+        root.addView(firstRow)
 
         tvMoves = TextView(this).apply {
             setTextColor(Palette.p("#9A98A6"))
@@ -175,8 +212,7 @@ class Connect4Activity : ThemedActivity() {
             view.game = game
             view.markLast(sp.getInt("last_r", -1), sp.getInt("last_c", -1))
             refreshLabels()
-            // 存档时可能正好轮到 AI。双人模式没有 AI，谁存谁接着走。
-            if (!twoPlayer && game.turn == Connect4.YELLOW) aiTurn()
+            maybeAiTurn()
         } else {
             newGame()
         }
@@ -191,12 +227,19 @@ class Connect4Activity : ThemedActivity() {
         view.clearLast()
         view.interactive = true
         refreshLabels()
+        maybeAiTurn()
+    }
+
+    /** 该 AI 走就走 —— 含玩家选后手时的开局第一手。 */
+    private fun maybeAiTurn() {
+        if (twoPlayer || finished || game.isOver) return
+        if (game.turn == aiSide) aiTurn()
     }
 
     private fun onPick(c: Int) {
         if (finished || game.isOver) return
-        // 单人模式玩家固定执红；双人模式轮到谁就谁点
-        if (!twoPlayer && game.turn != Connect4.RED) return
+        // 单人模式只允许玩家自己那一方落子；双人模式轮到谁就谁点
+        if (!twoPlayer && game.turn != playerSide) return
         if (game.columnFull(c)) {
             tvStatus.text = "这一列满了"
             fx.buzz(15)
@@ -208,7 +251,7 @@ class Connect4Activity : ThemedActivity() {
         fx.buzz(8)
         refreshLabels()
         if (settle()) return
-        if (!twoPlayer) aiTurn()
+        if (!twoPlayer) maybeAiTurn()
     }
 
     private fun aiTurn() {
@@ -217,7 +260,7 @@ class Connect4Activity : ThemedActivity() {
         tvStatus.text = "AI 思考中…"
         ui.postDelayed({
             if (isFinishing || isDestroyed) return@postDelayed
-            val c = game.aiMove(levelIndex, Connect4.YELLOW)
+            val c = game.aiMove(levelIndex, aiSide)
             if (c >= 0) {
                 val r = game.landingRow(c)
                 game.place(c)
@@ -226,7 +269,10 @@ class Connect4Activity : ThemedActivity() {
             }
             view.interactive = true
             refreshLabels()
-            settle()
+            if (settle()) return@postDelayed
+            // 只在这一手真的落下后才继续判 —— 否则 AI 无着可走时
+            // 轮次还在它手里，会每 60ms 空转重试，停不下来
+            if (c >= 0) maybeAiTurn()
         }, 60)
     }
 
@@ -264,9 +310,10 @@ class Connect4Activity : ThemedActivity() {
             return true
         }
 
-        if (w == Connect4.RED) {
+        if (w == playerSide) {
             fx.beep(Fx.Kind.SCORE)
-            val steps = game.movesOfRed
+            val steps =
+                if (playerSide == Connect4.RED) game.movesOfRed else game.plies - game.movesOfRed
             val rank = prefs.addRecord(boardKey(), steps, roundAt, lowerIsBetter = true)
             refreshLabels()
             AlertDialog.Builder(this)
@@ -307,16 +354,32 @@ class Connect4Activity : ThemedActivity() {
             tvBest.text = "双人同屏 · 不计成绩"
         } else {
             tvStatus.text = when {
-                game.winner == Connect4.RED -> "你赢了"
-                game.winner == Connect4.YELLOW -> "AI 赢了"
+                game.winner == playerSide -> "你赢了"
+                game.winner == aiSide -> "AI 赢了"
                 game.draw -> "平局"
-                game.turn == Connect4.RED -> "轮到你"
+                game.turn == playerSide -> "轮到你"
                 else -> "AI 思考中…"
             }
-            tvMoves.text = "你 ${game.movesOfRed} 手 · AI ${game.plies - game.movesOfRed} 手"
+            tvMoves.text = if (playerSide == Connect4.RED) {
+                "你 ${game.movesOfRed} 手 · AI ${game.plies - game.movesOfRed} 手"
+            } else {
+                "你 ${game.plies - game.movesOfRed} 手 · AI ${game.movesOfRed} 手"
+            }
             val best = prefs.best(boardKey(), lowerIsBetter = true)
             tvBest.text = "最好 ${if (best <= 0) "—" else "$best 手"}"
         }
+    }
+
+    /** 切先手/后手：换的是「我执哪一方」，旧局面属于旧阵营，直接重开。 */
+    private fun setFirst(first: Boolean) {
+        if (first == playerFirst) return
+        playerFirst = first
+        sp.edit().putBoolean("first", first).apply()
+        // 各档存档都是按旧阵营存的，一并清掉，免得读到「我的子被对方拿着」
+        for (i in levelNames.indices) sp.edit().remove("board_$i").apply()
+        newGame()
+        refreshChips()
+        refreshHint()
     }
 
     private fun setLevel(i: Int) {
@@ -339,8 +402,10 @@ class Connect4Activity : ThemedActivity() {
     private fun refreshHint() {
         tvHint.text = if (twoPlayer) {
             "两人轮流 · 红先黄后 · 点一列落子，连成四个即胜"
-        } else {
+        } else if (playerFirst) {
             "你执红先行 · 点一列落子，连成四个即胜"
+        } else {
+            "你执黄后行 · 点一列落子，连成四个即胜"
         }
     }
 
@@ -360,6 +425,13 @@ class Connect4Activity : ThemedActivity() {
             c.setBackgroundColor(
                 if (i == levelIndex) Palette.p("#332C2A33") else Color.TRANSPARENT
             )
+        }
+        // 双人同屏两方各执一色，没有「我的先手」可言，整行隐藏
+        firstRow.visibility = if (twoPlayer) android.view.View.GONE else android.view.View.VISIBLE
+        for ((i, c) in firstChips.withIndex()) {
+            val on = (i == 0) == playerFirst
+            c.setTextColor(Palette.p(if (on) "#EDC22E" else "#9A98A6"))
+            c.setBackgroundColor(if (on) Palette.p("#332C2A33") else Color.TRANSPARENT)
         }
     }
 
