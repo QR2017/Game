@@ -169,6 +169,33 @@ class MinesweeperActivity : ThemedActivity() {
         // 0.1.18 曾一律开新局，0.1.19 用户要求「没失败就保留进度」。
         // 差别在**失败局不存档** —— 踩了雷的盘面再打开只会让人莫名其妙。
         restoreOrNew()
+        // 必须在 restoreOrNew 之后：否则会把刚读出来的存档又转一次。
+        // 也不能只在 onConfigurationChanged 里转：**横屏直接打开这个页面时**
+        // 根本不会走 onConfigurationChanged（没发生转屏），
+        // 用户看到的就是 20 行 × 16 列在横屏下被高度卡死。
+        syncBoardOrientation()
+    }
+
+    /**
+     * 按当前方向把棋盘摆成「长边对应长边」。
+     *
+     * 格子必须方形，所以格子大小由「行/列里更长的那个」卡住：
+     * - 竖长盘（20×16）适合竖屏（宽度是短板，列少每列才宽）
+     * - 横长盘（16×20）适合横屏（高度是短板，行少每行才高）
+     *
+     * 扫雷旋转 90 度仍是同一道题，转置是等价变换，进度一点不丢。
+     * 正方形盘（9×9 / 16×16）转置等于没转，不碰。
+     */
+    private fun syncBoardOrientation() {
+        if (!this::game.isInitialized) return
+        val landscape =
+            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val needTranspose = if (landscape) game.rows > game.cols else game.cols > game.rows
+        if (!needTranspose) return
+        game = game.transposed()
+        view.newGame(game)
+        view.invalidate()
+        tvMines.text = fmt(game.minesLeft)
     }
 
     /**
@@ -228,6 +255,10 @@ class MinesweeperActivity : ThemedActivity() {
         val lv = levels[levelIndex]
         boardLevel = levelIndex
         game = Minesweeper(lv.rows, lv.cols, lv.mines)
+        // 档位定义永远是竖长（20×16），横屏下必须转成 16×20，
+        // 否则「重开」会把刚转好的棋盘又摆回被高度卡死的方向。
+        // syncBoardOrientation 只在形状不对时动，重复调不会转回去。
+        syncBoardOrientation()
         view.newGame(game)
         tvMines.text = fmt(game.minesLeft)
         // 新局把这一档的旧存档清掉，否则"重开"后退出又恢复出刚才那盘
@@ -322,33 +353,13 @@ class MinesweeperActivity : ThemedActivity() {
     /**
      * 转屏时就地转置棋盘。
      *
-     * ## 为什么要转置
-     *
-     * 高级档是 20 行 × 16 列（非正方形）。格子必须方，所以格子大小
-     * 被「行/列里更长的那个」卡住：
-     *
-     * - 竖屏：宽度是短板 → 20×16 正确（列少，每列分到的宽才大）
-     * - 横屏：高度是短板，20 行把 336dp 切成 20 份，格子只剩 16.8dp，
-     *   而右边空着 355dp 没人用 —— 这就是用户看到的「右边没充分利用」
-     *
-     * 转置成 16 行 × 20 列：格子 21dp，大 25%，且宽度基本用满。
-     * 扫雷旋转 90 度仍是同一道题，转置是**等价变换**，进度一点不丢。
-     *
-     * ## 只动非方形盘
-     *
-     * 9×9 和 16×16 转置等于没转，白建一个对象，直接跳过。
+     * 真正的判断在 [syncBoardOrientation] —— 这里和 onCreate 都调它，
+     * 因为**横屏直接打开页面时不会走这个方法**（没发生转屏）。
+     * 只在 onConfigurationChanged 里转，等于只修了「先竖后横」的一半情形。
      */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (!this::game.isInitialized) return
-        val landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
-        // 行数 > 列数（竖长）时→横屏转置；列数 > 行数（横长）时→竖屏转置
-        val needTranspose = if (landscape) game.rows > game.cols else game.cols > game.rows
-        if (!needTranspose) return
-        game = game.transposed()
-        view.newGame(game)
-        view.invalidate()
-        tvMines.text = fmt(game.minesLeft)
+        syncBoardOrientation()
     }
 
     // ---------- 控件 ----------
