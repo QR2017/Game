@@ -137,23 +137,31 @@ class TangramTest {
 
     // ==================== 变换 ====================
 
+    /**
+     * 转四次回到原形。
+     *
+     * **直接改 `rot`，不走 `rotate()`** —— 后者在块转到归位位置时会锁住
+     * （`isPlaced` 为真就返回 false），于是「转四次」只转三次就到头了。
+     * 锁定是交互层的事，单测 `已归位的块锁住不能再动` 管；这里只验朝向数学。
+     */
     @Test
     fun `转四次回到原形`() {
         val g = Tangram()
         for (i in 0 until Tangram.N) {
             val before = shape(g, i)
-            repeat(4) { g.rotate(i) }
+            repeat(4) { g.rot[i] = (g.rot[i] + 1) % 4 }
             assertEquals("第 $i 块转四次应回原形（比形状，不比位置）", before, shape(g, i))
         }
     }
 
+    /** 翻转两次回到原形。同样直接改 `flip`，理由见 `转四次回到原形`。 */
     @Test
     fun `翻转两次回到原形`() {
         val g = Tangram()
         for (i in 0 until Tangram.N) {
             val before = shape(g, i)
-            g.mirror(i)
-            g.mirror(i)
+            g.flip[i] = !g.flip[i]
+            g.flip[i] = !g.flip[i]
             assertEquals("第 $i 块翻转两次应回原形（比形状，不比位置）", before, shape(g, i))
         }
     }
@@ -169,10 +177,10 @@ class TangramTest {
         val g = Tangram()
         val i = 4
         val rotOnly = HashSet<String>()
-        // 四个朝向各取一次**形状**指纹
+        // 四个朝向各取一次**形状**指纹（直接赋值，别让锁定打断）
         for (k in 0..3) {
+            g.rot[i] = k
             rotOnly.add(shape(g, i))
-            g.rotate(i)
         }
         // 翻过来之后，能到旋转到不了的形状
         g.flip[i] = true
@@ -277,6 +285,9 @@ class TangramTest {
             val t = Tangram.SOLUTION[i]
             g.px[i] = t.minOf { it[0] }
             g.py[i] = t.minOf { it[1] }
+            // 打散会把 rot/flip 也随机掉，只摆位置不算解
+            g.rot[i] = 0
+            g.flip[i] = false
         }
         val s = g.serialize()
         val h = Tangram()
