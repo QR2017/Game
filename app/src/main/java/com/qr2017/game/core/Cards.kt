@@ -30,8 +30,23 @@ object Cards {
 
     fun isRed(c: Int): Boolean = suit(c) == 1 || suit(c) == 3
 
-    /** 只有点数字母，花色靠颜色和角标区分。 */
-    fun name(c: Int): String = "A23456789TJQK"[rank(c) - 1].toString()
+    /**
+     * 牌面点数文字。
+     *
+     * 10 写成 "10" 而不是扑克记号里的 "T"：这是给人看的牌面，
+     * 不是牌局记录。「T」是桥牌/代码里的记法，普通玩家（用户 2026-12-03 反馈）
+     * 看到金字塔牌里的 T 不知道是什么牌。
+     */
+    fun name(c: Int): String {
+        val r = rank(c)
+        return when (r) {
+            1 -> "A"
+            11 -> "J"
+            12 -> "Q"
+            13 -> "K"
+            else -> r.toString()
+        }
+    }
 
     /** 0..51 的一副牌，顺序为花色外层、点数内层。 */
     fun build(): IntArray = IntArray(DECK_SIZE) { it }

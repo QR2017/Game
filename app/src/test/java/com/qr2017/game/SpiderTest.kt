@@ -98,7 +98,7 @@ class SpiderTest {
         assertEquals(0, SpiderDeck.card(0, 1))   // 黑桃 A
         assertEquals(12, SpiderDeck.card(0, 13)) // 黑桃 K
         assertEquals("A", SpiderDeck.name(0))
-        assertEquals("T", SpiderDeck.name(9))
+        assertEquals("10", SpiderDeck.name(9))
         assertEquals("K", SpiderDeck.name(12))
         assertEquals(1, SpiderDeck.suitOf(25))
         assertEquals(2, SpiderDeck.suitOf(26))

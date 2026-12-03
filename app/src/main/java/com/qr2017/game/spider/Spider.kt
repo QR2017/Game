@@ -32,9 +32,20 @@ object SpiderDeck {
 
     fun rankOf(card: Int): Int = card % 13 + 1
 
+    /**
+     * 牌面点数文字。10 写成 "10" 而不是扑克记号里的 "T" ——
+     * 牌面是给人看的，用户 2026-12-03 看到「T」不知道是什么牌。
+     * 与 [com.qr2017.game.core.Cards.name] 保持同一套写法。
+     */
     fun name(card: Int): String {
-        val ranks = "A23456789TJQK"
-        return ranks[rankOf(card) - 1].toString()
+        val r = rankOf(card)
+        return when (r) {
+            1 -> "A"
+            11 -> "J"
+            12 -> "Q"
+            13 -> "K"
+            else -> r.toString()
+        }
     }
 
     /**

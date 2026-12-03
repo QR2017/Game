@@ -348,4 +348,24 @@ class CardGamesTest {
         g.found[3] = 12
         assertFalse(g.isWon())
     }
+    @Test
+    fun `十点显示为 10 而不是 T`() {
+        // 扑克记号里 10 是 T，但那是牌局记录/代码的写法。
+        // 牌面上给玩家看必须是 "10" —— 用户 2026-12-03 在金字塔纸牌里
+        // 看到一张 T，不知道是什么牌。
+        // rank 10 对应 0..51 中每个花色的第 9 张（点数 10）
+        for (suit in 0..3) {
+            val card = suit * 13 + 9
+            assertEquals("花色 $suit 的 10", "10", Cards.name(card))
+        }
+    }
+
+    @Test
+    fun `牌面点数覆盖全部 13 个点`() {
+        val got = (0..12).map { Cards.name(it) }
+        assertEquals(
+            listOf("A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"),
+            got
+        )
+    }
 }

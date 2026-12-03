@@ -294,4 +294,68 @@ class MinesweeperTest {
             assertEquals("seed=$seed", GameState.PLAYING, g.gameState)
         }
     }
+    // ---------- 横屏转置 ----------
+
+    @Test
+    fun `转置是等价变换 雷和数字都对应`() {
+        // 扫雷旋转 90 度仍是同一道题：转置后 (r,c) 的雷/数字
+        // 必须等于原盘 (c,r)。对不上就是玩家横屏后看到错误的数字。
+        val g = Minesweeper(20, 16, 99, Random(7))
+        g.open(10, 8)
+        val t = g.transposed()
+
+        assertEquals(16, t.rows)
+        assertEquals(20, t.cols)
+        for (r in 0 until 20) {
+            for (c in 0 until 16) {
+                assertEquals("雷 ($r,$c)", g.mineAt(r, c), t.mineAt(c, r))
+                assertEquals("状态 ($r,$c)", g.cellState(r, c), t.cellState(c, r))
+                if (!g.mineAt(r, c)) {
+                    assertEquals("数字 ($r,$c)", g.adjAt(r, c), t.adjAt(c, r))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `转置保留进度 不重开`() {
+        val g = Minesweeper(20, 16, 99, Random(11))
+        g.open(10, 8)
+        val openedBefore = g.openedCount
+        val minesLeftBefore = g.minesLeft
+        val t = g.transposed()
+        assertEquals(openedBefore, t.openedCount)
+        assertEquals(minesLeftBefore, t.minesLeft)
+        assertTrue("已经布过雷", t.minesPlaced)
+    }
+
+    @Test
+    fun `转置两次回到原盘`() {
+        val g = Minesweeper(20, 16, 99, Random(13))
+        g.open(10, 8)
+        val back = g.transposed().transposed()
+        assertEquals(20, back.rows)
+        assertEquals(16, back.cols)
+        for (r in 0 until 20) {
+            for (c in 0 until 16) {
+                assertEquals(g.mineAt(r, c), back.mineAt(r, c))
+                assertEquals(g.cellState(r, c), back.cellState(r, c))
+            }
+        }
+    }
+
+    @Test
+    fun `转置后的存档能被转置尺寸读回`() {
+        // 横屏存档是 16x20，而档位定义是 20x16 ——
+        // Activity 会两种尺寸都试，这里验证那个套路走得通
+        val g = Minesweeper(20, 16, 99, Random(17))
+        g.open(10, 8)
+        val saved = g.transposed().serialize()
+        assertTrue("非空存档", saved.isNotEmpty())
+
+        val t = Minesweeper(16, 20, 99)
+        assertTrue("按转置尺寸读档应成功", t.deserialize(saved))
+        assertEquals(16, t.rows)
+        assertEquals(20, t.cols)
+    }
 }

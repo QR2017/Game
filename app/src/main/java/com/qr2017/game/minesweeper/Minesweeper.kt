@@ -215,6 +215,52 @@ class Minesweeper(
         }
     }
 
+    // ---------- 转置 ----------
+
+    /**
+     * 行列互换，返回一个新盘面（原盘面不动）。
+     *
+     * ## 干什么用
+     *
+     * 扫雷是方格盘，**旋转 90 度仍是同一道题**，雷和数字都对应得上。
+     * 高难度盘是非方形的（20 行 × 16 列），而格子必需方，所以格子大小
+     * 由「行/列里更长的那个」卡住：
+     *
+     * - 竖屏：宽度是短板 → 用 20 行 × 16 列（列少，每列分到的宽才大）
+     * - 横屏：高度是短板，20 行把 336dp 切成 20 份，格子只剩 16.8dp，
+     *   而右边还空着 355dp 没人用 → 换成 16 行 × 20 列，格子能到 21dp
+     *
+     * 实测横屏（盘面区 624×336）：20×16 → 格子 16.8dp；
+     * 转置成 16×20 → 格子 21dp，大 25%。
+     *
+     * ## 为什么不重新生成一局
+     *
+     * 用户可能已经打了一半。转置是等价变换，进度一点不丢。
+     */
+    fun transposed(): Minesweeper {
+        val t = Minesweeper(cols, rows, mines, rng)
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                t.state[c][r] = state[r][c]
+                t.isMine[c][r] = isMine[r][c]
+            }
+        }
+        // 相邻雷数不信原值，按转置后的坐标重算 —— 算错了会显示错误数字
+        for (r in 0 until t.rows) {
+            for (c in 0 until t.cols) {
+                if (t.isMine[r][c]) continue
+                var k = 0
+                for ((nr, nc) in t.neighbors(r, c)) if (t.isMine[nr][nc]) k++
+                t.adj[r][c] = k
+            }
+        }
+        t.openedCount = openedCount
+        t.minesLeft = minesLeft
+        t.minesPlaced = minesPlaced
+        t.gameState = gameState
+        return t
+    }
+
     /** 重开。 */
     fun reset() {
         for (r in 0 until rows) {

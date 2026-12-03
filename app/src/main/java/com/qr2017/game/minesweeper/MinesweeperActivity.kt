@@ -4,6 +4,7 @@ import com.qr2017.game.core.Palette
 import com.qr2017.game.core.ThemedActivity
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -183,16 +184,20 @@ class MinesweeperActivity : ThemedActivity() {
                 val sec = saved.substring(0, bar).toIntOrNull()
                 val body = saved.substring(bar + 1)
                 val lv = levels[boardLevel]
-                val g = Minesweeper(lv.rows, lv.cols, lv.mines)
-                if (sec != null && g.deserialize(body) && g.gameState == GameState.PLAYING) {
-                    game = g
-                    view.newGame(g)
-                    tvMines.text = fmt(g.minesLeft)
-                    seconds = sec
-                    tvTime.text = fmt(seconds)
-                    // 已经动过手、正在打的局，回来就该继续计时
-                    if (g.minesPlaced) startTimerIfNeeded()
-                    return
+                // 盘面可能被转置过（横屏存档是 16×20，而档位定义是 20×16）。
+                // 两种行列都试一次，否则读档失败会默默丢掉整个进度。
+                for ((rr, cc) in listOf(lv.rows to lv.cols, lv.cols to lv.rows)) {
+                    val g = Minesweeper(rr, cc, lv.mines)
+                    if (sec != null && g.deserialize(body) && g.gameState == GameState.PLAYING) {
+                        game = g
+                        view.newGame(g)
+                        tvMines.text = fmt(g.minesLeft)
+                        seconds = sec
+                        tvTime.text = fmt(seconds)
+                        // 已经动过手、正在打的局，回来就该继续计时
+                        if (g.minesPlaced) startTimerIfNeeded()
+                        return
+                    }
                 }
             }
         }
@@ -312,6 +317,38 @@ class MinesweeperActivity : ThemedActivity() {
             sp.edit().remove("board_$boardLevel").apply()
         }
         // 顺手清掉那两个从宽度估算出来的历史遗留键（0.1.18 之前的写法）
+    }
+
+    /**
+     * 转屏时就地转置棋盘。
+     *
+     * ## 为什么要转置
+     *
+     * 高级档是 20 行 × 16 列（非正方形）。格子必须方，所以格子大小
+     * 被「行/列里更长的那个」卡住：
+     *
+     * - 竖屏：宽度是短板 → 20×16 正确（列少，每列分到的宽才大）
+     * - 横屏：高度是短板，20 行把 336dp 切成 20 份，格子只剩 16.8dp，
+     *   而右边空着 355dp 没人用 —— 这就是用户看到的「右边没充分利用」
+     *
+     * 转置成 16 行 × 20 列：格子 21dp，大 25%，且宽度基本用满。
+     * 扫雷旋转 90 度仍是同一道题，转置是**等价变换**，进度一点不丢。
+     *
+     * ## 只动非方形盘
+     *
+     * 9×9 和 16×16 转置等于没转，白建一个对象，直接跳过。
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!this::game.isInitialized) return
+        val landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        // 行数 > 列数（竖长）时→横屏转置；列数 > 行数（横长）时→竖屏转置
+        val needTranspose = if (landscape) game.rows > game.cols else game.cols > game.rows
+        if (!needTranspose) return
+        game = game.transposed()
+        view.newGame(game)
+        view.invalidate()
+        tvMines.text = fmt(game.minesLeft)
     }
 
     // ---------- 控件 ----------

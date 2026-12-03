@@ -245,9 +245,13 @@ class SpiderView(ctx: Context) : View(ctx) {
 
         text.textAlign = Paint.Align.LEFT
         text.textSize = rankTs
-        canvas.drawText(SpiderDeck.name(card), x + padX, baseline, text)
+        val rankText = SpiderDeck.name(card)
+        canvas.drawText(rankText, x + padX, baseline, text)
+        // 花色紧跟在点数后面，用**实测宽度**而不是按单字符估算：
+        // "10" 是两个字符，按 `rankTs * 0.62f` 算会被花色压到“0”上。
+        val rankW = text.measureText(rankText)
         text.textSize = suitTs
-        canvas.drawText(suits[SpiderDeck.suitOf(card)], x + padX + rankTs * 0.62f + gap, baseline, text)
+        canvas.drawText(suits[SpiderDeck.suitOf(card)], x + padX + rankW + gap, baseline, text)
         text.textAlign = Paint.Align.CENTER
     }
 
