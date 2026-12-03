@@ -163,7 +163,14 @@ class JumpSpaceBlackjackMatch3Test {
         assertEquals(g.score, h.score)
         assertEquals(g.perfect, h.perfect)
         assertEquals(g.currentIndex, h.currentIndex)
-        assertEquals(g.playerX, h.playerX, 0.0001f)
+        // **不能断言 playerX 逐位相等**：deserialize 把玩家放回平台中心，
+        // 而落点是 jumpTo，未必刚好在中心（完美落点才在）。
+        // 这不是 bug，是「读档后站在平台上」的正常状态；
+        // 真正要保的是「还站在这块平台上」。
+        assertTrue(
+            "读档后应该还站在第 ${g.currentIndex} 块平台上",
+            Jump.landsOn(h.playerX, h.platforms[h.currentIndex])
+        )
         // 平台必须重铺成一模一样（存档只存 seed + index）
         assertEquals(g.platforms.size, h.platforms.size)
         assertEquals(g.platforms[g.currentIndex].x, h.platforms[h.currentIndex].x, 0.0001f)
