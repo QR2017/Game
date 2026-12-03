@@ -2,6 +2,8 @@ package com.qr2017.game
 
 import com.qr2017.game.core.LandscapeReflow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -109,5 +111,28 @@ class LandscapeReflowTest {
             -1,
             LandscapeReflow.pickBoardIndex(intArrayOf(), floatArrayOf(), booleanArrayOf())
         )
+    }
+
+    // ---------- 横排放不放得下 ----------
+
+    @Test
+    fun `放得下就不翻`() {
+        assertTrue(LandscapeReflow.fitsOnOneLine(intrinsic = 300, available = 480, slack = 6))
+    }
+
+    @Test
+    fun `放不下就翻`() {
+        // 播棋档位行：4 个 chip 加起来 486dp，左栏只有 180dp
+        assertFalse(LandscapeReflow.fitsOnOneLine(intrinsic = 486, available = 180, slack = 6))
+    }
+
+    @Test
+    fun `刚好卡满算放不下`() {
+        // 相等时不留余量，实际排版取整后最后一个字会被切一半，所以判为放不下
+        assertFalse(LandscapeReflow.fitsOnOneLine(intrinsic = 480, available = 480, slack = 6))
+        // 差一点也不行
+        assertFalse(LandscapeReflow.fitsOnOneLine(intrinsic = 476, available = 480, slack = 6))
+        // 退到余量内就行
+        assertTrue(LandscapeReflow.fitsOnOneLine(intrinsic = 474, available = 480, slack = 6))
     }
 }

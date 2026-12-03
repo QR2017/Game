@@ -43,4 +43,17 @@ object LandscapeReflow {
         if (scrolls[idx]) return -1
         return idx
     }
+
+    /**
+     * 一行横排内容放不放得进给定宽度。
+     *
+     * 留一点 [slack] 余量：刚好卡满的容器在实际排版里常因取整
+     * （子项宽度四舍五入、padding 向上取整）被截掉一两个像素，
+     * 表现就是最后一个字被切一半。
+     *
+     * @param intrinsic 子项内容宽之和（含 margin/padding）
+     * @param available 可用宽度
+     */
+    fun fitsOnOneLine(intrinsic: Int, available: Int, slack: Int): Boolean =
+        intrinsic <= available - slack
 }

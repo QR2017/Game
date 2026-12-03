@@ -3,6 +3,7 @@ package com.qr2017.game.core
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -43,6 +44,27 @@ open class ThemedActivity : AppCompatActivity() {
 
     /** 当前是不是处在「已重排」的分栏状态。 */
     private var reflowApplied = false
+
+    /**
+     * 被翻成竖排的原横排容器，以及它们的原样。
+     *
+     * [stackVertically] 会改掉子容器的 orientation/gravity 和每个子项的
+     * LayoutParams。这些改动不在 [reflowSaved] 里（那里只存 root 的直接子项），
+     * 所以转回竖屏时必须靠这份记录还原 —— 否则顶栏会永远是竖排。
+     */
+    private val reflowFlipped = ArrayList<FlipRecord>()
+
+    /** 一个被翻转过的容器：原方向 + 每个子项的原 LayoutParams。 */
+    private class FlipRecord(
+        val view: LinearLayout,
+        val orientation: Int,
+        val gravity: Int,
+        val children: List<Pair<View, LinearLayout.LayoutParams>>
+    )
+
+    /** 上次按棋盘需求分过宽度的容器尺寸，用来避免每帧重量。 */
+    private var fittedWidth = -1
+    private var fittedHeight = -1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 必须在 super.onCreate 之前把 Palette 摆正 ——
@@ -181,7 +203,7 @@ open class ThemedActivity : AppCompatActivity() {
 
         detachAllSaved()
 
-        // 左栏：除盘面以外的一切（顶栏、档位、标签、按钮）
+        // 左栏：除盘面以外的一切（顶栏、档位、标签、按钮），一项一行竖向排
         val left = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, dpLocal(6), 0)
@@ -190,14 +212,10 @@ open class ThemedActivity : AppCompatActivity() {
             if (child === board) continue
             // 原子项可能带着 weight（比如顶栏内部的），搬到一个新父容器后
             // 纵向 weight 没意义，统一换成 WRAP_CONTENT，否则会被拉成半屏高
-            left.addView(
-                child,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
+            left.addView(child, wrapRow())
         }
+        // 先都按原样（横排）摆进去；哪些容器窄到放不下、需要翻成上下，
+        // 要等 fitColumns() 算出左栏真实宽度后再定。
 
         // 左栏套滚动：横屏高度低，档位行堆多了要能划到
         val scroll = ScrollView(this).apply {
@@ -214,14 +232,13 @@ open class ThemedActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(
             scroll,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, WIDTH_LEFT)
         )
-        // 盘面占 2/3：手机竖屏 360dp、横屏约 800dp，左栏 267dp 够放档位和标签，
-        // 盘面拿到 533dp×320dp 的有效区。比原来「800dp 宽但只有 136dp 高」好得多：
-        // 正方形盘面吃的是 min(宽, 高)，原来的高度才是真正的卡子。
+        // 先给一个保底比例，真实宽度在 fitColumns() 里按棋盘实际需要重算。
+        // 这里是「第一帧之前」的临时值，免得头一帧闪一下。
         row.addView(
             board,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2f)
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, WIDTH_BOARD)
         )
         root.addView(
             row,
@@ -231,13 +248,171 @@ open class ThemedActivity : AppCompatActivity() {
             )
         )
         reflowApplied = true
+        fitColumns(row, scroll, board)
     }
+
+    /**
+     * 按「棋盘自己需要多宽」重分宽度，剩下的全给左栏。
+     *
+     * ## 为什么不能用固定比例
+     *
+     * 棋盘形状差别很大：正方形棋盘（围棋、同化棋）受**高度**限制，
+     * 横屏下它只需要 `屏高` 那么宽；而纸牌、播棋是**宽度驱动**的，
+     * 给多少用多少。固定 1:2 的结果是正方形棋盘旁边空出两百多 dp 没人用，
+     * 左栏却只有 267dp 宽——文字挤到显示不全。
+     *
+     * 所以让棋盘自己做一次“高度定死、宽度随便给”的测量：
+     * `measuredWidth` 就是它想占的宽度，剩下的分给左栏。
+     * 正方形棋盘会把宽度让出来，宽度驱动的棋盘照旧吃满。
+     */
+    private fun fitColumns(row: LinearLayout, left: View, board: View) {
+        row.post {
+            if (!reflowApplied) return@post
+            val w = row.width
+            val h = row.height
+            if (w <= 0 || h <= 0 || (w == fittedWidth && h == fittedHeight)) return@post
+
+            // 左栏保底：至少 32% 且不低于 180dp。
+            // 宽度驱动的棋盘会把这部分抢到极限（它要满宽），没有这条底线，
+            // 左栏会被压到放不下一个档位按钮。
+            val minLeft = maxOf((w * MIN_LEFT_RATIO).toInt(), dpLocal(MIN_LEFT_DP))
+            board.measure(
+                View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+            )
+            var boardW = board.measuredWidth
+            if (boardW <= 0) boardW = w - minLeft
+            boardW = boardW.coerceIn(w / 3, w - minLeft)
+
+            val blp = board.layoutParams as LinearLayout.LayoutParams
+            val llp = left.layoutParams as LinearLayout.LayoutParams
+            // 没变就别改动 layoutParams —— 每次赋值都会再触发一次 layout
+            if (blp.width == boardW && blp.weight == 0f) return@post
+            blp.width = boardW
+            blp.weight = 0f
+            llp.width = 0
+            llp.weight = 1f
+            board.layoutParams = blp
+            left.layoutParams = llp
+            fittedWidth = w
+            fittedHeight = h
+            // 宽度定了，才能判断那些横排容器到底放不放得下
+            stackIfNeeded(left, w - boardW)
+        }
+    }
+
+    /**
+     * 把左栏里**放不下**的横排容器翻成上下排。
+     *
+     * ## 为什么不能见横排就翻
+     *
+     * 播棋左栏全部翻成上下，高度从 180dp 涨到 486dp，必须滚动才能看到档位 ——
+     * 那是把一个毛病换成另一个。所以先量：把每个容器的子项按自身内容宽
+     * 量一遍加起来（`UNSPECIFIED` 不约束，拿到的是“它想多宽”），
+     * 超过可用宽度才翻。放得下的仍然并排。
+     *
+     * 量的是**子项自己的内容宽**，不是容器的 measuredWidth：
+     * chip 那种 `width=0 + weight=1` 的子项，在 UNSPECIFIED 下量容器会得 0，
+     * 量子项才能拿到文字实际需要多宽。
+     */
+    private fun stackIfNeeded(left: LinearLayout, availablePx: Int) {
+        if (availablePx <= 0) return
+        val unspec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        // 倒着遍历：stackVertically 会改子项布局，但不增删 left 的子项，
+        // 下标不会错位；倒序只是为了避免自己踩自己
+        for (i in left.childCount - 1 downTo 0) {
+            val g = left.getChildAt(i) as? LinearLayout ?: continue
+            if (g.orientation != LinearLayout.HORIZONTAL) continue
+            if (g is ScrollView) continue
+            if (g.childCount < 2) continue
+            var intrinsic = g.paddingLeft + g.paddingRight
+            for (k in 0 until g.childCount) {
+                val c = g.getChildAt(k)
+                c.measure(unspec, unspec)
+                val lp = c.layoutParams as? LinearLayout.LayoutParams
+                intrinsic += c.measuredWidth + (lp?.leftMargin ?: 0) + (lp?.rightMargin ?: 0)
+            }
+            // 留 2dp 余量：刚好卡满的容器在实际排版里常因取整而被截一点
+            if (!LandscapeReflow.fitsOnOneLine(intrinsic, availablePx, dpLocal(2))) {
+                stackVertically(g)
+            }
+        }
+    }
+
+    /**
+     * 把左栏里的容器从横排翻成竖排：顶栏的「返回 / 标题 / 悔棋 / 重开 / ?」
+     * 和档位行的一排 chip，原来都是为了竖屏的**整屏宽**排成一行。
+     * 挤进 1/3 宽的左栏后，一行里放不下就只剩截断和挤压。
+     *
+     * 换行做不了（子项都得保留），那就改方向：纵向一项一行，
+     * 每个子项吃满左栏宽，文字完整可见。
+     *
+     * 只动直接子层，不递归：里面若还有嵌套的横排（比如一个按钮内在排图标+字），
+     * 那一层是控件自己的布局意图，拆了会坏。
+     */
+    private fun stackVertically(v: View): View {
+        val g = v as? LinearLayout ?: return v
+        if (g.orientation != LinearLayout.HORIZONTAL) return v
+        // 带滚动的容器（少数页面有）不翻：翻完就没有横向滑动，内容会被挤死
+        if (g is ScrollView) return v
+        // 先把原样记下来：转回竖屏时要靠它还原
+        val originals = ArrayList<Pair<View, LinearLayout.LayoutParams>>(g.childCount)
+        for (i in 0 until g.childCount) {
+            val c = g.getChildAt(i)
+            val lp = c.layoutParams as? LinearLayout.LayoutParams ?: continue
+            originals.add(c to LinearLayout.LayoutParams(lp))
+        }
+        reflowFlipped.add(FlipRecord(g, g.orientation, g.gravity, originals))
+
+        g.orientation = LinearLayout.VERTICAL
+        // 原横排靠 CENTER_VERTICAL 对齐，竖排后要换成靠左；
+        // 否则每行都居中，长标题左右都不齐，很难读
+        g.gravity = Gravity.START
+        for (i in 0 until g.childCount) {
+            val c = g.getChildAt(i)
+            val lp = c.layoutParams as? LinearLayout.LayoutParams ?: continue
+            // 横排里的 weight 是「分横向剩余空间」，竖排后变成「分高」—
+            // 会把一行标题拉成半个屏高。统一换成自适应。
+            lp.weight = 0f
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            c.layoutParams = lp
+        }
+        return g
+    }
+
+    /** 把翻转过的容器改回横排。必须在下一次 stackVertically 前调，否则记录会越积越多。 */
+    private fun restoreFlipped() {
+        if (reflowFlipped.isEmpty()) return
+        for (rec in reflowFlipped) {
+            rec.view.orientation = rec.orientation
+            rec.view.gravity = rec.gravity
+            for ((c, lp) in rec.children) c.layoutParams = lp
+        }
+        reflowFlipped.clear()
+    }
+
+    /**
+     * 左栏里一行的 LayoutParams：横向吃满、纵向自适应。
+     *
+     * 原子项可能带着 weight（比如顶栏内部的），搬进新父容器后纵向 weight
+     * 没意义 —— 不显式换掉就会被拉成半个屏高。
+     */
+    private fun wrapRow() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+    )
 
     /** 把重排过的子 View 按原始 LayoutParams 放回去。 */
     private fun restoreReflowChildren() {
         val root = reflowRoot ?: return
+        // 先把被翻成竖排的容器改回横排，再放回 root ——
+        // 顺序反了也一样，但先还原再入树能避免一次错误的测量
+        restoreFlipped()
         detachAllSaved()
         for ((child, lp) in reflowSaved) root.addView(child, lp)
+        fittedWidth = -1
+        fittedHeight = -1
     }
 
     /**
@@ -369,6 +544,12 @@ open class ThemedActivity : AppCompatActivity() {
         /** 平板上内容区的最大宽度。超过就居中显示，两侧留白。 */
         const val CONTENT_MAX_WIDTH_DP = 900
 
+        // 横屏分栏：左栏保底比例与最小宽度，剩下的全给盘面。
+        // 真实宽度由 fitColumns() 按棋盘实际需求重算，这两条只是下限。
+        const val WIDTH_LEFT = 0.42f
+        const val WIDTH_BOARD = 1f
+        const val MIN_LEFT_RATIO = 0.32f
+        const val MIN_LEFT_DP = 180
         fun themePrefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
         fun isDark(ctx: Context): Boolean = themePrefs(ctx).getBoolean(KEY_DARK, true)
