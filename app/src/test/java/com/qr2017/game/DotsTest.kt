@@ -54,18 +54,29 @@ class DotsTest {
 
     @Test
     fun `一条线可同时围成两格`() {
-        // 1×2 棋盘：先画中间竖线，再把剩下的补齐
-        val g = Dots(1, 2)
-        g.drawH(0, 0)  // P1
-        g.drawV(0, 0)  // P2
-        g.drawV(0, 1)  // P1：中间那道，左右两格共用
-        g.drawH(1, 0)  // P2
-        g.drawH(0, 1)  // P1
-        // 此时左格差下边、右格差下边
-        val gained = g.drawH(1, 1)  // P1 画右下，同时补齐右格
-        // 右格完成 +1
-        assertTrue(gained >= 1)
-        assertEquals(Dots.P1, g.box[1])
+        // 2×1 竖排两格共用中间那条横线 h(1,0)。
+        // 把其它 6 条边都画上，最后画中间这条 → **一手吃两格**。
+        //
+        // 早先的测试用 1×2，两格并不共用同一条线（左格靠 h(1,0)、右格靠 h(1,1)），
+        // 那条断言永远不可能成立 —— 是测试本身错了，不是规则错了。
+        val g = Dots(2, 1)
+        g.drawH(0, 0)   // 上边
+        g.drawV(0, 0)   // 左上
+        g.drawV(0, 1)   // 右上
+        g.drawH(2, 0)   // 下边
+        g.drawV(1, 0)   // 左下
+        g.drawV(1, 1)   // 右下
+        assertFalse("两格都还差中间那条", g.boxComplete(0, 0))
+        assertFalse(g.boxComplete(1, 0))
+
+        val who = g.turn
+        val gained = g.drawH(1, 0)
+        assertEquals("一手应吃两格", 2, gained)
+        assertEquals(who, g.box[0])
+        assertEquals(who, g.box[1])
+        assertEquals(2, if (who == Dots.P1) g.score1 else g.score2)
+        // 吃格不换手
+        assertEquals(who, g.turn)
     }
 
     @Test

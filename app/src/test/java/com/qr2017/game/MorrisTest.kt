@@ -186,16 +186,21 @@ class MorrisTest {
 
     @Test
     fun `走子只能走到相邻空点`() {
+        // 必须是**走子阶段**（手牌为 0）才能走子，否则 move 一律被拒。
+        // 同时子数要 ≥ 4，否则触发飞子（三子可飞，相邻限制就不成立了）。
         val g = Morris()
         val cells = CharArray(24) { '0' }
-        for (i in listOf(0, 1, 2)) cells[i] = '1'
-        for (i in listOf(9, 10, 11)) cells[i] = '2'
-        // 双方手牌 6/6（摆完 3+3），处于走子阶段
-        val s = "1|6|6|0|0|3|3|" + String(cells)
+        for (i in listOf(0, 1, 2, 4, 5)) cells[i] = '1'
+        for (i in listOf(9, 10, 11, 12, 13)) cells[i] = '2'
+        val s = "1|0|0|0|0|3|3|" + String(cells)
         assertTrue(g.deserialize(s))
+        assertFalse("摆子阶段不该能走子", g.placing)
+        assertFalse("三子才能飞，五子不该能飞", g.canFly(Morris.P1))
+        // 14 与 2 相邻（ADJ[2] = 1,14）→ 合法
         assertTrue(g.move(2, 14))
-        // 14 与 3 不相邻，且此刻轮到 P2，本来也不该由 P1 走 —— 双重理由都该失败
-        assertFalse(g.move(14, 0))
+        assertEquals(Morris.P1, g.at[14])
+        // 23 与 2 不相邻，且此刻已换手，双重理由都该失败
+        assertFalse(g.move(14, 23))
     }
 
     @Test
@@ -224,15 +229,16 @@ class MorrisTest {
 
     @Test
     fun `子数不足三判负`() {
+        // 关键：**手牌必须为 0**。total() 是「盘上子 + 手里未摆的子」，
+        // 手里还有 7 颗就永远凑不出「不足三」。
         val cells = CharArray(24) { '0' }
-        // P2 只剩 2 颗（手牌 0），P1 4 颗
         for (i in listOf(0, 1, 2, 3)) cells[i] = '1'
         for (i in listOf(9, 10)) cells[i] = '2'
         val g = Morris()
-        // pending=P1，P1 吃一颗 → P2 只剩 1 颗
-        assertTrue(g.deserialize("1|5|7|1|0|4|2|" + String(cells)))
+        assertTrue(g.deserialize("1|0|0|1|0|4|2|" + String(cells)))
+        assertEquals("P2 盘上只有 2 颗", 2, g.total(Morris.P2))
         assertTrue(g.capture(9))
-        assertEquals(Morris.P1, g.winner)
+        assertEquals("P2 只剩 1 颗，应判负", Morris.P1, g.winner)
     }
 
     // ---------- 存档 ----------
@@ -252,9 +258,28 @@ class MorrisTest {
         val g = Morris()
         assertFalse(g.deserialize(""))
         assertFalse(g.deserialize("1|2|3"))
-        // 子数对不上手牌
-        val cells = "1" + "0".repeat(23)
-        assertFalse(g.deserialize("1|8|9|0|0|1|0|$cells"))
+        // 盘上子 + 手牌超过 9 → 不可能出现
+        val ten = "1".repeat(10) + "0".repeat(14)
+        assertFalse("10 颗 + 0 手牌超过上限", g.deserialize("1|0|0|0|0|0|0|$ten"))
+        // 盘面长度不对
+        assertFalse(g.deserialize("1|0|0|0|0|0|0|1010"))
+    }
+
+    @Test
+    fun `吃过子的存档还能读回来`() {
+        // 回归：以前校验写的是「盘上 + 手牌 == 9」，吃子之后总数永远小于 9，
+        // 存盘读不回来 → 玩家吃子后退出再进，棋局被重置。
+        val g = Morris()
+        val cells = CharArray(24) { '0' }
+        for (i in listOf(0, 1, 2)) cells[i] = '1'
+        for (i in listOf(3, 4, 5, 6)) cells[i] = '2'
+        assertTrue(g.deserialize("1|0|0|1|0|3|3|" + String(cells)))
+        assertTrue(g.capture(6))
+        val saved = g.serialize()
+        assertEquals("吃子后 P2 只剩 3 颗", 3, g.at.count { it == Morris.P2 })
+        val h = Morris()
+        assertTrue("吃子后的存档必须能读回", h.deserialize(saved))
+        assertEquals(saved, h.serialize())
     }
 
     // ---------- AI ----------

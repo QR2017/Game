@@ -456,10 +456,12 @@ class Morris {
             val v = when (ch) { '0' -> EMPTY; '1' -> P1; '2' -> P2; else -> return false }
             parsed[i] = v
         }
-        // 子数要和手牌对得上
+        // 盘上子 + 手里未摆的子 ≤ 9。**不能写等号**：
+        // 被吃掉一颗之后总数就永久小于 9，用等号会把「已经有吃子的存档」全部拒之门外，
+        // 玩家吃掉对方一子、退出再进，棋局就被重置了。
         val c1 = parsed.count { it == P1 }
         val c2 = parsed.count { it == P2 }
-        if (c1 + h1 != HAND || c2 + h2 != HAND) return false
+        if (c1 + h1 > HAND || c2 + h2 > HAND) return false
 
         parsed.copyInto(at)
         turn = t; hand1 = h1; hand2 = h2; pending = pd
