@@ -10,6 +10,7 @@ import android.view.View
 import com.qr2017.game.core.Cards
 import com.qr2017.game.core.Palette
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * 金字塔纸牌牌桌。
