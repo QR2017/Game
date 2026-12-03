@@ -46,6 +46,10 @@ object Games {
     const val ID_MEMORYSEQ = "memoryseq"
     const val ID_BATTLESHIP = "battleship"
     const val ID_KAKURO = "kakuro"
+    const val ID_MORRIS = "morris"
+    const val ID_DOTS = "dots"
+    const val ID_GO = "go"
+    const val ID_CHECKERS = "checkers"
 
     /**
      * 一个独立榜单。
@@ -153,6 +157,19 @@ object Games {
         Board("0", "简单"),
         Board("1", "普通"),
         Board("2", "困难")
+    )
+
+    /** 迷你围棋两档盘面，顺序必须和 GoActivity 的 9 路/13 路一致。 */
+    val GO_BOARDS: List<Board> = listOf(
+        Board("9", "9 路"),
+        Board("13", "13 路")
+    )
+
+    /** 点格棋三档盘面，顺序必须和 DotsActivity.sizes 一致（双人用最后一档的尺寸，不占榜）。 */
+    val DOTS_BOARDS: List<Board> = listOf(
+        Board("3", "3×3"),
+        Board("4", "4×4"),
+        Board("5", "5×5")
     )
 
     /** 关灯三档盘面，顺序必须和 LightsOutActivity.levels 一致。 */
@@ -565,6 +582,40 @@ object Games {
             "点一格从小到大循环，点回空就是清空",
             "某段和超过目标会标红；重复的数字也会标红",
             "所有格子填满且每段都符合，才算过关"
+        ),
+        ID_MORRIS to listOf(
+            "24 个点，**摆子 → 走子 → 飞子** 三个阶段",
+            "双方各 9 颗，先轮流摆完",
+            "三颗己方子连成一线即可吃掉对方一子",
+            "**不能吃对方已成三的子**，除非对方全部子都在三连里",
+            "子被吃到只剩 2 颗，或走子阶段无路可走，就输",
+            "只剩 3 颗时可以飞到任意空点",
+            "「双人」档不计成绩；可选先手或后手"
+        ),
+        ID_DOTS to listOf(
+            "轮流在两个相邻点之间画一条线",
+            "围满一格的四条边，这格就归你，而且**继续画**",
+            "围满后必继续，可以连锁吃掉好几格",
+            "线画完后格多者胜，一样多是和棋",
+            "棋盘尺寸 3×3 / 4×4 / 5×5 三档各自排名",
+            "「双人」档不计成绩；可选先手或后手"
+        ),
+        ID_GO to listOf(
+            "落子在交叉点上，先围住对方的子就把它提走",
+            "一块子四周的空点就是它的「气」，气被填满就被提",
+            "不能自杀（下完自己没气又没提子）",
+            "打劫：刚被提的那一点不能立刻提回来",
+            "双方连续虚手即终局，数子法计分，白棋贴目",
+            "9 路入门、13 路进阶，两档各自排名",
+            "「双人」档不计成绩；可选执黑先手或执白后手"
+        ),
+        ID_CHECKERS to listOf(
+            "把自己 10 颗子全部移到对面的三角区就赢",
+            "每次可以移一步到相邻空洞",
+            "也可以跳过紧邻的一颗子（敌我均可）落到后面的空洞",
+            "可以连跳，一次行动走多远都行",
+            "跳棋不吃子，被跳过的子留在原地",
+            "三档 AI +「双人」同屏；可选先手或后手"
         )
     )
 
@@ -811,6 +862,34 @@ object Games {
             boards = KAKURO_BOARDS, cat = Cat.PUZZLE
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.kakuro.KakuroActivity::class.java))
+        },
+        Info(
+            ID_MORRIS, "米字棋", "三子连线即吃子，先吃光对手胜", "⭕", "手", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.morris.MorrisActivity::class.java))
+        },
+        Info(
+            ID_DOTS, "点格棋", "画线围格，围满一格就归你", "🔲", "线", true, true,
+            cat = Cat.BOARD,
+            boards = DOTS_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.dots.DotsActivity::class.java))
+        },
+        Info(
+            ID_GO, "迷你围棋", "9 路 / 13 路，提子围地", "⚫", "提", false, true,
+            cat = Cat.BOARD,
+            boards = GO_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.go.GoActivity::class.java))
+        },
+        Info(
+            ID_CHECKERS, "中国跳棋", "走一步或连跳，抢占对面三角", "✦", "步", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.checkers.CheckersActivity::class.java))
         }
     )
 

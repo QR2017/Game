@@ -221,6 +221,30 @@
         <activity
             android:name=".kakuro.KakuroActivity"
             android:label="@string/game_kakuro" />
+
+        <activity
+            android:name=".morris.MorrisActivity"
+            android:exported="false"
+            android:label="@string/game_morris"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".dots.DotsActivity"
+            android:exported="false"
+            android:label="@string/game_dots"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".go.GoActivity"
+            android:exported="false"
+            android:label="@string/game_go"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".checkers.CheckersActivity"
+            android:exported="false"
+            android:label="@string/game_checkers"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>

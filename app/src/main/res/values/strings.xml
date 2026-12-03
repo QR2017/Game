@@ -37,4 +37,8 @@
     <string name="game_lightsout">关灯</string>
     <string name="game_maze">走迷宫</string>
     <string name="game_nonogram">数织</string>
+    <string name="game_morris">米字棋</string>
+    <string name="game_dots">点格棋</string>
+    <string name="game_go">迷你围棋</string>
+    <string name="game_checkers">中国跳棋</string>
 </resources>
