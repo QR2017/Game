@@ -27,6 +27,8 @@
     <string name="game_pyramid">金字塔纸牌</string>
     <string name="game_golf">高尔夫纸牌</string>
     <string name="game_doubleklondike">双牌接龙</string>
+    <string name="game_mancala">播棋</string>
+    <string name="game_tangram">七巧板</string>
     <string name="game_twentyfour">24 点</string>
     <string name="game_breakout">打砖块</string>
     <string name="game_akari">数方</string>

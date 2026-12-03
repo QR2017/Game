@@ -202,6 +202,18 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
+            android:name=".mancala.MancalaActivity"
+            android:exported="false"
+            android:label="@string/game_mancala"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".tangram.TangramActivity"
+            android:exported="false"
+            android:label="@string/game_tangram"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".twentyfour.TwentyFourActivity"
             android:exported="false"
             android:label="@string/game_twentyfour"

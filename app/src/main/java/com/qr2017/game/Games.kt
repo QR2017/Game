@@ -39,6 +39,8 @@ object Games {
     const val ID_PYRAMID = "pyramid"
     const val ID_GOLF = "golf"
     const val ID_DOUBLE_KLONDIKE = "doubleklondike"
+    const val ID_MANCALA = "mancala"
+    const val ID_TANGRAM = "tangram"
     const val ID_TWENTYFOUR = "twentyfour"
     const val ID_BREAKOUT = "breakout"
     const val ID_AKARI = "akari"
@@ -207,6 +209,11 @@ object Games {
         Board("1", "7×7"),
         Board("2", "9×9")
     )
+
+    /** 播棋三档 AI，与其余棋类共用 `AI_BOARDS`。 */
+
+    /** 七巧板只有一档 —— 七块板拼一个正方形，没有难度可调。 */
+    val TANGRAM_BOARDS: List<Board> = listOf(Board("", ""))
 
     /** 金字塔纸牌只有一档 —— 没有难度可选，牌是随机的。 */
     val PYRAMID_BOARDS: List<Board> = listOf(Board("", ""))
@@ -538,6 +545,21 @@ object Games {
             "点牌堆翻 1 张；牌堆空了可以把废牌堆整体倒回去，次数不限",
             "牌多一倍而空位只多两列 —— 腾挪空间比单副小得多，这是难点所在"
         ),
+        ID_MANCALA to listOf(
+            "14 个坑：下排 6 个是你的，上排 6 个是对手的，两端大坑各装自己的收成",
+            "**抓一个自己的坑，逆时针一坑撒一颗**，撒的时候跳过对手的大坑",
+            "最后一颗落在**自己大坑** → 立刻再来一次，可以连着走好几手",
+            "最后一颗落进**自己的空坑**，就把正对面坑里的子全抢进自己大坑",
+            "一方 6 个坑全空了就结束，剩下的小坑各自归大坑，大坑多的赢"
+        ),
+        ID_TANGRAM to listOf(
+            "七块板：两个大三角、一个中三角、两个小三角、一个正方形、一个平行四边形",
+            "目标是把七块**不重叠地拼成一个正方形**，背景的方框就是它",
+            "点一块选中，然后**拖动**；按钮「转 90°」「翻转」只作用于选中的那块",
+            "**拼对位置的块会打勾并锁定**，碰不歪了",
+            "平行四边形有手感 —— 转是转不出镜像的，两块看着一样时试试「翻转」",
+            "七块都打勾就通关，成绩记用时"
+        ),
         ID_TWENTYFOUR to listOf(
             "四张牌，用加减乘除算出 24，每张牌恰好用一次",
             "点一张牌 → 点运算符 → 点另一张牌，两张并成一张结果",
@@ -856,6 +878,20 @@ object Games {
             host.startActivity(
                 Intent(host, com.qr2017.game.doubleklondike.DoubleKlondikeActivity::class.java)
             )
+        },
+        Info(
+            ID_MANCALA, "播棋", "抓一把撒一圈，撒到自己大坑再来一次", "🌰", "分", false, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.mancala.MancalaActivity::class.java))
+        },
+        Info(
+            ID_TANGRAM, "七巧板", "七块板拼成一个正方形", "🔷", "秒", true, true,
+            cat = Cat.PUZZLE,
+            boards = TANGRAM_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.tangram.TangramActivity::class.java))
         },
         Info(
             ID_TWENTYFOUR, "24 点", "四张牌算 24，中间结果可以是分数", "🎯", "题", false, true,
