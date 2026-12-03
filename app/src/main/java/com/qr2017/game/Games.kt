@@ -55,6 +55,8 @@ object Games {
     const val ID_DOTS = "dots"
     const val ID_GO = "go"
     const val ID_CHECKERS = "checkers"
+    const val ID_PIPES = "pipes"
+    const val ID_ATAXX = "ataxx"
 
     /**
      * 一个独立榜单。
@@ -672,6 +674,24 @@ object Games {
             "可以连跳，一次行动走多远都行",
             "跳棋不吃子，被跳过的子留在原地",
             "三档 AI +「双人」同屏；可选先手或后手"
+        ),
+        ID_PIPES to listOf(
+            "点一下把这段管道顺时针转 90°",
+            "**每段管道的开口都必须对着邻居的开口**，不许对着墙",
+            "全部接通就过关，自动进下一关",
+            "关卡越往后盘面越大（4×4 起，最多 8×8），分叉也越多",
+            "**关卡是程序生成的，没有尽头**，不会打完就没了",
+            "成绩记「连续过了多少关」，退出再进会接着上次那关",
+            "卡住了可以点「换一局」，同一关换一道新题"
+        ),
+        ID_ATAXX to listOf(
+            "开局棋盘正中对角两颗子，红方先走",
+            "轮到你时选一颗自己的子：走到相邻空格，或**跳两格**（中间是什么都行）",
+            "**落点周围 8 格的敌子，全部变成你的子**",
+            "不是把子拿掉，是把它染成自己的颜色 —— 盘上子数几乎不变",
+            "一方无子可走（被吃光或全被堵死）就结束，子多者胜",
+            "三档 AI +「双人」同屏；可选先手或后手",
+            "「双人」档不计成绩"
         )
     )
 
@@ -983,6 +1003,19 @@ object Games {
             boards = AI_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.checkers.CheckersActivity::class.java))
+        },
+        Info(
+            ID_ATAXX, "同化棋", "落点周围的敌子全变你的，子多者胜", "🔵", "手", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.ataxx.AtaxxActivity::class.java))
+        },
+        Info(
+            ID_PIPES, "接水管", "转动管道全部接通，关卡无限", "🚰", "关", false, true,
+            cat = Cat.PUZZLE
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.pipes.PipesActivity::class.java))
         }
     )
 

@@ -46,4 +46,6 @@
     <string name="game_dots">点格棋</string>
     <string name="game_go">迷你围棋</string>
     <string name="game_checkers">中国跳棋</string>
+    <string name="game_ataxx">同化棋</string>
+    <string name="game_pipes">接水管</string>
 </resources>

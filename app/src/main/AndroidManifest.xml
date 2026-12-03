@@ -271,6 +271,18 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
+            android:name=".ataxx.AtaxxActivity"
+            android:exported="false"
+            android:label="@string/game_ataxx"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".pipes.PipesActivity"
+            android:exported="false"
+            android:label="@string/game_pipes"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".checkers.CheckersActivity"
             android:exported="false"
             android:label="@string/game_checkers"
