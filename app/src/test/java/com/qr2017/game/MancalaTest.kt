@@ -117,15 +117,21 @@ class MancalaTest {
         assertEquals("落到最后一格 12", 12, g.lastPit)
     }
 
-    /** 最后一颗落进对方小坑 → 什么都不发生，只是换人。 */
+    /**
+     * 最后一颗落进对方小坑 → 不抢吃，只是换人。
+     *
+     * 从 5 号坑播 2 颗**必然路过自己的大坑**（6 号），所以 `STORE1` 得 1 颗 ——
+     * 这不是抢吃，是撒子路过。要区分的是「对面那排有没有被子收走」。
+     */
     @Test
-    fun `落进对方坑什么也不发生`() {
+    fun `落进对方坑不抢吃`() {
         // 坑 0 留一颗，否则 P1 小坑清空后 settle() 会改变局面
         val g = board(1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0)
         val r = g.sow(5)
         assertEquals(Mancala.NORMAL, r)
-        assertEquals("落到 P2 的 7 号坑", 1, g.b[7])
-        assertEquals(0, g.b[Mancala.STORE1])
+        assertEquals("落点 7 号坑留 1 颗", 1, g.b[7])
+        assertEquals("大坑只有路过的那 1 颗（不是抢来的）", 1, g.b[Mancala.STORE1])
+        for (i in 8..12) assertEquals("对面其它坑不该被收走", 0, g.b[i])
         assertEquals(Mancala.P2, g.turn)
     }
 

@@ -177,6 +177,9 @@ class TangramTest {
         val g = Tangram()
         val i = 4
         val rotOnly = HashSet<String>()
+        // **先清 flip** —— shuffle() 随机过它，若碰巧是 true，
+        // 下面四个"旋转"形状全是镜像后的，再翻转自然就落进集合里了
+        g.flip[i] = false
         // 四个朝向各取一次**形状**指纹（直接赋值，别让锁定打断）
         for (k in 0..3) {
             g.rot[i] = k
