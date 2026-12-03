@@ -44,6 +44,8 @@ object Games {
     const val ID_GUESS = "guessnumber"
     const val ID_WHACK = "whackamole"
     const val ID_MEMORYSEQ = "memoryseq"
+    const val ID_BATTLESHIP = "battleship"
+    const val ID_KAKURO = "kakuro"
 
     /**
      * 一个独立榜单。
@@ -253,6 +255,20 @@ object Games {
     val MEMORYSEQ_BOARDS: List<Board> = listOf(
         Board("0", "4 块"),
         Board("1", "6 块")
+    )
+
+    /** 战舰三档边长，顺序必须和 BattleshipActivity.levels 一致。 */
+    val BATTLESHIP_BOARDS: List<Board> = listOf(
+        Board("0", "6×6"),
+        Board("1", "8×8"),
+        Board("2", "10×10")
+    )
+
+    /** 数谜三档边长，顺序必须和 KakuroActivity.levels 一致。 */
+    val KAKURO_BOARDS: List<Board> = listOf(
+        Board("0", "6×6"),
+        Board("1", "8×8"),
+        Board("2", "10×10")
     )
 
     /** 数方三档尺寸，顺序必须和 AkariActivity.sizes 一致。 */
@@ -530,6 +546,23 @@ object Games {
             "**点错就结束**，成绩是撑到的最长序列长度",
             "序列越长闪得越快，但有下限，不会快到看不清",
             "4 块和 6 块两档，各排各的榜"
+        ),
+        ID_BATTLESHIP to listOf(
+            "四周数字＝这一行/列里一共有几格是船",
+            "点格子标记船，再点一下取消",
+            "船必须是一条直的连续格子，横竖都行",
+            "**船与船不能挨着**，斜角也不行",
+            "要摆的船型写在棋盘下方，例如 3 格 + 2 格",
+            "行列数字对上、船型也对上，才算过关",
+            "步数越少越好，点错再取消也算步数"
+        ),
+        ID_KAKURO to listOf(
+            "黑格右上角的数字＝右边这一段横格之和",
+            "黑格左下角的数字＝下边这一段竖格之和",
+            "每段只能填 1..9，**段内不许重复**",
+            "点一格从小到大循环，点回空就是清空",
+            "某段和超过目标会标红；重复的数字也会标红",
+            "所有格子填满且每段都符合，才算过关"
         )
     )
 
@@ -764,6 +797,18 @@ object Games {
             boards = MEMORYSEQ_BOARDS, cat = Cat.ACTION
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.memoryseq.MemorySequenceActivity::class.java))
+        },
+        Info(
+            ID_BATTLESHIP, "战舰", "按行列数字摆出一支互不相邻的舰队", "🚢", "步", true, true,
+            boards = BATTLESHIP_BOARDS, cat = Cat.PUZZLE
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.battleship.BattleshipActivity::class.java))
+        },
+        Info(
+            ID_KAKURO, "数谜", "每段填不重复的 1..9，和要等于线索", "➕", "步", true, true,
+            boards = KAKURO_BOARDS, cat = Cat.PUZZLE
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.kakuro.KakuroActivity::class.java))
         }
     )
 

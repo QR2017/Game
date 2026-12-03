@@ -215,6 +215,12 @@
         <activity
             android:name=".memoryseq.MemorySequenceActivity"
             android:label="@string/game_memoryseq" />
+        <activity
+            android:name=".battleship.BattleshipActivity"
+            android:label="@string/game_battleship" />
+        <activity
+            android:name=".kakuro.KakuroActivity"
+            android:label="@string/game_kakuro" />
     </application>
 
 </manifest>
