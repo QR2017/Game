@@ -248,7 +248,7 @@ open class ThemedActivity : AppCompatActivity() {
             )
         )
         reflowApplied = true
-        fitColumns(row, scroll, board)
+        fitColumns(row, scroll, left, board)
     }
 
     /**
@@ -265,7 +265,7 @@ open class ThemedActivity : AppCompatActivity() {
      * `measuredWidth` 就是它想占的宽度，剩下的分给左栏。
      * 正方形棋盘会把宽度让出来，宽度驱动的棋盘照旧吃满。
      */
-    private fun fitColumns(row: LinearLayout, left: View, board: View) {
+    private fun fitColumns(row: LinearLayout, left: View, leftColumn: LinearLayout, board: View) {
         row.post {
             if (!reflowApplied) return@post
             val w = row.width
@@ -296,8 +296,9 @@ open class ThemedActivity : AppCompatActivity() {
             left.layoutParams = llp
             fittedWidth = w
             fittedHeight = h
-            // 宽度定了，才能判断那些横排容器到底放不放得下
-            stackIfNeeded(left, w - boardW)
+            // 宽度定了，才能判断那些横排容器到底放不放得下。
+            // 要传里面那层 LinearLayout（放控件的），不是外层 ScrollView
+            stackIfNeeded(leftColumn, w - boardW)
         }
     }
 
