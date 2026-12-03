@@ -53,6 +53,21 @@ class Battleship(val n: Int, seed: Int) {
 
     private val history = ArrayList<IntArray>()
 
+    /**
+     * 生成器用的 LCG 状态。
+     *
+     * 原来是 `build()` 里的**局部函数** `next`，然后传给 `placeOne(next, len)` ——
+     * Kotlin 不允许把局部函数当值传（编译报 Argument type mismatch）。
+     * 提到成员上，调用点就不用传函数，状态也自然跟着实例走。
+     */
+    private var randState: Long = 0L
+
+    /** 与仓库里其他游戏一致的 LCG，`seed` 决定整局。 */
+    private fun next(k: Int): Int {
+        randState = (randState * 1103515245L + 12345L) and 0x7FFFFFFFL
+        return ((randState / 65536L).toInt() % k + k) % k
+    }
+
     init {
         require(n in 5..10) { "盘面边长只能是 5..10" }
         fleet = when (n) {
@@ -69,11 +84,7 @@ class Battleship(val n: Int, seed: Int) {
     // ---------- 生成 ----------
 
     private fun build() {
-        var st = (seed.toLong() and 0x7FFFFFFFL) or 1L
-        fun next(k: Int): Int {
-            st = (st * 1103515245L + 12345L) and 0x7FFFFFFFL
-            return ((st / 65536L).toInt() % k + k) % k
-        }
+        randState = (seed.toLong() and 0x7FFFFFFFL) or 1L
 
         solution.fill(WATER)
 
@@ -86,7 +97,7 @@ class Battleship(val n: Int, seed: Int) {
             solution.fill(WATER)
             ok = true
             for (len in fleet) {
-                if (!placeOne(next, len)) {
+                if (!placeOne(len)) {
                     ok = false
                     break
                 }
@@ -104,7 +115,7 @@ class Battleship(val n: Int, seed: Int) {
     }
 
     /** 随机试 120 个位置摆一艘船，要求不挨着已有船（含斜角）。 */
-    private fun placeOne(next: (Int) -> Int, len: Int): Boolean {
+    private fun placeOne(len: Int): Boolean {
         repeat(120) {
             val horiz = next(2) == 0
             val maxR = if (horiz) n else n - len
