@@ -26,8 +26,14 @@ object SpiderSeeds {
         26, 27, 28, 29, 31, 32, 33, 34, 36, 38
     )
 
-    /** 双花色。 */
-    val TWO = intArrayOf()
+    /** 双花色。`tools/spider_seed_search.py` 的 DFS 在 2 花色上搜不动
+     * （SKILL.md 记过：25 分钟 / 26 个种子零赢局），改用**剪枝 DFS**
+     * （只搜「翻暗牌 / 同花接同花 / 腾空列」这三类有进展的走子）
+     * 后 seed≤35 内稳定搜出 24 个，见 `memory/events-game.md`。 */
+    val TWO = intArrayOf(
+        2, 3, 4, 5, 6, 8, 9, 11, 15, 16, 17, 18,
+        19, 20, 21, 22, 24, 26, 27, 29, 30, 31, 34, 35
+    )
 
     /** 四花色：最难，赢局稀有。 */
     val FOUR = intArrayOf()
