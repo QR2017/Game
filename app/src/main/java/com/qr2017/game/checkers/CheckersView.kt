@@ -46,17 +46,20 @@ class CheckersView(context: Context) : View(context) {
     fun clearSelection() { sel = -1; targets = emptySet(); invalidate() }
 
     private fun layout() {
-        // x2 范围 0..24，行 0..16；高度比宽度大，所以按两轴分别算再取小
-        val wUnits = 24f
-        val hUnits = 16f * 1.1547f   // 行间距 = 0.866 × 列间距，反过来 1/0.866 ≈ 1.1547
-        scale = min(width / (wUnits + 2.4f), height / (hUnits + 2.4f))
-        // 横向中心对齐，纵向中心对齐
-        ox = (width - wUnits * scale) / 2f
-        oy = (height - hUnits * scale) / 2f
+        // 几何常量在 Checkers 里（那里是唯一真相，单测锁得住）：
+        // SPAN_X 是横向跨度（x2 0..24，px 里除以 2 → 12 个单位），
+        // ROW_STEP 是六角网格的行间距 / 列间距 = √3/2。
+        scale = min(
+            width / (Checkers.SPAN_X + 2f * PAD),
+            height / (Checkers.SPAN_ROWS * Checkers.ROW_STEP + 2f * PAD)
+        )
+        // 只居中真实内容（不含四周留白），留白由 scale 自然摊到两侧
+        ox = (width - Checkers.SPAN_X * scale) / 2f
+        oy = (height - Checkers.SPAN_ROWS * Checkers.ROW_STEP * scale) / 2f
     }
 
     private fun px(h: Int) = ox + (game!!.x2(h) / 2f) * scale
-    private fun py(h: Int) = oy + game!!.row(h) * scale * 1.1547f
+    private fun py(h: Int) = oy + game!!.row(h) * scale * Checkers.ROW_STEP
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -146,6 +149,9 @@ class CheckersView(context: Context) : View(context) {
     }
 
     private companion object {
+        /** 四周留白（单位与棋盘一致）：够放下棋子半径 0.38 与目标圈 0.46。 */
+        const val PAD = 0.6f
+
         val BOARD: Int get() = Palette.i(0xFF2E7D5B.toInt())
         val HOLE = 0xFF16151A.toInt()
         val GOAL_UP = 0x33E07A2C

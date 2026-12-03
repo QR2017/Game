@@ -58,6 +58,47 @@ class CheckersTest {
     }
 
     @Test
+    fun `绘制坐标让每个邻洞等距`() {
+        // 棋盘能不能画对，取决于 View 用哪两个常量把 (x2, 行) 变成像素。
+        // 2026-12-03 中国跳棋在手机上「全挤左边、很小」，就是因为：
+        //   ① 横向跨度当成了 24（x2 明明是双倍坐标，除以 2 后只有 12）→ 缩放砍半；
+        //   ② 居中按 24 算 → 内容只到屏幕中线；
+        //   ③ 行间距用了 1/0.866 = 1.1547 而不是 √3/2 → 星形纵向拉长 33%。
+        // 这里用与 View 同一套公式算像素，确认所有邻洞真的等距 ——
+        // 只把常量改回旧值，这条就会红。
+        val scale = 50f
+        fun px(h: Int) = Checkers.HOLE[h][0] / 2f * scale
+        fun py(h: Int) = Checkers.HOLE[h][1] * Checkers.ROW_STEP * scale
+
+        // 横向跨度常量必须真的覆盖所有洞（否则算居中时会偏）
+        val maxX = Checkers.HOLE.maxOf { it[0] / 2f }
+        val maxR = Checkers.HOLE.maxOf { it[1].toFloat() }
+        assertEquals("横向跨度常量与真实坐标不符", maxX, Checkers.SPAN_X, 1e-4f)
+        assertEquals("行跨度常量与真实坐标不符", maxR, Checkers.SPAN_ROWS, 1e-4f)
+
+        // 一行里两洞的实际间距，就是"列间距"
+        val col = px(2) - px(1)                 // 洞 1 (11,1) → 洞 2 (13,1)，dx2 = 2
+        assertEquals("两洞的 px 必须相差一个列间距", scale, col, 1e-3f)
+        val row = Checkers.ROW_STEP * scale      // 行间距
+        assertEquals("行间距不是列间距的 √3/2", kotlin.math.sqrt(3f) / 2f * col, row, 1e-2f)
+
+        // 312 组邻洞的距离必须完全一致（横、斜都一样远）
+        val ds = HashSet<Long>()
+        var pairs = 0
+        for (h in 0 until Checkers.HOLES) {
+            for (q in Checkers.ADJ[h]) {
+                if (q < h) continue
+                pairs++
+                val dx = px(q) - px(h)
+                val dy = py(q) - py(h)
+                ds.add(Math.round(dx * dx + dy * dy).toLong())
+            }
+        }
+        assertEquals("邻洞对数不对", 312, pairs)
+        assertEquals("邻洞间距不统一：$ds", 1, ds.size)
+    }
+
+    @Test
     fun `邻接表没有漏项`() {
         // 对每个洞，按公式穷举所有满足条件的洞，必须和 ADJ 完全一致
         for (h in 0 until Checkers.HOLES) {
