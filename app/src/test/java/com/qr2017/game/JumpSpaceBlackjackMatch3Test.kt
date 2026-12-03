@@ -175,7 +175,7 @@ class JumpSpaceBlackjackMatch3Test {
     fun `跳一跳换种子重开会铺一条新路`() {
         val g = Jump(seed = 1)
         val oldPath = g.platforms.map { it.x }
-        g.reset(seed = 2)
+        g.reset(newSeed = 2)
         val newPath = g.platforms.map { it.x }
         assertTrue("换种子后路径应该不同", oldPath != newPath)
         assertEquals(0, g.score)
