@@ -113,12 +113,9 @@ class CardGamesTest {
         assertTrue("应该翻出过牌", drawn > 0)
         assertTrue(g.draw())
         assertEquals("倒回来以后牌堆张数应等于刚才废牌堆的张数", drawn, g.dealsLeft())
-        assertEquals("废牌堆清空", 0, g.waste.size)
-        // 倒回来后**最后一张**（下一张要翻的）应该是刚才废牌堆的**第一张**
-        // 即顶牌被压到了最底下
         assertTrue("废牌堆应被清空", g.waste.isEmpty())
-        // 只能验「牌堆重新有东西可翻」—— stock 是私有的，具体顺序由倒回转出保证
-        assertTrue(g.draw())
+        // 顺序（顶牌压到底）由 stock 私有，测试只验「又能翻了」
+        assertTrue("倒回来以后应该还能继续翻", g.draw())
     }
 
     @Test
@@ -274,9 +271,9 @@ class CardGamesTest {
         g.cols[0].add(0 * 13 + 6)   // 黑桃 7
         assertEquals("整段可搬 2 张", 2, g.movableLen(0))
 
-        // 同色降序不算
+        // 同色降序不算（红心 8 压红心 7）
         g.cols[1].add(1 * 13 + 7)   // 红心 8
-        g.cols[1].add(2 * 13 + 6)   // 方块 7 也是红
+        g.cols[1].add(1 * 13 + 6)   // 红心 7
         assertEquals("同色只能搬 1 张", 1, g.movableLen(1))
 
         // 升序不算
@@ -308,8 +305,10 @@ class CardGamesTest {
         g.cols[0].add(1 * 13 + 7)   // 红心 8
         // 黑桃 7 能压上去
         assertTrue(g.fitsOnCol(0 * 13 + 6, 0))
-        // 方块 7 同色不行
-        assertFalse(g.fitsOnCol(2 * 13 + 6, 0))
+        // 红心 7 同色不行
+        assertFalse(g.fitsOnCol(1 * 13 + 6, 0))
+        // 梅花 7（黑）可以
+        assertTrue(g.fitsOnCol(2 * 13 + 6, 0))
         // 红心 9 比 8 大，不行
         assertFalse(g.fitsOnCol(1 * 13 + 8, 0))
     }
