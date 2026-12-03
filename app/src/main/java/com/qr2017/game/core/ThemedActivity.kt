@@ -252,18 +252,21 @@ open class ThemedActivity : AppCompatActivity() {
     }
 
     /**
-     * 按「棋盘自己需要多宽」重分宽度，剩下的全给左栏。
+     * 左栏按**内容需要**定宽，剩下的全给棋盘。
      *
-     * ## 为什么不能用固定比例
+     * ## 之前算反了
      *
-     * 棋盘形状差别很大：正方形棋盘（围棋、同化棋）受**高度**限制，
-     * 横屏下它只需要 `屏高` 那么宽；而纸牌、播棋是**宽度驱动**的，
-     * 给多少用多少。固定 1:2 的结果是正方形棋盘旁边空出两百多 dp 没人用，
-     * 左栏却只有 267dp 宽——文字挤到显示不全。
+     * 上一版是「让棋盘报出它需要的宽，剩下的全给左栏」。正方形棋盘（围棋/同化棋）
+     * 受**高度**限制，横屏只报 336dp，于是左栏吃掉剩下的 464dp（占 58%）——
+     * 用户看到的「横屏后左边占的位置更大了」就是这个。
+     * **棋盘不需要的宽度，不应该自动变成左栏的宽度。**
      *
-     * 所以让棋盘自己做一次“高度定死、宽度随便给”的测量：
-     * `measuredWidth` 就是它想占的宽度，剩下的分给左栏。
-     * 正方形棋盘会把宽度让出来，宽度驱动的棋盘照旧吃满。
+     * ## 现在
+     *
+     * 1. 量左栏不翻转时的自然宽（每行子项内容宽之和）
+     * 2. 超过预算 [MAX_LEFT_RATIO] 就把放不下的行翻成上下排，翻完再量
+     * 3. 左栏 = 量出来的宽（夹在 [MIN_LEFT_RATIO]/[MIN_LEFT_DP] 与 [MAX_LEFT_RATIO] 之间）
+     * 4. 棋盘 weight=1 吃满剩下的 —— 它自己会在里面居中
      */
     private fun fitColumns(row: LinearLayout, left: View, leftColumn: LinearLayout, board: View) {
         row.post {
@@ -272,34 +275,67 @@ open class ThemedActivity : AppCompatActivity() {
             val h = row.height
             if (w <= 0 || h <= 0 || (w == fittedWidth && h == fittedHeight)) return@post
 
-            // 左栏保底：至少 32% 且不低于 180dp。
-            // 宽度驱动的棋盘会把这部分抢到极限（它要满宽），没有这条底线，
-            // 左栏会被压到放不下一个档位按钮。
+            val maxLeft = (w * MAX_LEFT_RATIO).toInt()
             val minLeft = maxOf((w * MIN_LEFT_RATIO).toInt(), dpLocal(MIN_LEFT_DP))
-            board.measure(
-                View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
-            )
-            var boardW = board.measuredWidth
-            if (boardW <= 0) boardW = w - minLeft
-            boardW = boardW.coerceIn(w / 3, w - minLeft)
+
+            // 先量「不翻」时的自然宽；超预算才翻（翻完左栏会窄很多）
+            var need = naturalWidthOf(leftColumn)
+            if (!LandscapeReflow.fitsOnOneLine(need, maxLeft, dpLocal(2))) {
+                stackIfNeeded(leftColumn, maxLeft)
+                need = naturalWidthOf(leftColumn)
+            }
+            // 给棋盘留至少 120dp，否则平板窄边横屏时棋盘会小到不能看
+            var leftW = need.coerceIn(minLeft, maxLeft)
+            if (leftW > w - dpLocal(120)) leftW = maxOf(minLeft, w - dpLocal(120))
 
             val blp = board.layoutParams as LinearLayout.LayoutParams
             val llp = left.layoutParams as LinearLayout.LayoutParams
             // 没变就别改动 layoutParams —— 每次赋值都会再触发一次 layout
-            if (blp.width == boardW && blp.weight == 0f) return@post
-            blp.width = boardW
-            blp.weight = 0f
-            llp.width = 0
-            llp.weight = 1f
-            board.layoutParams = blp
+            if (llp.width == leftW && llp.weight == 0f) return@post
+            llp.width = leftW
+            llp.weight = 0f
+            blp.width = 0
+            blp.weight = 1f
             left.layoutParams = llp
+            board.layoutParams = blp
             fittedWidth = w
             fittedHeight = h
-            // 宽度定了，才能判断那些横排容器到底放不放得下。
-            // 要传里面那层 LinearLayout（放控件的），不是外层 ScrollView
-            stackIfNeeded(leftColumn, w - boardW)
         }
+    }
+
+    /**
+     * 左栏「不翻转时需要多宽」= 各子项自然宽的最大值。
+     *
+     * 横排容器要算子项之和（它是横向排的），其它控件量子项自己。
+     * 不能直接 `column.measure(UNSPECIFIED)` 拿 measuredWidth：
+     * 子项都是 `MATCH_PARENT` 宽，在 UNSPECIFIED 下量出来是 0 或错值。
+     */
+    private fun naturalWidthOf(column: LinearLayout): Int {
+        val unspec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        var maxW = 0
+        for (i in 0 until column.childCount) {
+            val c = column.getChildAt(i)
+            val w = if (c is LinearLayout && c.orientation == LinearLayout.HORIZONTAL) {
+                horizontalNeed(c, unspec)
+            } else {
+                c.measure(unspec, unspec)
+                c.measuredWidth
+            }
+            if (w > maxW) maxW = w
+        }
+        return maxW + column.paddingLeft + column.paddingRight
+    }
+
+    /** 一个横排容器的自然宽：子项内容宽之和（含子项 margin 和容器 padding）。 */
+    private fun horizontalNeed(g: LinearLayout, unspec: Int): Int {
+        var total = g.paddingLeft + g.paddingRight
+        for (k in 0 until g.childCount) {
+            val c = g.getChildAt(k)
+            c.measure(unspec, unspec)
+            val lp = c.layoutParams as? LinearLayout.LayoutParams
+            total += c.measuredWidth + (lp?.leftMargin ?: 0) + (lp?.rightMargin ?: 0)
+        }
+        return total
     }
 
     /**
@@ -326,13 +362,7 @@ open class ThemedActivity : AppCompatActivity() {
             if (g.orientation != LinearLayout.HORIZONTAL) continue
             if (g is ScrollView) continue
             if (g.childCount < 2) continue
-            var intrinsic = g.paddingLeft + g.paddingRight
-            for (k in 0 until g.childCount) {
-                val c = g.getChildAt(k)
-                c.measure(unspec, unspec)
-                val lp = c.layoutParams as? LinearLayout.LayoutParams
-                intrinsic += c.measuredWidth + (lp?.leftMargin ?: 0) + (lp?.rightMargin ?: 0)
-            }
+            val intrinsic = horizontalNeed(g, unspec)
             // 留 2dp 余量：刚好卡满的容器在实际排版里常因取整而被截一点
             if (!LandscapeReflow.fitsOnOneLine(intrinsic, availablePx, dpLocal(2))) {
                 stackVertically(g)
@@ -545,12 +575,13 @@ open class ThemedActivity : AppCompatActivity() {
         /** 平板上内容区的最大宽度。超过就居中显示，两侧留白。 */
         const val CONTENT_MAX_WIDTH_DP = 900
 
-        // 横屏分栏：左栏保底比例与最小宽度，剩下的全给盘面。
-        // 真实宽度由 fitColumns() 按棋盘实际需求重算，这两条只是下限。
-        const val WIDTH_LEFT = 0.42f
+        // 横屏分栏：左栏按内容定宽（夹在这两个比例之间），其余全归棋盘。
+        // 真实宽度由 fitColumns() 重算，这两条只是下限/上限。
+        const val WIDTH_LEFT = 0.34f
         const val WIDTH_BOARD = 1f
-        const val MIN_LEFT_RATIO = 0.32f
-        const val MIN_LEFT_DP = 180
+        const val MIN_LEFT_RATIO = 0.22f
+        const val MIN_LEFT_DP = 140
+        const val MAX_LEFT_RATIO = 0.42f
         fun themePrefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
         fun isDark(ctx: Context): Boolean = themePrefs(ctx).getBoolean(KEY_DARK, true)
