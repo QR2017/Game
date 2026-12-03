@@ -93,11 +93,13 @@ class MancalaTest {
     /** 落进自己空坑但对面也是空的 → 不抢，那颗就留在坑里。 */
     @Test
     fun `对面是空的就抢不到`() {
-        val g = board(0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        // 坑 0 留一颗：**不能只摆这一把子** —— 撒完 P1 小坑就全空了，
+        // settle() 会把那颗收进大坑，测的就不再是"抢不到"而是"收尾"
+        val g = board(1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
         val r = g.sow(3)
         assertEquals(Mancala.NORMAL, r)
         assertEquals("那颗应该留在坑 4", 1, g.b[4])
-        assertEquals("大坑仍然是空的", 0, g.b[Mancala.STORE1])
+        assertEquals("大坑仍然只进自己那 0 颗", 0, g.b[Mancala.STORE1])
         assertEquals(Mancala.P2, g.turn)
     }
 
@@ -117,7 +119,8 @@ class MancalaTest {
     /** 最后一颗落进对方小坑 → 什么都不发生，只是换人。 */
     @Test
     fun `落进对方坑什么也不发生`() {
-        val g = board(0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0)
+        // 坑 0 留一颗，否则 P1 小坑清空后 settle() 会改变局面
+        val g = board(1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0)
         val r = g.sow(5)
         assertEquals(Mancala.NORMAL, r)
         assertEquals("落到 P2 的 7 号坑", 1, g.b[7])

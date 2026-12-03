@@ -23,6 +23,16 @@ import org.junit.Test
  */
 class TangramTest {
 
+    /**
+     * 纯**形状**指纹：把当前顶点平移回左上角再取 key，位置不参与。
+     *
+     * 为什么要它：`rotate`/`mirror` 末尾会 `clampInside`，
+     * 块贴着右边时转一下会被拉回来 —— **位置变了，形状没变**。
+     * 用含位置的 key 去断言"转四次回原形"，测的其实是"位置也回原形"，
+     * 那不是旋转该保证的事（CI run 47066109571 就红在这）。
+     */
+    private fun shape(g: Tangram, i: Int): String = Tangram.key(Tangram.norm(g.current(i)))
+
     // ==================== 几何常量 ====================
 
     @Test
@@ -117,8 +127,6 @@ class TangramTest {
             g.py[i] = t.minOf { it[1] }
             g.rot[i] = 0
             g.flip[i] = false
-            // 每摆对一块就刷新一次（rotate 4 次会刷新且转回原朝向）
-            repeat(4) { g.rotate(i) }
             assertEquals("摆到第 $i 块时 placedCount 应等于 ${i + 1}", i + 1, g.placedCount())
             // 前 6 块摆完时还不算通关
             if (i < Tangram.N - 1) assertFalse("只摆对 ${i + 1} 块不该通关", g.solved)
@@ -133,9 +141,9 @@ class TangramTest {
     fun `转四次回到原形`() {
         val g = Tangram()
         for (i in 0 until Tangram.N) {
-            val before = Tangram.key(g.current(i))
+            val before = shape(g, i)
             repeat(4) { g.rotate(i) }
-            assertEquals("第 $i 块转四次应回原形", before, Tangram.key(g.current(i)))
+            assertEquals("第 $i 块转四次应回原形（比形状，不比位置）", before, shape(g, i))
         }
     }
 
@@ -143,10 +151,10 @@ class TangramTest {
     fun `翻转两次回到原形`() {
         val g = Tangram()
         for (i in 0 until Tangram.N) {
-            val before = Tangram.key(g.current(i))
+            val before = shape(g, i)
             g.mirror(i)
             g.mirror(i)
-            assertEquals("第 $i 块翻转两次应回原形", before, Tangram.key(g.current(i)))
+            assertEquals("第 $i 块翻转两次应回原形（比形状，不比位置）", before, shape(g, i))
         }
     }
 
@@ -161,16 +169,16 @@ class TangramTest {
         val g = Tangram()
         val i = 4
         val rotOnly = HashSet<String>()
-        // 四个朝向各取一次指纹
+        // 四个朝向各取一次**形状**指纹
         for (k in 0..3) {
-            rotOnly.add(Tangram.key(g.current(i)))
+            rotOnly.add(shape(g, i))
             g.rotate(i)
         }
-        // 翻过来之后，能到旋转到不了的位置
+        // 翻过来之后，能到旋转到不了的形状
         g.flip[i] = true
         g.rot[i] = 0
-        val flipped = Tangram.key(g.current(i))
-        assertFalse("平行四边形翻过来以后应当与四个旋转都不同", flipped in rotOnly)
+        val flipped = shape(g, i)
+        assertFalse("平行四边形翻过来以后应当与四个旋转形状都不同", flipped in rotOnly)
     }
 
     // ==================== 交互约束 ====================
@@ -178,8 +186,7 @@ class TangramTest {
     /**
      * 归位的块要锁住，否则玩家一拖就把拼好的一角碰歪了。
      *
-     * 注意 `placedCache` 只在 `refresh()` 里更新，所以先把块摆对、
-     * 再用一次 `rotate`×4（转回原朝向，同时触发刷新），之后才验锁定。
+     * 归位判定是实时算的（没有缓存），直接改字段再验即可。
      */
     @Test
     fun `已归位的块锁住不能再动`() {
@@ -190,7 +197,6 @@ class TangramTest {
         g.py[i] = t.minOf { it[1] }
         g.rot[i] = 0
         g.flip[i] = false
-        repeat(4) { g.rotate(i) }          // 触发 refresh，朝向不变
         assertTrue("前置条件：这块应当已归位", g.isPlaced(i))
 
         val before = g.serialize()
@@ -229,12 +235,12 @@ class TangramTest {
 
     @Test
     fun `打散后每块顶点都在画布内`() {
-        repeat(5) {
+        repeat(200) {
             val g = Tangram()
             for (i in 0 until Tangram.N) {
                 for (p in g.current(i)) {
-                    assertTrue("第 $i 块 x=${p[0]} 出界", p[0] in 0..Tangram.SIZE)
-                    assertTrue("第 $i 块 y=${p[1]} 出界", p[1] in 0..Tangram.SIZE)
+                    assertTrue("第 $i 块 x=${p[0]} 出界（${g.serialize()}）", p[0] in 0..Tangram.SIZE)
+                    assertTrue("第 $i 块 y=${p[1]} 出界（${g.serialize()}）", p[1] in 0..Tangram.SIZE)
                 }
             }
         }

@@ -107,14 +107,19 @@ class Tangram {
     /** 每块是否镜像过。只有平行四边形有手性，其余翻不翻都一样。 */
     val flip = BooleanArray(N)
 
-    /** 每块是否已归位（缓存，避免每帧算 7 次）。 */
-    private val placedCache = BooleanArray(N)
-
     var moves = 0
         private set
 
-    var solved = false
-        private set
+    /**
+     * 是否七块全归位。
+     *
+     * **不做缓存**。以前有个 `placedCache` + `solved` 字段，只在 `refresh()` 里更新，
+     * 而 `refresh()` 只有 moveTo/rotate/mirror/shuffle/deserialize 会调 ——
+     * 任何"直接改 px/rot 再断言"的路径（测试就是）拿到的都是过期值。
+     * 一次判定是 7 个小数组的排序比较，实时算的量级完全可以接受，
+     * 而缓存不同步是会咬人的（CI run 47066109571 红了一片就因为这个）。
+     */
+    val solved: Boolean get() = (0 until N).all { isPlaced(it) }
 
     private val targets: List<String> = SOLUTION.map { key(it) }
 
@@ -137,16 +142,17 @@ class Tangram {
             for (i in 0 until N) {
                 rot[i] = rnd.nextInt(4)
                 flip[i] = rnd.nextBoolean()
-                // 散落在画布上，保证顶点落在 0..SIZE 内
-                val w = local[i].maxOf { it[0] }
-                val h = local[i].maxOf { it[1] }
+                // **先定朝向再算包围盒**：大三角转 90° 后从 8×4 变 4×8，
+                // 按转之前的包围盒放，y 能到 12 —— 块直接生到画布外面去了
+                val pts = localFor(i)
+                val w = pts.maxOf { it[0] }
+                val h = pts.maxOf { it[1] }
                 px[i] = if (w >= SIZE) 0 else rnd.nextInt(SIZE - w + 1)
                 py[i] = if (h >= SIZE) 0 else rnd.nextInt(SIZE - h + 1)
             }
             // 开局正好是解的概率极低，但真要发生就没得玩了
-        } while (checkSolved())
+        } while ((0 until N).all { isPlaced(it) })
         moves = 0
-        refresh()
     }
 
     /** 某块当前的绝对顶点。 */
@@ -163,14 +169,7 @@ class Tangram {
     /** 这块归位了吗。 */
     fun isPlaced(i: Int): Boolean = key(current(i)) == targets[i]
 
-    fun placedCount(): Int = (0 until N).count { placedCache[it] }
-
-    private fun refresh() {
-        for (i in 0 until N) placedCache[i] = isPlaced(i)
-        solved = checkSolved()
-    }
-
-    private fun checkSolved(): Boolean = (0 until N).all { isPlaced(it) }
+    fun placedCount(): Int = (0 until N).count { isPlaced(it) }
 
     // ---------- 操作 ----------
 
@@ -181,7 +180,7 @@ class Tangram {
      */
     fun moveTo(i: Int, x: Int, y: Int): Boolean {
         if (i !in 0 until N) return false
-        if (placedCache[i]) return false      // 已归位的锁定，避免手抖碰歪
+        if (isPlaced(i)) return false         // 已归位的锁定，避免手抖碰歪
         val pts = localFor(i)
         val w = pts.maxOf { it[0] }
         val h = pts.maxOf { it[1] }
@@ -191,7 +190,6 @@ class Tangram {
         px[i] = nx
         py[i] = ny
         moves++
-        refresh()
         return true
     }
 
@@ -200,21 +198,19 @@ class Tangram {
 
     /** 转 90°。已归位的块不动。 */
     fun rotate(i: Int): Boolean {
-        if (i !in 0 until N || placedCache[i]) return false
+        if (i !in 0 until N || isPlaced(i)) return false
         rot[i] = (rot[i] + 1) % 4
         clampInside(i)
         moves++
-        refresh()
         return true
     }
 
     /** 镜像。 */
     fun mirror(i: Int): Boolean {
-        if (i !in 0 until N || placedCache[i]) return false
+        if (i !in 0 until N || isPlaced(i)) return false
         flip[i] = !flip[i]
         clampInside(i)
         moves++
-        refresh()
         return true
     }
 
@@ -285,7 +281,6 @@ class Tangram {
         for (i in 0 until N) flip[i] = nf[i] == 1
         // 存档里的块可能因为旋转后越界，读进来后统一夹一次
         for (i in 0 until N) clampInside(i)
-        refresh()
         return true
     }
 }
