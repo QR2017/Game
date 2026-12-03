@@ -287,6 +287,30 @@
             android:exported="false"
             android:label="@string/game_checkers"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".jump.JumpActivity"
+            android:exported="false"
+            android:label="@string/game_jump"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".space.SpaceActivity"
+            android:exported="false"
+            android:label="@string/game_space"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".blackjack.BlackjackActivity"
+            android:exported="false"
+            android:label="@string/game_blackjack"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".match3.Match3Activity"
+            android:exported="false"
+            android:label="@string/game_match3"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>

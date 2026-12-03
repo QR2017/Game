@@ -57,6 +57,10 @@ object Games {
     const val ID_CHECKERS = "checkers"
     const val ID_PIPES = "pipes"
     const val ID_ATAXX = "ataxx"
+    const val ID_JUMP = "jump"
+    const val ID_SPACE = "space"
+    const val ID_BLACKJACK = "blackjack"
+    const val ID_MATCH3 = "match3"
 
     /**
      * 一个独立榜单。
@@ -264,6 +268,18 @@ object Games {
 
     /** 打砖块只有一个榜（累计得分，跨关累计）。 */
     val BREAKOUT_BOARDS: List<Board> = listOf(Board("", ""))
+
+    /** 跳一跳只有一个榜（单局最高分）。 */
+    val JUMP_BOARDS: List<Board> = listOf(Board("", ""))
+
+    /** 太空侵略者只有一个榜（累计得分，跨关累计）。 */
+    val SPACE_BOARDS: List<Board> = listOf(Board("", ""))
+
+    /** 21 点只有一个榜（留在桌上的筹码峰值）。 */
+    val BLACKJACK_BOARDS: List<Board> = listOf(Board("", ""))
+
+    /** 三消只有一个榜（无限模式累计分）。 */
+    val MATCH3_BOARDS: List<Board> = listOf(Board("", ""))
 
     /** 摩天楼 / 不等式：三档边长，顺序必须和对应 Activity 的 levels 一致。 */
     val SKYSCRAPER_BOARDS: List<Board> = listOf(
@@ -692,6 +708,39 @@ object Games {
             "一方无子可走（被吃光或全被堵死）就结束，子多者胜",
             "三档 AI +「双人」同屏；可选先手或后手",
             "「双人」档不计成绩"
+        ),
+        ID_JUMP to listOf(
+            "按住屏幕蓄力，松手就跳到下一块平台",
+            "**按得越久跳得越远**，蓄力条在头顶，看条定力度",
+            "落在平台正中间是「完美」，得 2 分；其他位置得 1 分",
+            "跳空掉下去就结束，成绩记单局最高分",
+            "平台间距随进度慢慢变宽、平台慢慢变窄，但**永远不会超出跳力范围**",
+            "平台是程序生成的，没有尽头"
+        ),
+        ID_SPACE to listOf(
+            "按住屏幕左半边往左、右半边往右，按住就一直开火",
+            "打光这一关所有敌机就进下一关",
+            "敌机会左右成片移动，**触到边缘就整体往下一格**",
+            "敌机压到最底下、或者你被子弹打中三次，就结束",
+            "敌机越少动得越快 —— 最后几架最难打",
+            "每关多一排敌机，子弹也更快，没有尽头"
+        ),
+        ID_BLACKJACK to listOf(
+            "目标是让手里的牌**点数尽量接近 21 但不超过**",
+            "A 可以算 1 或 11；J、Q、K 都算 10",
+            "起手两张 21 点是「黑杰克」，按 1.5 倍赔注",
+            "你「要牌」加到满意就「停牌」，**超过 21 点立刻算输**",
+            "停牌后庄家补牌，**补到 17 点为止**（17 点就停）",
+            "庄家爆牌你赢；点数比你大他赢；一样就平局退注",
+            "筹码输光会自动补到 100，成绩记「赚到过多少筹码」"
+        ),
+        ID_MATCH3 to listOf(
+            "点一个方块选中，再点**相邻**的方块交换位置",
+            "交换后**必须能连成三个以上同色**才算数，否则换回去",
+            "三个以上横着或竖着连成一线就消掉并得分",
+            "消掉后上方方块落下来，**再凑成三连会连击**，倍率越来越高",
+            "没有可消的走法时会**自动重排**，分数不丢",
+            "不限步数，一直玩下去；成绩记累计得分"
         )
     )
 
@@ -1016,6 +1065,30 @@ object Games {
             cat = Cat.PUZZLE
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.pipes.PipesActivity::class.java))
+        }
+        Info(
+            ID_JUMP, "跳一跳", "按住蓄力，松手跳到下一块", "🦘", "分", false, true,
+            cat = Cat.ACTION
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.jump.JumpActivity::class.java))
+        },
+        Info(
+            ID_SPACE, "太空侵略者", "打下所有敌机，别被压到底", "🛸", "分", false, true,
+            cat = Cat.ACTION
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.space.SpaceActivity::class.java))
+        },
+        Info(
+            ID_BLACKJACK, "21点", "点数接近 21，别超", "🃏", "筹", false, true,
+            cat = Cat.CLASSIC
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.blackjack.BlackjackActivity::class.java))
+        },
+        Info(
+            ID_MATCH3, "三消", "三个同色连一线就消", "💎", "分", false, true,
+            cat = Cat.PUZZLE
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.match3.Match3Activity::class.java))
         }
     )
 

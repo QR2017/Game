@@ -48,4 +48,8 @@
     <string name="game_checkers">中国跳棋</string>
     <string name="game_ataxx">同化棋</string>
     <string name="game_pipes">接水管</string>
+    <string name="game_jump">跳一跳</string>
+    <string name="game_space">太空侵略者</string>
+    <string name="game_blackjack">21点</string>
+    <string name="game_match3">三消</string>
 </resources>
