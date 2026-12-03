@@ -69,7 +69,11 @@ class PipesAtaxxTest {
             assertEquals(m, Pipes.rotate(m, 4))
             assertEquals(m, Pipes.rotate(m, 0))
             assertEquals(Pipes.rot90(m), Pipes.rotate(m, 1))
-            assertEquals(Pipes.rotate(m, 3), Pipes.rotate(m, 5))
+            // 周期 4：转 3 次 = 转 7 次。
+            // ⚠ 我第一版写的是 rotate(m,3) == rotate(m,5)，那是拿 3 次比 1 次
+            //（5 mod 4 = 1），CI 报 expected:<8> but was:<2> —— 错的是断言，不是代码。
+            assertEquals(Pipes.rotate(m, 3), Pipes.rotate(m, 7))
+            assertEquals(Pipes.rotate(m, 1), Pipes.rotate(m, 5))
         }
     }
 
