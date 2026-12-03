@@ -36,6 +36,9 @@ object Games {
     const val ID_SPIDER = "spider"
     const val ID_FREECELL = "freecell"
     const val ID_KLONDIKE = "klondike"
+    const val ID_PYRAMID = "pyramid"
+    const val ID_GOLF = "golf"
+    const val ID_DOUBLE_KLONDIKE = "doubleklondike"
     const val ID_TWENTYFOUR = "twentyfour"
     const val ID_BREAKOUT = "breakout"
     const val ID_AKARI = "akari"
@@ -204,6 +207,15 @@ object Games {
         Board("1", "7×7"),
         Board("2", "9×9")
     )
+
+    /** 金字塔纸牌只有一档 —— 没有难度可选，牌是随机的。 */
+    val PYRAMID_BOARDS: List<Board> = listOf(Board("", ""))
+
+    /** 高尔夫纸牌只有一档。 */
+    val GOLF_BOARDS: List<Board> = listOf(Board("", ""))
+
+    /** 双牌接龙只有一档 —— 两副牌本身就是难度。 */
+    val DOUBLE_KLONDIKE_BOARDS: List<Board> = listOf(Board("", ""))
 
     /** 蜘蛛纸牌两档花色。key 必须和 SpiderActivity 里的 `"s$suits"` 对齐。
      *
@@ -504,6 +516,28 @@ object Games {
             "明牌搬空后，下面扣着的牌自动翻开",
             "自动收牌不计步数，成绩只比用时"
         ),
+        ID_PYRAMID to listOf(
+            "28 张牌摆成 7 行三角，第 7 行 7 张",
+            "**两张牌点数相加等于 13 就能一起消掉**，K 单独消",
+            "被下面两张牌压住的那张搬不动 —— 先把下面清掉",
+            "点两张牌配对；点牌堆翻牌，牌堆空了可以把废牌堆倒回来，次数不限",
+            "清空台面 28 张就通关，牌堆剩几张没关系"
+        ),
+        ID_GOLF to listOf(
+            "7 列各 5 张，只有最上面一张明牌，其余 17 张做牌堆",
+            "**只能接点数相邻的牌**：A 接 2、2 接 3……Q 接 K、K 接 A",
+            "不分颜色也不分花色，只看点数",
+            "废牌堆顶的牌可以接着往列上放，列顶的牌也能搬到别的列",
+            "把 7 列全部清空就通关；牌堆翻完还能走就继续，走不动就结束"
+        ),
+        ID_DOUBLE_KLONDIKE to listOf(
+            "**两副牌 104 张**，9 列（第一列 1 张、第九列 9 张），只有顶上明牌",
+            "基础堆 **8 垛**：每种花色两垛，各从 A 收到 K",
+            "列之间只能搬**降序 + 红黑交替**的整段",
+            "**空列只收 K**",
+            "点牌堆翻 1 张；牌堆空了可以把废牌堆整体倒回去，次数不限",
+            "牌多一倍而空位只多两列 —— 腾挪空间比单副小得多，这是难点所在"
+        ),
         ID_TWENTYFOUR to listOf(
             "四张牌，用加减乘除算出 24，每张牌恰好用一次",
             "点一张牌 → 点运算符 → 点另一张牌，两张并成一张结果",
@@ -799,6 +833,29 @@ object Games {
             boards = KLONDIKE_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.klondike.KlondikeActivity::class.java))
+        },
+        Info(
+            ID_PYRAMID, "金字塔纸牌", "两张凑 13 就消，清空三角", "🔺", "秒", true, true,
+            cat = Cat.CLASSIC,
+            boards = PYRAMID_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.pyramid.PyramidActivity::class.java))
+        },
+        Info(
+            ID_GOLF, "高尔夫纸牌", "只接点数相邻的牌，清空 7 列", "⛳", "秒", true, true,
+            cat = Cat.CLASSIC,
+            boards = GOLF_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.golf.GolfActivity::class.java))
+        },
+        Info(
+            ID_DOUBLE_KLONDIKE, "双牌接龙", "两副牌 9 列，8 垛基础堆", "🂠", "秒", true, true,
+            cat = Cat.CLASSIC,
+            boards = DOUBLE_KLONDIKE_BOARDS
+        ) { host ->
+            host.startActivity(
+                Intent(host, com.qr2017.game.doubleklondike.DoubleKlondikeActivity::class.java)
+            )
         },
         Info(
             ID_TWENTYFOUR, "24 点", "四张牌算 24，中间结果可以是分数", "🎯", "题", false, true,

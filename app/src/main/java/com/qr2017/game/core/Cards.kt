@@ -20,9 +20,13 @@ object Cards {
 
     const val DECK_SIZE = 52
 
-    fun suit(c: Int): Int = c / 13
+    /** 两副牌（双牌接龙用）。牌号 0..103，高 52 位区分第一副/第二副。 */
+    const val DOUBLE_DECK_SIZE = 104
 
-    fun rank(c: Int): Int = c % 13 + 1
+    /** 花色。对 0..103 都成立（先按 52 取模，所以两副牌的同名牌花色一致）。 */
+    fun suit(c: Int): Int = (c % DECK_SIZE) / 13
+
+    fun rank(c: Int): Int = c % DECK_SIZE % 13 + 1
 
     fun isRed(c: Int): Boolean = suit(c) == 1 || suit(c) == 3
 
@@ -41,6 +45,20 @@ object Cards {
         val deck = build()
         var st = (seed.toLong() and 0x7FFFFFFFL)
         for (i in DECK_SIZE - 1 downTo 1) {
+            st = (st * 1103515245L + 12345L) and 0x7FFFFFFFL
+            val j = (st % (i + 1)).toInt()
+            val t = deck[i]
+            deck[i] = deck[j]
+            deck[j] = t
+        }
+        return deck
+    }
+
+    /** 两副牌（0..103），洗牌算法与 [shuffle] 同一条 LCG。 */
+    fun shuffleDouble(seed: Int): IntArray {
+        val deck = IntArray(DOUBLE_DECK_SIZE) { it }
+        var st = (seed.toLong() and 0x7FFFFFFFL)
+        for (i in DOUBLE_DECK_SIZE - 1 downTo 1) {
             st = (st * 1103515245L + 12345L) and 0x7FFFFFFFL
             val j = (st % (i + 1)).toInt()
             val t = deck[i]

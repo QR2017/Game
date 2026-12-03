@@ -184,6 +184,24 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
+            android:name=".pyramid.PyramidActivity"
+            android:exported="false"
+            android:label="@string/game_pyramid"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".golf.GolfActivity"
+            android:exported="false"
+            android:label="@string/game_golf"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".doubleklondike.DoubleKlondikeActivity"
+            android:exported="false"
+            android:label="@string/game_doubleklondike"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".twentyfour.TwentyFourActivity"
             android:exported="false"
             android:label="@string/game_twentyfour"
