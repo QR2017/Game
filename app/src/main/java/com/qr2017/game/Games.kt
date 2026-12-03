@@ -1065,7 +1065,7 @@ object Games {
             cat = Cat.PUZZLE
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.pipes.PipesActivity::class.java))
-        }
+        },
         Info(
             ID_JUMP, "跳一跳", "按住蓄力，松手跳到下一块", "🦘", "分", false, true,
             cat = Cat.ACTION
