@@ -76,6 +76,43 @@ class Mancala {
 
         /** 估值里的终局量级。 */
         private const val MATE = 100_000
+
+        // ---------- 棋盘几何（单位：格宽 cell） ----------
+        //
+        // **放在规则层不是审美问题**：View 在 JVM 单测里实例化不了（要 Context），
+        // 几何全写进 View 的私有 companion，画歪了测试也拦不住（中国跳棋踩过）。
+        // 这里定比例，View 只负责 乘 scale + 居中。
+
+        /** 大坑宽。曾经是屏宽的 14.5%，比小坑直径还宽 —— 两侧像两堵墙。 */
+        const val STORE_W_CELLS = 1.20f
+
+        /** 小坑半径。直径 0.92 格，坑与坑之间留 0.08 格。 */
+        const val PIT_R_CELLS = 0.46f
+
+        /** 托盘四周留白。 */
+        const val EDGE_CELLS = 0.16f
+
+        /** 大坑与小坑列之间的缝。 */
+        const val STORE_GAP_CELLS = 0.08f
+
+        /** 上下两排之间的空档下限（格）。曾经是「半个 View」，两排隔了 540px。 */
+        const val MID_CELLS = 0.66f
+
+        /**
+         * 空档上限。手机竖屏容器很高，允许两排拉开一点（托盘不至于细成一条），
+         * **但不能照图高无限拉开** —— 那正是「两排隔半屏」的另一个源头。
+         */
+        const val MID_MAX_CELLS = 1.50f
+
+        /** 托盘横向跨度（单位格）。6 个小坑各占 1 格，两头各一个大坑。 */
+        fun spanXCells(): Float =
+            PITS + 2 * STORE_W_CELLS + 2 * EDGE_CELLS + 2 * STORE_GAP_CELLS
+
+        /** 托盘纵向跨度：两排各 1 格 + 上下留白 + 中间空档。 */
+        fun spanYCells(mid: Float = MID_CELLS): Float = 2f + 2 * EDGE_CELLS + mid
+
+        /** 大坑高（= 托盘内高），单位格。 */
+        fun storeHCells(mid: Float = MID_CELLS): Float = spanYCells(mid) - 2 * EDGE_CELLS
     }
 
     /** 14 个坑的种子数。 */

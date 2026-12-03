@@ -324,4 +324,51 @@ class MancalaTest {
         repeat(6) { i -> sum += play(2, -1, 1000L + i) }
         assertTrue("困难档（P1）对着随机（P2）6 局总净胜应该为正，实际 $sum", sum > 0)
     }
+
+    /**
+     * 棋盘几何。
+     *
+     * 0.2.5 用户报「两侧的太大、中间的篮子又太小」：
+     * 大坑原来是屏宽 14.5%、和 View 等高，小坑半径只有 0.44 格。
+     *
+     * **这一类错误单测最容易漏**：View 在 JVM 里实例化不了，
+     * 所以几何必须能被规则层算出来、被断言看到。
+     */
+    @Test
+    fun `棋盘比例：大坑不应该比小坑宽出一大截`() {
+        val cell = 1f
+        val storeW = Mancala.STORE_W_CELLS * cell
+        val pitD = 2 * Mancala.PIT_R_CELLS * cell
+        assertTrue(
+            "大坑宽 $storeW 与小坑直径 $pitD 的比例应该 <= 1.75，实际 ${storeW / pitD}",
+            storeW / pitD <= 1.75f
+        )
+        assertTrue("大坑也不该比小坑还窄", storeW / pitD >= 1.2f)
+    }
+
+    @Test
+    fun `棋盘比例：小坑排得开，不重叠也不留大缝`() {
+        // 6 个坑各占一格，半径 0.46 格 → 直径 0.92 格，缝 0.08 格
+        val pitD = 2 * Mancala.PIT_R_CELLS
+        assertTrue("坑直径 $pitD 应该 < 1 格（相邻坑不粘连）", pitD < 1f)
+        assertTrue("坑直径 $pitD 应该 >= 0.8 格（否则看着又变小了）", pitD >= 0.8f)
+    }
+
+    @Test
+    fun `棋盘比例：两排之间不留半屏的黑洞`() {
+        val spanY = Mancala.spanYCells()
+        val mid = Mancala.MID_CELLS
+        assertTrue("中间空档下限 $mid 格不该超过一格", mid <= 1f)
+        assertTrue("中间空档上限 ${Mancala.MID_MAX_CELLS} 格不该超过 1.6 格",
+            Mancala.MID_MAX_CELLS <= 1.6f)
+        assertTrue("整个托盘高度 $spanY 应该是宽度的三分之一上下，实际 ${spanY / Mancala.spanXCells()}",
+            spanY / Mancala.spanXCells() < 0.42f)
+    }
+
+    @Test
+    fun `棋盘比例：横向跨度正好装下 6 个坑和两个大坑`() {
+        val expect = Mancala.PITS + 2 * Mancala.STORE_W_CELLS +
+            2 * Mancala.EDGE_CELLS + 2 * Mancala.STORE_GAP_CELLS
+        assertEquals(expect, Mancala.spanXCells(), 0.0001f)
+    }
 }
