@@ -119,6 +119,7 @@ class SpiderActivity : ThemedActivity() {
 
         view = SpiderView(this)
         view.onTap = { col, y -> onCol(col, y) }
+        view.onStockTap = { onDeal() }
         root.addView(
             FrameLayout(this).apply { addView(view) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
