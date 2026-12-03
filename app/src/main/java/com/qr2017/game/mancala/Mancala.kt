@@ -123,7 +123,14 @@ class Mancala {
         history.clear()
     }
 
-    fun storeOf(who: Int) = b[storeOf(who)]
+    /**
+     * 某一方大坑里的种子数。
+     *
+     * **不能叫 `storeOf`** —— 伴生对象里已经有一个 `storeOf` 返回下标，
+     * 同名的话成员函数会遮蔽它，`b[storeOf(who)]` 就变成调自己：
+     * 无限递归，Kotlin 还报"类型推断递归"（CI run 47065042754 正是这个）。
+     */
+    fun seedsIn(who: Int): Int = b[storeOf(who)]
 
     /** 某一方小坑里的种子总数。 */
     fun pitSeeds(who: Int) = pitOf(who).sumOf { b[it] }

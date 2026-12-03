@@ -282,8 +282,8 @@ class MancalaActivity : ThemedActivity() {
         view.invalidate()
         sp.edit().remove("board_$levelIndex").apply()
 
-        val s1 = game.storeOf(Mancala.P1)
-        val s2 = game.storeOf(Mancala.P2)
+        val s1 = game.seedsIn(Mancala.P1)
+        val s2 = game.seedsIn(Mancala.P2)
         val w = game.winner
 
         if (twoPlayer) {
@@ -304,8 +304,8 @@ class MancalaActivity : ThemedActivity() {
             return
         }
 
-        val mine = game.storeOf(playerSide)
-        val theirs = game.storeOf(aiSide)
+        val mine = game.seedsIn(playerSide)
+        val theirs = game.seedsIn(aiSide)
         if (w == playerSide) {
             fx.beep(Fx.Kind.SCORE)
             val margin = mine - theirs
@@ -356,8 +356,8 @@ class MancalaActivity : ThemedActivity() {
     }
 
     private fun refreshLabels() {
-        val s1 = game.storeOf(Mancala.P1)
-        val s2 = game.storeOf(Mancala.P2)
+        val s1 = game.seedsIn(Mancala.P1)
+        val s2 = game.seedsIn(Mancala.P2)
         if (twoPlayer) {
             tvStatus.text = when {
                 game.isOver && game.winner == Mancala.P1 -> "先手赢"
@@ -376,8 +376,8 @@ class MancalaActivity : ThemedActivity() {
                 game.turn == playerSide -> "轮到你"
                 else -> "AI 思考中…"
             }
-            val mine = game.storeOf(playerSide)
-            val theirs = game.storeOf(aiSide)
+            val mine = game.seedsIn(playerSide)
+            val theirs = game.seedsIn(aiSide)
             tvMoves.text = "你 $mine · AI $theirs"
             val best = prefs.best(boardKey(), lowerIsBetter = false)
             // 空榜返回 0；净胜 0（平局）不入榜（见 Records.qualifies），所以 <=0 就是没成绩
