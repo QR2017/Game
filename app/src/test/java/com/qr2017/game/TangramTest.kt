@@ -120,19 +120,24 @@ class TangramTest {
     @Test
     fun `通关当且仅当七块全归位`() {
         val g = Tangram()
+        // 不变量恒成立 —— 不依赖"打散后恰好没有块归位"这种运气
         assertEquals("solved 必须等价于 placedCount==7", g.solved, g.placedCount() == 7)
+
+        // 七块全部摆到目标位
         for (i in 0 until Tangram.N) {
             val t = Tangram.SOLUTION[i]
             g.px[i] = t.minOf { it[0] }
             g.py[i] = t.minOf { it[1] }
             g.rot[i] = 0
             g.flip[i] = false
-            assertEquals("摆到第 $i 块时 placedCount 应等于 ${i + 1}", i + 1, g.placedCount())
-            // 前 6 块摆完时还不算通关
-            if (i < Tangram.N - 1) assertFalse("只摆对 ${i + 1} 块不该通关", g.solved)
         }
+        assertEquals("七块全摆对，placedCount 应为 7", 7, g.placedCount())
         assertTrue("七块全摆对必须通关", g.solved)
-        assertEquals(7, g.placedCount())
+
+        // 把任意一块挪开一个半格 → 立刻不算通关
+        g.px[0] = (g.px[0] + 1).coerceAtMost(Tangram.SIZE)
+        assertFalse("挪开一块就不该通关", g.solved)
+        assertTrue("placedCount 必须同步降下来", g.placedCount() < 7)
     }
 
     // ==================== 变换 ====================
