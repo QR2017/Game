@@ -321,6 +321,12 @@ class GomokuLanActivity : ThemedActivity() {
             // 端口已开，界面在 startHost 里已经画好了
         }
 
+        override fun onPeerTrying() {
+            // 有人连进来了。开房那台手机原本对这个一无所知 ——
+            // 结果“对方试了但被卡住”和“对方根本没点”在屏幕上完全一样，没法查。
+            if (phase == Phase.HOST_WAIT) status.text = "对手正在连接…"
+        }
+
         override fun onReady(seat: Int) {
             this@GomokuLanActivity.seat = seat
             showPlay()

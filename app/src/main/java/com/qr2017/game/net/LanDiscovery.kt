@@ -58,7 +58,8 @@ class LanDiscovery(
             // MAGIC 端口 gameId
             if (part.size < 3) continue
             val ip = p.address?.hostAddress ?: continue
-            val room = Room(ip, part[2], "五子棋房间")
+            // 房间名按 gameId 翻译：报文里只带 id（越短越不容易被 AP 丢掉）
+            val room = Room(ip, part[2], gameName(part[2]))
             // 回调本来就是从读线程发出的；界面那边自己负责切主线程
             onFound(room)
         }
@@ -72,25 +73,37 @@ class LanDiscovery(
 
     companion object {
         /**
-         * 本机的局域网 IP（可能多个：Wi-Fi、热点、USB 共享）。
+         * 本机的局域网 IP（可能多个：Wi-Fi、热点、VPN、USB 共享）。
          *
          * 只保留**私有网段**的 IPv4 —— 公网地址对局域网联机毫无用处，
          * 而 `fe80::` 这类链路本地地址念给对方也没法用。
+         *
+         * **顺序有意义**：`wlan`/`ap` 开头的网卡排在最前。
+         * 以前是直接按枚举顺序取，装了 VPN 或开着热点的手机上
+         * 会先把 `10.x` 的 VPN 地址当成本机 IP 摆出来，
+         * 对方照着输当然连不上 —— 而且这个错完全无声无息。
          */
         fun localAddresses(): List<String> {
-            val out = ArrayList<String>()
+            val ranked = ArrayList<Pair<Int, String>>()
             try {
                 for (nif in NetworkInterface.getNetworkInterfaces()) {
                     if (!nif.isUp || nif.isLoopback) continue
+                    val n = nif.name.lowercase()
+                    // 0 = 无线/热点（最可能是对的），2 = 隧道类（VPN，基本不该给用户看），其余 1
+                    val rank = when {
+                        n.startsWith("wlan") || n.startsWith("ap") || n.startsWith("softap") -> 0
+                        n.startsWith("tun") || n.startsWith("ppp") || n.startsWith("rmnet") -> 2
+                        else -> 1
+                    }
                     for (a in nif.inetAddresses) {
                         val ip = a.hostAddress ?: continue
                         if (ip.contains(':')) continue
-                        if (isPrivate(ip)) out.add(ip)
+                        if (isPrivate(ip)) ranked.add(rank to ip)
                     }
                 }
             } catch (_: Exception) {
             }
-            return out.distinct()
+            return ranked.sortedBy { it.first }.map { it.second }.distinct()
         }
 
         private fun isPrivate(ip: String): Boolean {
@@ -106,7 +119,21 @@ class LanDiscovery(
             }
         }
 
-        /** 本机 IP，拿不到返回 null（提示用户看系统设置）。 */
+        /** 本机 IP，优先 Wi-Fi。拿不到返回 null（提示用户看系统设置）。 */
         fun bestLocalAddress(): String? = localAddresses().firstOrNull()
+
+        /**
+         * gameId → 给用户看的名字。
+         *
+         * 0.2.13 只有五子棋时这里是写死的 `"五子棋房间"`，
+         * 再接第二个游戏就会把黑白棋的房间也标成五子棋 ——
+         * 两人看着同一个名字点进去，结果是 BYE「游戏不一致」。
+         */
+        fun gameName(id: String): String = when (id) {
+            "gomoku" -> "五子棋"
+            "othello" -> "黑白棋"
+            "connect4" -> "四子棋"
+            else -> id
+        }
     }
 }

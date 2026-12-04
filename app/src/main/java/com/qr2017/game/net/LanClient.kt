@@ -42,33 +42,82 @@ class LanClient(
     }
 
     private fun run() {
-        val s = Socket()
-        try {
-            // 4 秒够扫一遍常见家用网络了；再长就是对方根本没开房间
-            s.connect(InetSocketAddress(host, LanProto.PORT), 4000)
-        } catch (e: Exception) {
-            post { listener.onError("连不上 $host：${e.message ?: "超时"}") }
+        // 连不上时重试一次：Wi-Fi 刚切换、对方刚点「开房」的前一秒，
+        // 第一次被拒很常见，直接报错会让人以为“坏了”
+        var last: Exception? = null
+        var s: Socket? = null
+        for (attempt in 0 until 2) {
+            // **每次都要新建 Socket。**
+            // 用过的 Socket 失败后状态已经废了，拿它再 connect() 会直接抛
+            // “already connected / closed”，重试就成了假动作。
+            val sock = Socket()
+            try {
+                sock.connect(InetSocketAddress(host, LanProto.PORT), 4000)
+                s = sock
+                last = null
+                break
+            } catch (e: Exception) {
+                last = e
+                try { sock.close() } catch (_: Exception) {}
+                // 只有“超时/无法到达”值得重试；端口被拒重试也无用（对方根本没监听）
+                if (e is java.net.ConnectException) break
+                try { Thread.sleep(300) } catch (_: InterruptedException) { break }
+            }
+        }
+        val connected = s
+        if (connected == null) {
+            val e = last ?: Exception("未知")
+            // **失败原因必须区分**，否则只会看到一个干巴巴的「连不上」：
+            // - ConnectException(refused) = 对方端口没开：房间页已经退出，或对方是旧版本
+            // - SocketTimeoutException = 包发出去了没人应：**AP 隔离**或防火墙，最常见
+            // - NoRouteToHost / Unreachable = 手机不在同一个子网（双频路由常见）
+            // - UnknownHostException = 显示的 IP 不是合法地址（IPv6 混进来的典型症状）
+            val kind = when (e) {
+                is java.net.ConnectException -> "对方没有开房间（端口被拒）"
+                is java.net.SocketTimeoutException -> "连不通：多半是路由器开了 AP 隔离，或两台不在同一子网"
+                is java.net.NoRouteToHostException -> "两台手机不在同一个网络里"
+                is java.net.UnknownHostException -> "地址格式不对：$host"
+                else -> e.javaClass.simpleName + ": " + (e.message ?: "未知")
+            }
+            post { listener.onError("连不上 $host —— $kind") }
             return
         }
-        socket = s
+        socket = connected
+        // 小包不用等 Nagle 攒够一车：一步棋就十几个字节，攒起来只会平白多几十毫秒
+        runCatching { connected.tcpNoDelay = true }
 
         val reader: BufferedReader
         try {
-            writer = BufferedWriter(OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8))
-            reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
+            // 连上之后也给个读超时。
+            // 不给的话，对方接受了连接却一句不说（比如它那边崩在握手前），
+            // 客户端会永远停在「正在连接…」—— 这种「什么都不发生」比报错难查一百倍。
+            connected.soTimeout = 10_000
+            writer = BufferedWriter(OutputStreamWriter(connected.getOutputStream(), Charsets.UTF_8))
+            reader = BufferedReader(InputStreamReader(connected.getInputStream(), Charsets.UTF_8))
         } catch (e: Exception) {
-            post { listener.onError("连接建立失败") }
+            post { listener.onError("连接建立失败：${e.javaClass.simpleName}") }
+            try { connected.close() } catch (_: Exception) {}
             return
         }
 
         send(LanProto.Msg.Hello(LanProto.VERSION, adapter.gameId))
 
+        // 收到第一条真正的应答就把读超时撤掉：对局中的空档可能是几分钟
+        var greeted = false
         try {
             while (!closed) {
                 val line = reader.readLine() ?: break
                 val m = LanProto.parse(line) ?: continue
+                if (!greeted && (m is LanProto.Msg.Welcome || m is LanProto.Msg.Full || m is LanProto.Msg.Bye)) {
+                    greeted = true
+                    runCatching { connected.soTimeout = 0 }
+                }
                 post { handle(m) }
             }
+        } catch (e: java.net.SocketTimeoutException) {
+            // 握手期超时 ⇒ 对方没应答，说清楚是「没回应」而不是「断了」
+            post { listener.onError("对方没有应答（10 秒）—— 确认对方还停在等待页面") }
+            return
         } catch (_: Exception) {
         }
 
@@ -127,6 +176,9 @@ class LanClient(
         }
         send(LanProto.Msg.Move(token))
     }
+
+    /** 握手完成没：拿到座位算真连上了。给测试和界面状态判断用。 */
+    fun hasSeat(): Boolean = seat >= 0
 
     private fun send(m: LanProto.Msg) {
         val line = LanProto.encode(m)

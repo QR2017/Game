@@ -63,25 +63,49 @@ class LanHost(
 
     override fun start() {
         Thread({ acceptLoop() }, "lan-host-accept").apply { isDaemon = true }.start()
-        Thread({ broadcastLoop() }, "lan-host-udp").apply { isDaemon = true }.start()
     }
 
     private fun acceptLoop() {
         val ss: ServerSocket
         try {
-            ss = ServerSocket(LanProto.PORT)
+            // 显式开 SO_REUSEADDR：上一局退出后系统还要把端口挂一会儿（TIME_WAIT），
+            // 不重用的话「退出房间再马上开一个」会直接 BindException。
+            ss = ServerSocket().apply {
+                reuseAddress = true
+                bind(java.net.InetSocketAddress(LanProto.PORT))
+            }
         } catch (e: Exception) {
-            post { listener.onError("端口 ${LanProto.PORT} 打不开：${e.message ?: "未知原因"}") }
+            // **绝不能把广播留在这时候开着。**
+            //
+            // 原来 start() 是「同时起监听线程和广播线程」：监听失败了它自己 return，
+            // 广播却照发不误 —— 表现就是「对方能搜到房间，但怎么也进不去」。
+            // 而且监听失败的错误只弹在开房那台手机上，对面什么都看不到。
+            // 现在：先绑端口，绑成功才开广播。
+            val why = when (e) {
+                is java.net.BindException -> "端口 ${LanProto.PORT} 被占用（可能上个房间还没退干净）"
+                else -> "端口 ${LanProto.PORT} 打不开：${e.message ?: e.javaClass.simpleName}"
+            }
+            post { listener.onError(why) }
             return
         }
         server = ss
+        Thread({ broadcastLoop() }, "lan-host-udp").apply { isDaemon = true }.start()
         post { listener.onWaiting() }
 
         while (!closed) {
             val s = try {
                 ss.accept()
             } catch (e: Exception) {
-                break
+                // **被关掉（close/Activity 退出）才是真结束，其余一律接着等。**
+                //
+                // 原来这里一句 `break` 就走人：广播线程还在跑，房间名单里永远
+                // 挂着这个房间，但监听已经死了 —— 对面看到房间、点进去连不上，
+                // 和用户遇到的现象一模一样。而 accept 偶尔抽一下（被信号打断、
+                // 瞬时 fd 耗尽）并不代表房间该关。
+                if (closed) break
+                post { listener.onError("监听出了点问题，正在恢复") }
+                try { Thread.sleep(200) } catch (_: InterruptedException) { break }
+                continue
             }
             // 已经有对手了（或者刚有人占了位在握手）→ 回 FULL 就关，
             // 别让第三个人以为连上了
@@ -96,6 +120,9 @@ class LanHost(
                 continue
             }
             peer = s
+            // 有人连进来就告诉界面：否则开房那台完全不知道对面试过，
+            // “他没连上”和“他根本没点”在屏幕上长得一模一样
+            post { listener.onPeerTrying() }
             Thread({ serve(s) }, "lan-host-peer").apply { isDaemon = true }.start()
         }
     }
@@ -104,7 +131,13 @@ class LanHost(
         val reader = try {
             BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
         } catch (e: Exception) {
+            // **必须放座位再 return。**
+            //
+            // 这里漏了释放的话，slot 会永远停在 true，之后的每一次连接
+            // 都会在 acceptLoop 里被当成“已有人”而回 FULL —— 表现是
+            // “房间一直能搜到，但谁都进不去，只能重开 App”。
             post { listener.onError("连接建立失败") }
+            dropPeer(null)
             return
         }
 
@@ -240,16 +273,21 @@ class LanHost(
     private fun send(m: LanProto.Msg) {
         val line = LanProto.encode(m)
         synchronized(writeLock) {
-            val w = writer ?: run {
-                // 第一条消息时 writer 还没建（要等 socket 的 outputStream 可用）
-                val out = peer?.getOutputStream() ?: return
-                BufferedWriter(OutputStreamWriter(out, Charsets.UTF_8)).also { writer = it }
-            }
             try {
+                val w = writer ?: run {
+                    // 第一条消息时 writer 还没建（要等 socket 的 outputStream 可用）
+                    val out = peer?.getOutputStream() ?: return
+                    BufferedWriter(OutputStreamWriter(out, Charsets.UTF_8)).also { writer = it }
+                }
                 w.write(line + "\n")
                 w.flush()
-            } catch (e: Exception) {
-                // 写失败就是对方没了，交给读线程去报 onPeerLeft，这里不重复报
+            } catch (_: Exception) {
+                // 写失败就是对方没了，交给读线程去报 onPeerLeft。
+                //
+                // **try 必须连 getOutputStream() 一起包住。**
+                // 它本身就会抛 IOException（对方 RST、socket 已关），
+                // 而 send 是在主线程的 `post { handle(m) }` 里调的 ——
+                // 漏在外面就是直接崩 App，而且恰好崩在「对方刚走」这个最常发生的时刻。
             }
         }
     }
@@ -262,6 +300,7 @@ class LanHost(
         }
         udp = sock
         val payload = "${LanProto.DISCOVERY_MAGIC} ${LanProto.PORT} ${adapter.gameId}".toByteArray()
+        // 报文里不放房间名：越短越不容易被 AP 丢掉，游戏名由接收方按 gameId 翻译。
         // **不能写 `while (!closed && !peerReady)`**：
         // 一旦有了对手广播就永久停了，对手走了之后这个房间再也搜不到 ——
         // 表现是「第一局能玩，结束后对方在列表里找不到我了」。
