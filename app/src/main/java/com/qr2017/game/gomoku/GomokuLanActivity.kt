@@ -198,10 +198,16 @@ class GomokuLanActivity : ThemedActivity() {
         })
 
         val seen = HashSet<String>()
-        discovery = LanDiscovery(post) { room ->
-            if (!seen.add(room.address)) return@LanDiscovery
-            hint.text = "点一个房间加入"
-            listBox.addView(bigBtn("${room.name}  ${room.address}") { join(room.address) })
+        discovery = LanDiscovery { room ->
+            // 发现回调是**读线程**发出的（UDP 收包线程），
+            // 这里要改 View，必须先切回主线程
+            post {
+                // 同一台主机一秒广播一次，不筛就是个疯狂增长的列表
+                if (seen.add(room.address)) {
+                    hint.text = "点一个房间加入"
+                    listBox.addView(bigBtn("${room.name}  ${room.address}") { join(room.address) })
+                }
+            }
         }.also { it.start() }
 
         panel.addView(bigBtn("手动输入 IP") { askIp() })

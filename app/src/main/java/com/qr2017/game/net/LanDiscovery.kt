@@ -19,7 +19,6 @@ import java.net.NetworkInterface
  * 并且发现列表为空时要把 IP 显示出来让人能念给对方。
  */
 class LanDiscovery(
-    private val post: (Runnable) -> Unit,
     private val onFound: (Room) -> Unit
 ) {
 
@@ -60,7 +59,8 @@ class LanDiscovery(
             if (part.size < 3) continue
             val ip = p.address?.hostAddress ?: continue
             val room = Room(ip, part[2], "五子棋房间")
-            post { onFound(room) }
+            // 回调本来就是从读线程发出的；界面那边自己负责切主线程
+            onFound(room)
         }
     }
 
