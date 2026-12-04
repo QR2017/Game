@@ -239,7 +239,13 @@ class LanHost(
                 // 两边必然不一致。所以一律以主机为准：先把当前棋类告诉它，
                 // 再给座位和局面。
                 peerReady = true
-                send(LanProto.Msg.Game(adapter.gameId))
+                // **只在游戏不一致时才发 GAME。**
+                //
+                // 无条件发的话，客户端会把手里那个 adapter 丢掉重建 ——
+                // 明明两边都是五子棋，却平白重建一次规则层，
+                // 还让“调用方持有的引用”和“会话内部持有的引用”变成两个对象
+                // （CI run 47363212567 的 `客户端局面没跟上` 就是这么来的）。
+                if (m.gameId != adapter.gameId) send(LanProto.Msg.Game(adapter.gameId))
                 send(LanProto.Msg.Welcome(1))
                 send(LanProto.Msg.Sync(tokens))
                 listener.onDiag("已回应握手，对手应该进来了")

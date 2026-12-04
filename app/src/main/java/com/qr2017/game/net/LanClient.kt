@@ -203,6 +203,10 @@ class LanClient(
              * 那样画面走了一步而校验层不知道。
              */
             is LanProto.Msg.Game -> {
+                // 已经是这个游戏了就别重建：
+                // 换掉实例会让调用方（界面 / 测试）持有的引用变成旧的，
+                // 那种「明明落子了但棋盘没变」最难查。
+                if (m.gameId == adapter.gameId) return
                 val next = LanBoards.byId(m.gameId)
                 if (next == null) {
                     listener.onError("对方换成了不认识的游戏（${m.gameId}）")
