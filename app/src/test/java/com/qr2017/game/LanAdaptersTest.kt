@@ -131,8 +131,11 @@ class LanAdaptersTest {
         val a = AtaxxLanAdapter()
         assertTrue(a.isMyTurn(0))
         assertFalse(a.isMyTurn(1))
-        // 同化棋会把走不了的一方「过」掉，turn 留在原处 —— 同样不能用奇偶
-        a.game.turn = Ataxx.P2
+        // `Ataxx.turn` 是 private set（外部不该凭空改局面），所以这里
+        // 用**真实走一步**来达成换手 —— 这也更接近线上实际路径。
+        val mv = a.game.movesFor(Ataxx.P1).first()
+        assertTrue("合法走法应能落子", a.play("${mv[0]},${mv[1]}"))
+        assertEquals("走完该换手", Ataxx.P2, a.game.turn)
         assertFalse(a.isMyTurn(0))
         assertTrue(a.isMyTurn(1))
     }
