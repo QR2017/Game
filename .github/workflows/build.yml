@@ -91,14 +91,19 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon :app:testDebugUnitTest 2>&1 | tee test.log
 
-      # 同时打 debug 和 release。
-      # debug 留着是因为它 `debuggable=true`，抓 logcat、看崩溃栈方便；
-      # release 是给人日常装的那个包（体积小一点，没有调试标志）。
-      # 两个变体签的是同一把钥匙，所以可以互相覆盖安装。
-      - name: Build APKs
+      # 只打 release（0.2.13 用户要求去掉 debug）。
+      #
+      # 原来两个都打：debug 用来抓 logcat。但 debug 包也是同一把钥匙签的，
+      # 装上去和 release 没有功能差别，只是多了 debuggable 标志 ——
+      # 每轮多花约 1.5 分钟编译一个平时没人装的包，不值。
+      # 真要抓日志时，本地或手动 workflow_dispatch 单独跑一次 assembleDebug 就行。
+      #
+      # 注意 `:app:testDebugUnitTest` 那一步仍然要保留：单元测试跑在 debug 变体上，
+      # 和成不生成 debug APK 是两件事，别顺手把它也删了。
+      - name: Build APK
         run: |
           set -o pipefail
-          ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease 2>&1 | tee build.log
+          ./gradlew --no-daemon :app:assembleRelease 2>&1 | tee build.log
 
       - name: Resolve version and collect APK
         id: stage
@@ -111,12 +116,9 @@ jobs:
           CODE="$(grep -oE 'versionCode = [0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')"
           mkdir -p artifacts
           # 英文文件名：中文名在部分手机文件管理器和飞书里会被转义/丢字
-          OUT_DEBUG="Game-${VER}-${CODE}-debug.apk"
           OUT_RELEASE="Game-${VER}-${CODE}-release.apk"
-          cp "app/build/outputs/apk/debug/app-debug.apk" "artifacts/$OUT_DEBUG"
           cp "app/build/outputs/apk/release/app-release.apk" "artifacts/$OUT_RELEASE"
           echo "APK_NAME=$OUT_RELEASE" >> "$GITHUB_ENV"
-          echo "APK_DEBUG=$OUT_DEBUG" >> "$GITHUB_ENV"
           echo "APK_RELEASE=$OUT_RELEASE" >> "$GITHUB_ENV"
           echo "APK_VER=$VER" >> "$GITHUB_ENV"
           echo "APK_CODE=$CODE" >> "$GITHUB_ENV"
@@ -146,13 +148,10 @@ jobs:
           CODE="$(grep -oE 'versionCode = [0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')"
           echo "  VER=$VER CODE=$CODE"
           echo "[2/5] 找 APK"
-          # 两个包都要：release 是日常装的，debug 留着抓日志
           APK_REL="artifacts/Game-${VER}-${CODE}-release.apk"
-          APK_DBG="artifacts/Game-${VER}-${CODE}-debug.apk"
-          echo "  期望 $APK_REL / $APK_DBG"
+          echo "  期望 $APK_REL"
           ls -lh artifacts || echo "  (artifacts 不存在)"
           test -f "$APK_REL" || { echo "::error::APK not found: $APK_REL"; exit 1; }
-          test -f "$APK_DBG" || { echo "::error::APK not found: $APK_DBG"; exit 1; }
           echo "[3/5] 算 tag"
           TAG="v${VER}-${CODE}"
           echo "  TAG=$TAG"
@@ -165,9 +164,11 @@ jobs:
             echo "  $TAG 已存在，先删再建"
             gh release delete "$TAG" -y --cleanup-tag
           fi
-          NOTES="$(printf '两个包，签同一把钥匙，可互相覆盖安装：\n- %s —— 日常安装用这个\n- %s —— 带调试标志，抓日志用\n\n不联网、不申请任何权限。\n\ncommit: %s' \
-            "$(basename "$APK_REL")" "$(basename "$APK_DBG")" "${GITHUB_SHA}")"
-          gh release create "$TAG" "$APK_REL" "$APK_DBG" \
+          # 说明里不能再写「不联网、不申请任何权限」——
+          # 0.2.13 为了局域网对战要了 INTERNET，那句话已经是假的了。
+          NOTES="$(printf '安装包：%s\n\n不用登录、没有广告；只有「局域网对战」会在同一 Wi-Fi 内互发数据。\n\ncommit: %s' \
+            "$(basename "$APK_REL")" "${GITHUB_SHA}")"
+          gh release create "$TAG" "$APK_REL" \
             --title "小游戏 ${VER} (${CODE})" \
             --notes "$NOTES"
           echo "released: $TAG"

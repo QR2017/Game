@@ -236,6 +236,16 @@ class HomeActivity : ThemedActivity() {
         // 现在准确的卖点是：不登录、没有广告、只有同一 Wi-Fi 内互发数据。
         body.addView(sub("不用登录 · 没有广告 · 装完就能玩"))
 
+        // ---- 局域网对战（固定横幅） ----
+        //
+        // 0.2.13 第一版把它当成普通游戏塞进「对弈」分类末尾 —— 实际根本看不见：
+        // 那个分类有 14 个游戏、默认只露前 2 个，得先展开再滑到底才找得到。
+        // 用户的原话是「没看到有房间入口」。
+        //
+        // 所以它不参与分类，单独做一条横幅放在最上面。它也确实不是"一个游戏"：
+        // 是另一种对手，跟「跟 AI 下」不是一个层级的东西，混在棋类列表里本来就不对。
+        body.addView(lanBanner(), topMargin(dp(12)))
+
         // ---- 置顶 ----
         val pinnedGames = Games.all.filter { prefs.isPinned(it.id) && it.ready }
         if (pinnedGames.isNotEmpty()) {
@@ -255,7 +265,8 @@ class HomeActivity : ThemedActivity() {
 
         // ---- 分类 ----
         for (cat in Games.Cat.entries) {
-            val list = Games.all.filter { it.cat == cat }
+            // 联机入口已在最上面单独立了横幅，这里再列一次就重复了
+            val list = Games.all.filter { it.cat == cat && it.id != Games.ID_LAN }
             if (list.isEmpty()) continue
 
             val open = !collapsedCats.contains(cat)
@@ -808,6 +819,53 @@ class HomeActivity : ThemedActivity() {
         textSize = 12f
         typeface = Typeface.DEFAULT_BOLD
         setPadding(0, dp(4), 0, dp(8))
+    }
+
+    /**
+     * 局域网对战入口横幅。
+     *
+     * 为什么单独做一条而不是复用 [gameCard]：
+     * 卡片的信息结构是「图标 / 名字 / 一行描述 / 右侧成绩」，联机入口没有成绩，
+     * 硬套会在右边留一块空。而且这条要的是"一眼看见"，配色和高度都得跟普通卡不同。
+     */
+    private fun lanBanner(): View {
+        val g = Games.byId(Games.ID_LAN) ?: return View(this)
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Palette.p("#2A2440"))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            isClickable = true
+            setOnClickListener {
+                prefs.touchRecent(g.id)
+                g.open?.invoke(this@HomeActivity)
+            }
+            addView(TextView(this@HomeActivity).apply {
+                text = g.emoji
+                textSize = 22f
+            })
+            addView(LinearLayout(this@HomeActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), 0, 0, 0)
+                addView(TextView(this@HomeActivity).apply {
+                    text = g.name
+                    setTextColor(Palette.p("#F2F1F5"))
+                    textSize = 16f
+                    typeface = Typeface.DEFAULT_BOLD
+                })
+                addView(TextView(this@HomeActivity).apply {
+                    text = "同一个 Wi-Fi · 两人对战"
+                    setTextColor(Palette.p("#9A98A6"))
+                    textSize = 12f
+                    setPadding(0, dp(2), 0, 0)
+                })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(TextView(this@HomeActivity).apply {
+                text = "进 ›"
+                setTextColor(Palette.p("#EDC22E"))
+                textSize = 14f
+            })
+        }
     }
 
     private fun sub(t: String): TextView = TextView(this).apply {
