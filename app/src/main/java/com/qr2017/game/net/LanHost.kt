@@ -9,6 +9,8 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * 局域网对局的**主机**（开房间的那一头）。自己永远坐 0 号位（先手）。
@@ -39,7 +41,26 @@ class LanHost(
     /** 只有主线程会动这个列表。 */
     private val tokens = ArrayList<String>()
 
-    private val writeLock = Any()
+    /**
+     * 所有出站写都在这一条线程上做，**主线程只负责排队**。
+     *
+     * 为什么非这样不可：
+     *
+     * Android 会禁止在主线程做网络 I/O（`NetworkOnMainThreadException`）。
+     * 而握手回包原来是在主线程的 `handle()` 里直接写的 ——
+     * 真机上那次写会抛异常，又被 `send()` 里的 `catch (_: Exception)`
+     * 静默吞掉。结果就是：开房那边本地状态照常推进（看起来一切正常），
+     * 加入那边永远等不到 `WELCOME`，10 秒后报「对方没有应答」。
+     *
+     * **JVM 回环测试测不出来**：测试里 `post` 是普通线程，不是 Android 主线程，
+     * 根本没有这个限制。所以 837 条测试全绿，真机依然连不上。
+     */
+    private val writeExec = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "lan-host-write").apply { isDaemon = true }
+    }
+
+    /** 只在写线程上访问，不要在主线程读它。 */
+    @Volatile
     private var writer: BufferedWriter? = null
 
     private var server: ServerSocket? = null
@@ -123,6 +144,7 @@ class LanHost(
             // 有人连进来就告诉界面：否则开房那台完全不知道对面试过，
             // “他没连上”和“他根本没点”在屏幕上长得一模一样
             post { listener.onPeerTrying() }
+            post { listener.onDiag("有设备连进来了") }
             Thread({ serve(s) }, "lan-host-peer").apply { isDaemon = true }.start()
         }
     }
@@ -163,6 +185,7 @@ class LanHost(
                     handshaken = true
                     // 握手成功后取消读超时，正常对局的空档不该被判定为断线
                     runCatching { s.soTimeout = 0 }
+                    post { listener.onDiag("收到握手请求") }
                 }
                 post { handle(m) }
             }
@@ -182,7 +205,8 @@ class LanHost(
         if (closed) return
         slot.set(false)
         peer = null
-        synchronized(writeLock) { writer = null }
+        // writer 只在写线程上碰，重置也丢给它 —— 否则两条线程同时改这个字段
+        try { writeExec.execute { writer = null } } catch (_: Exception) {}
         post {
             val wasReady = peerReady
             peerReady = false
@@ -207,6 +231,7 @@ class LanHost(
                 peerReady = true
                 send(LanProto.Msg.Welcome(1))
                 send(LanProto.Msg.Sync(tokens))
+                listener.onDiag("已回应握手，对手应该进来了")
                 listener.onReady(0)
                 listener.onSync(tokens)
             }
@@ -272,23 +297,27 @@ class LanHost(
 
     private fun send(m: LanProto.Msg) {
         val line = LanProto.encode(m)
-        synchronized(writeLock) {
-            try {
-                val w = writer ?: run {
-                    // 第一条消息时 writer 还没建（要等 socket 的 outputStream 可用）
-                    val out = peer?.getOutputStream() ?: return
-                    BufferedWriter(OutputStreamWriter(out, Charsets.UTF_8)).also { writer = it }
+        // peer 随时可能被换掉/置空，先抓一份；真正写的时候再确认还是同一个
+        val target = peer ?: return
+        try {
+            writeExec.execute {
+                if (target !== peer) return@execute
+                try {
+                    val w = writer ?: BufferedWriter(
+                        OutputStreamWriter(target.getOutputStream(), Charsets.UTF_8)
+                    ).also { writer = it }
+                    w.write(line + "\n")
+                    w.flush()
+                } catch (_: Exception) {
+                    // 写失败就是对方没了，交给读线程去报 onPeerLeft。
+                    //
+                    // 注意：这里吞异常是对的（对方断线很常见），
+                    // 但**绝不能因此把写动作留在主线程** —— 那会吞掉
+                    // NetworkOnMainThreadException，变成“看起来发成功了，其实一条没出去”。
                 }
-                w.write(line + "\n")
-                w.flush()
-            } catch (_: Exception) {
-                // 写失败就是对方没了，交给读线程去报 onPeerLeft。
-                //
-                // **try 必须连 getOutputStream() 一起包住。**
-                // 它本身就会抛 IOException（对方 RST、socket 已关），
-                // 而 send 是在主线程的 `post { handle(m) }` 里调的 ——
-                // 漏在外面就是直接崩 App，而且恰好崩在「对方刚走」这个最常发生的时刻。
             }
+        } catch (_: Exception) {
+            // 线程池已关（房间已经结束），丢弃即可
         }
     }
 
@@ -325,8 +354,13 @@ class LanHost(
 
     override fun close() {
         if (closed) return
+        val wasReady = peerReady
         closed = true
-        if (peerReady) send(LanProto.Msg.Bye("主机关闭了房间"))
+        // 先把 Bye 排进去，再给写线程一点时间发完，最后才关 socket。
+        // 顺序反了的话对方收不到「我退了」，会一直等到读超时。
+        if (wasReady) send(LanProto.Msg.Bye("主机关闭了房间"))
+        writeExec.shutdown()
+        try { writeExec.awaitTermination(300, TimeUnit.MILLISECONDS) } catch (_: Exception) {}
         try { peer?.close() } catch (_: Exception) {}
         try { server?.close() } catch (_: Exception) {}
         try { udp?.close() } catch (_: Exception) {}

@@ -6,6 +6,8 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * 局域网对局的**客机**（加入房间的那一头）。座位由主机分配。
@@ -26,9 +28,27 @@ class LanClient(
     private val listener: LanSession.Listener
 ) : LanSession {
 
-    private val writeLock = Any()
-    private var socket: Socket? = null
+    /**
+     * 出站写专用线程。**跟 [LanHost] 同一个理由**：
+     *
+     * `sendMove()` 是用户点击触发的（主线程），Android 不允许在主线程做网络 I/O。
+     * 原来直接写 → 抛 `NetworkOnMainThreadException` → 被 `catch` 吞掉，
+     * 表现为「点了棋但对方没反应」，而且一点提示都没有。
+     */
+    private val writeExec = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "lan-client-write").apply { isDaemon = true }
+    }
+
+    /** 只在写线程/初始化时赋值。
+     *
+     * **必须 volatile**：它在读线程（run）里赋值、在写线程（writeExec）里读，
+     * 普通字段的跨线程可见性没保证 —— 写线程可能长期看到 null，
+     * 然后所有 send 都默默 return。这种 bug 概率很低但一旦发生就是「什么都没发」。
+     */
+    @Volatile
     private var writer: BufferedWriter? = null
+
+    private var socket: Socket? = null
 
     /** 主机分配的座位。0 先手 / 1 后手。握手前是 -1。 */
     @Volatile
@@ -85,6 +105,7 @@ class LanClient(
         socket = connected
         // 小包不用等 Nagle 攒够一车：一步棋就十几个字节，攒起来只会平白多几十毫秒
         runCatching { connected.tcpNoDelay = true }
+        post { listener.onDiag("已连上 $host，发送握手…") }
 
         val reader: BufferedReader
         try {
@@ -134,6 +155,7 @@ class LanClient(
         when (m) {
             is LanProto.Msg.Welcome -> {
                 seat = m.seat
+                listener.onDiag("握手完成，座位 ${m.seat}")
                 listener.onReady(m.seat)
             }
 
@@ -182,20 +204,30 @@ class LanClient(
 
     private fun send(m: LanProto.Msg) {
         val line = LanProto.encode(m)
-        synchronized(writeLock) {
-            val w = writer ?: return
-            try {
-                w.write(line + "\n")
-                w.flush()
-            } catch (_: Exception) {
+        try {
+            // 一定要移到写线程：主线程写 socket 在真机上直接抛异常
+            writeExec.execute {
+                try {
+                    val w = writer ?: return@execute
+                    w.write(line + "\n")
+                    w.flush()
+                } catch (_: Exception) {
+                    // 对方没了。交给读线程报 onPeerLeft，这里不重复报
+                }
             }
+        } catch (_: Exception) {
+            // 线程池已关，丢弃
         }
     }
 
     override fun close() {
         if (closed) return
         closed = true
+        // Bye 要先排队、给它时间发出去，然后才关 socket —— 否则对方只会看到
+        // 一条断开的连接，还以为是我这边崩了
         if (seat >= 0) send(LanProto.Msg.Bye("我退出了"))
+        writeExec.shutdown()
+        try { writeExec.awaitTermination(300, TimeUnit.MILLISECONDS) } catch (_: Exception) {}
         try { socket?.close() } catch (_: Exception) {}
     }
 }

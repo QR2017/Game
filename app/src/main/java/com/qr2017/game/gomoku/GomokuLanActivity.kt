@@ -62,6 +62,18 @@ class GomokuLanActivity : ThemedActivity() {
 
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
+    /**
+     * 连线诊断条（常驻底部）。
+     *
+     * 为什么要有它：局域网失败时，"没收到连接"、"收到但不回握手"、
+     * "回了但对方没收到" 三种在界面上完全一样。没有这一栏，
+     * 用户只能报「进不去」，我就只能猜 —— 而猜错过两次了。
+     *
+     * 它不进 panel，所以切阶段（panel.removeAllViews）不会被清掉。
+     */
+    private lateinit var diag: TextView
+    /** 只保留最近几条，避免越滚越长把界面顶掉。 */
+    private val diagLines = ArrayDeque<String>()
     private lateinit var boardBox: FrameLayout
     private lateinit var view: GomokuView
     private lateinit var panel: LinearLayout
@@ -106,6 +118,17 @@ class GomokuLanActivity : ThemedActivity() {
             visibility = View.GONE
         }
         root.addView(boardBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // 诊断条放在最底下，不进 panel —— 切阶段时 panel 会清空，它要一直在
+        diag = TextView(this).apply {
+            setTextColor(Palette.p("#6E6C7A"))
+            textSize = 11f
+            setPadding(dp(14), dp(6), dp(14), dp(8))
+            visibility = View.GONE
+        }
+        root.addView(diag, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -325,6 +348,15 @@ class GomokuLanActivity : ThemedActivity() {
             // 有人连进来了。开房那台手机原本对这个一无所知 ——
             // 结果“对方试了但被卡住”和“对方根本没点”在屏幕上完全一样，没法查。
             if (phase == Phase.HOST_WAIT) status.text = "对手正在连接…"
+        }
+
+        override fun onDiag(message: String) {
+            if (isFinishing || isDestroyed) return
+            // 只留最近 3 条：屏幕底部这块地方是借来的，不能把按钮挤出去
+            diagLines.addLast(message)
+            while (diagLines.size > 3) diagLines.removeFirst()
+            diag.text = diagLines.joinToString("\n")
+            diag.visibility = View.VISIBLE
         }
 
         override fun onReady(seat: Int) {
