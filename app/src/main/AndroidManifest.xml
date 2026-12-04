@@ -114,6 +114,31 @@
             android:label="@string/game_lan"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
+        <!-- 联机选游戏页。四个对局各一个 Activity，都从这里进。 -->
+        <activity
+            android:name=".net.LanPickerActivity"
+            android:exported="false"
+            android:label="@string/game_lan"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".othello.OthelloLanActivity"
+            android:exported="false"
+            android:label="@string/game_othello"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".connect4.Connect4LanActivity"
+            android:exported="false"
+            android:label="@string/game_connect4"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".ataxx.AtaxxLanActivity"
+            android:exported="false"
+            android:label="@string/game_ataxx"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
         <activity
             android:name=".othello.OthelloActivity"
             android:exported="false"

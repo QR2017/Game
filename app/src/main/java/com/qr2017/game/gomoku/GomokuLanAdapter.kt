@@ -45,6 +45,12 @@ class GomokuLanAdapter : LanGameAdapter {
         else -> -1
     }
 
+    /** 五子棋不会跳过，双方严格轮流，所以比 `turn` 就够。 */
+    override fun isMyTurn(seat: Int): Boolean =
+        game.turn == (if (seat == 0) Gomoku.BLACK else Gomoku.WHITE)
+
+    override fun reset() = game.reset()
+
     /** `"7,7"` → (7,7)。格式不对一律 null，绝不猜。 */
     private fun split(token: String): Pair<Int, Int>? {
         val p = token.split(',')

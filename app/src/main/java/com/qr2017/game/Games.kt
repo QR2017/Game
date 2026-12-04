@@ -1108,10 +1108,12 @@ object Games {
             host.startActivity(Intent(host, com.qr2017.game.match3.Match3Activity::class.java))
         },
         Info(
-            ID_LAN, "局域网对战", "同一个 Wi-Fi 里两人下五子棋", "📶", "", false, true,
+            ID_LAN, "局域网对战", "同一个 Wi-Fi 里两人对弈", "📶", "", false, true,
             cat = Cat.BOARD
         ) { host ->
-            host.startActivity(Intent(host, com.qr2017.game.gomoku.GomokuLanActivity::class.java))
+            // 进选择页，不直连某个游戏：0.2.13 只有一个游戏时直连是对的，
+            // 现在有四个，直连五子棋等于另外三个没入口
+            host.startActivity(Intent(host, com.qr2017.game.net.LanPickerActivity::class.java))
         }
     )
 

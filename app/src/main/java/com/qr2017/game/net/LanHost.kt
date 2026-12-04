@@ -225,7 +225,8 @@ class LanHost(
                 }
                 if (m.gameId != adapter.gameId) {
                     send(LanProto.Msg.Bye("游戏不一致"))
-                    listener.onError("对方开的不是 ${adapter.gameId}")
+                    // 报游戏名而不是内部 id：用户看到的应该是「五子棋 / 黑白棋」
+                    listener.onError("对方开的不是${LanDiscovery.gameName(adapter.gameId)}")
                     return
                 }
                 peerReady = true
@@ -238,9 +239,18 @@ class LanHost(
 
             is LanProto.Msg.Move -> {
                 if (!peerReady) return
-                // 偶数手是主机（座位 0），奇数手是客机（座位 1）
-                if (tokens.size % 2 != 1) {
+                // **轮次必须问规则层，不能数着法奇偶。**
+                //
+                // 黑白棋一方无子可下时会被跳过（`Othello.place` 把 turn 留在
+                // 自己这边），这时同一个座位要连走两步 —— `tokens.size % 2`
+                // 会把合法的第二手判成「还没轮到你」，玩家看到的是「轮到我但下不了」。
+                // 现在交给 adapter 如实回答。
+                if (adapter.isMyTurn(0)) {
                     send(LanProto.Msg.Err("还没轮到你"))
+                    return
+                }
+                if (adapter.isOver()) {
+                    send(LanProto.Msg.Err("这局已经结束了"))
                     return
                 }
                 if (!adapter.play(m.token)) {
@@ -273,7 +283,8 @@ class LanHost(
             listener.onError("对手还没连上")
             return
         }
-        if (tokens.size % 2 != 0) {
+        // 同上：问规则层，别数奇偶
+        if (!adapter.isMyTurn(0)) {
             listener.onError("还没轮到你")
             return
         }

@@ -196,6 +196,12 @@ class LanClient(
             listener.onError("还没连上")
             return
         }
+        // 本地也问一次规则层：黑白棋会跳过，奇偶判断在这里同样会错。
+        // 真正的权威仍是主机，这里只是为了不让玩家白点一下。
+        if (!adapter.isMyTurn(seat)) {
+            listener.onError("还没轮到你")
+            return
+        }
         send(LanProto.Msg.Move(token))
     }
 

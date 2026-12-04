@@ -133,6 +133,7 @@ class LanDiscovery(
             "gomoku" -> "五子棋"
             "othello" -> "黑白棋"
             "connect4" -> "四子棋"
+            "ataxx" -> "同化棋"
             else -> id
         }
     }
