@@ -9,7 +9,8 @@
          UDP socket，哪怕是连 192.168.x.x 这种内网地址，都必须有这条权限 ——
          它是"允许创建 socket"的开关，不是"允许上网"。这个 App 仍然没有
          任何联网游戏、没有账号、不会往任何服务器发数据；唯一会发包的地方是
-         gomoku/GomokuLanActivity + net/ 这一套，目标地址就是同一 Wi-Fi 里的另一台手机。
+         net/ 这一套（局域网对战：UDP 广播发现房间 + TCP 对局），
+         目标地址就是同一 Wi-Fi 里的另一台手机。
 
          为什么不用 NEARBY_WIFI_DEVICES：那是给"扫描 Wi-Fi 列表"用的，
          这里只是走系统的网络栈发包，不需要，也不该多要一个敏感权限。 -->
@@ -105,38 +106,15 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <!-- 局域网对战。
+             **整个联机只有一个 Activity**（0.2.18 起）：房间里的棋盘是可替换的，
+             所以「开房先选棋类」不再是必需的 —— 进房间后房主还能换。
              exported 保持 false：靠 startActivity 从首页进，不需要外部拉起。
-             **不能加 configChanges 之外的 launchMode=singleInstance** ——
-             联机页被重建时 socket 会断，重建一次对手就掉一次。 -->
+             **不能加 launchMode=singleInstance** —— 联机页被重建时 socket 会断，
+             重建一次对手就掉一次。 -->
         <activity
-            android:name=".gomoku.GomokuLanActivity"
+            android:name=".net.LanRoomActivity"
             android:exported="false"
             android:label="@string/game_lan"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
-
-        <!-- 联机选游戏页。四个对局各一个 Activity，都从这里进。 -->
-        <activity
-            android:name=".net.LanPickerActivity"
-            android:exported="false"
-            android:label="@string/game_lan"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
-
-        <activity
-            android:name=".othello.OthelloLanActivity"
-            android:exported="false"
-            android:label="@string/game_othello"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
-
-        <activity
-            android:name=".connect4.Connect4LanActivity"
-            android:exported="false"
-            android:label="@string/game_connect4"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
-
-        <activity
-            android:name=".ataxx.AtaxxLanActivity"
-            android:exported="false"
-            android:label="@string/game_ataxx"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity

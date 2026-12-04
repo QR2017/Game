@@ -432,7 +432,9 @@ object Games {
         ),
         ID_LAN to listOf(
             "两台手机连**同一个 Wi-Fi**，一台开房间、一台加入",
-            "开房的那方执黑先行，加入的一方执白",
+            "**支持 13 种对弈**：五子棋、黑白棋、四子棋、同化棋、斗兽棋、西洋跳棋、" +
+                "中国象棋、国际象棋、迷你围棋、米字棋、点格棋、播棋、中国跳棋",
+            "开房时随便选一个就行，**进房间后走第一步之前还能换**（房主才能换）",
             "点「加入房间」能看到自动搜到的房间，搜不到就手动输对方 IP",
             "局域网联机不记成绩；**访客网络（AP 隔离）连不通**，换主网络或用手机热点"
         ),
@@ -1108,12 +1110,12 @@ object Games {
             host.startActivity(Intent(host, com.qr2017.game.match3.Match3Activity::class.java))
         },
         Info(
-            ID_LAN, "局域网对战", "同一个 Wi-Fi 里两人对弈", "📶", "", false, true,
+            ID_LAN, "局域网对战", "同一个 Wi-Fi 里两人对弈 · 13 种棋", "📶", "", false, true,
             cat = Cat.BOARD
         ) { host ->
-            // 进选择页，不直连某个游戏：0.2.13 只有一个游戏时直连是对的，
-            // 现在有四个，直连五子棋等于另外三个没入口
-            host.startActivity(Intent(host, com.qr2017.game.net.LanPickerActivity::class.java))
+            // 0.2.18 起只有一个房间页：房间里的棋盘是可替换的，
+            // 所以不用再先选游戏、也不用为每个游戏开一个 Activity。
+            host.startActivity(Intent(host, com.qr2017.game.net.LanRoomActivity::class.java))
         }
     )
 

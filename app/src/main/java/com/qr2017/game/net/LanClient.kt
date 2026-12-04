@@ -23,10 +23,18 @@ import java.util.concurrent.TimeUnit
  */
 class LanClient(
     private val host: String,
-    private val adapter: LanGameAdapter,
+    adapter: LanGameAdapter,
     private val post: (Runnable) -> Unit,
     private val listener: LanSession.Listener
 ) : LanSession {
+
+    /**
+     * 当前规则层。**可能被主机换掉**，所以不能是 `val`。
+     *
+     * 读线程要读 `adapter.gameId` 发握手，主线程会换它 —— 必须 volatile。
+     */
+    @Volatile
+    private var adapter: LanGameAdapter = adapter
 
     /**
      * 出站写专用线程。**跟 [LanHost] 同一个理由**：
@@ -185,6 +193,26 @@ class LanClient(
             }
 
             is LanProto.Msg.Err -> listener.onError(m.reason)
+
+            /**
+             * 主机换了棋类。
+             *
+             * 客户端**没有拒绝权**：房间的棋类以主机为准，否则两边各持一套
+             * 就会永远对不上。这里只建一次实例，交给会话持有，
+             * 界面再从会话里取 —— **绝不能界面另建一个**，
+             * 那样画面走了一步而校验层不知道。
+             */
+            is LanProto.Msg.Game -> {
+                val next = LanBoards.byId(m.gameId)
+                if (next == null) {
+                    listener.onError("对方换成了不认识的游戏（${m.gameId}）")
+                    close()
+                    return
+                }
+                adapter = next.newAdapter()
+                listener.onGameChanged(m.gameId)
+            }
+
             is LanProto.Msg.Bye -> {
                 listener.onPeerLeft(m.reason)
             }
@@ -213,6 +241,12 @@ class LanClient(
 
     /** 握手完成没：拿到座位算真连上了。给测试和界面状态判断用。 */
     fun hasSeat(): Boolean = seat >= 0
+
+    override fun setAdapter(adapter: LanGameAdapter) {
+        this.adapter = adapter
+    }
+
+    override fun lastAdapter(): LanGameAdapter = adapter
 
     private fun send(m: LanProto.Msg) {
         val line = LanProto.encode(m)

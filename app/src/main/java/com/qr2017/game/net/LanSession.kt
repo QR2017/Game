@@ -16,6 +16,23 @@ interface LanSession {
     /** 发一步。**不要本地先落子**，等主机回声（[Listener.onMove]）再动局面。 */
     fun sendMove(token: String)
 
+    /**
+     * 换掉规则层实例。
+     *
+     * 房间内换棋类时必须调：面层已经建了新的 adapter，但
+     * [LanHost] / [LanClient] 手里还拿着旧的那个 —— 不换过来的话，
+     * 画面是新棋盘，校验还是在用旧规则，第一步就会被拒。
+     */
+    fun setAdapter(adapter: LanGameAdapter)
+
+    /**
+     * 会话当前持有的规则层实例。
+     *
+     * 房间换棋类之后，界面必须拿到**和网络层同一个对象**：
+     * 两处各持一份的话，画面走了一步而校验层不知道。
+     */
+    fun lastAdapter(): LanGameAdapter
+
     fun close()
 
     interface Listener {
@@ -44,6 +61,14 @@ interface LanSession {
 
         /** 出错（连不上、着法被拒、协议不认）。**不一定致命**，看文案决定要不要收摊。 */
         fun onError(message: String) {}
+
+        /**
+         * 主机把棋类换了（或客户端收到主机的换类通知）。
+         *
+         * 两边必须同时换，否则一边下象棋一边下跳棋，第一步就会互相拒绝。
+         * 只在**开局前**（着法数 0）允许换，对局中间改会把局面搞成两边不一致。
+         */
+        fun onGameChanged(gameId: String) {}
 
         /**
          * 连线诊断（已切到主线程）。

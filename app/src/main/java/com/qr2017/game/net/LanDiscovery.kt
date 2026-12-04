@@ -134,6 +134,15 @@ class LanDiscovery(
             "othello" -> "黑白棋"
             "connect4" -> "四子棋"
             "ataxx" -> "同化棋"
+            "jungle" -> "斗兽棋"
+            "draughts" -> "西洋跳棋"
+            "xiangqi" -> "中国象棋"
+            "chess" -> "国际象棋"
+            "go" -> "迷你围棋"
+            "morris" -> "米字棋"
+            "dots" -> "点格棋"
+            "mancala" -> "播棋"
+            "checkers" -> "中国跳棋"
             else -> id
         }
     }

@@ -17,55 +17,34 @@ import com.qr2017.game.core.Palette
 import com.qr2017.game.core.ThemedActivity
 
 /**
- * 所有「局域网对弈」类游戏共用的界面与流程。
+ * 局域网对弈的**唯一房间页**。
  *
- * ## 为什么要抽这一层
+ * ## 0.2.18 的架构变化：从「一个游戏一个 Activity」改成「一个房间 + 可换棋盘」
  *
- * 五子棋那一版是 500 行专用代码。接第二个游戏时最省事的做法是复制一份改改，
- * 但那样黑白棋 / 四子棋 / 同化棋就是四份 500 行 —— 改一处（比如连接超时文案）
- * 要改四处，漏一处就出现「三个游戏能连、一个连不上」这种最难查的差异。
+ * 0.2.17 是 `GomokuLanActivity` / `OthelloLanActivity` / … 各一个，
+ * 于是「开房时必须先选好棋类」是必然的：棋类写死在 Activity 里，房间就是棋类。
  *
- * 抽完之后**每个游戏只剩三件事**：
- * 1. `adapter` —— 规则层适配（落子、判胜、轮到谁）；
- * 2. `createBoardView()` —— 画棋盘的那个 View；
- * 3. `bindBoard()` / `markLast()` —— 点击怎么变成 token、最近一手怎么高亮。
+ * 但那样有两个硬伤：
+ * 1. 想换棋类只能退出重进 —— 退出就断线，对手掉线；
+ * 2. 每接一个游戏就多一个 Activity，二十个游戏就有二十个几乎一样的文件。
  *
- * 开房、搜索房间、手动输 IP、握手、诊断条、断线弹窗、重开，全在这里。
+ * 现在只有这一个页面，房间里的棋盘是一个可替换的 [LanBoard]。
+ * 开房之后、走第一步之前，谁都（其实只有房主）能把棋类换掉，
+ * 换完两边同步切过去。
+ *
+ * ## 为什么换类只允许「一步未走」
+ *
+ * 局面是按某一套规则累积出来的。走了 N 手之后换成另一套规则，
+ * 「这些着法在跳棋规则下是什么意思」根本无从解释，两边必然分叉。
+ * 所以主机端直接拒绝，而不是默默清盘 —— 默默清盘等于把对方刚下的一步吃掉。
  *
  * ## 线程
  *
- * 网络回调已经由 [LanHost] / [LanClient] 切到主线程（构造时传的 `post`），
- * 所以本类所有方法都在 UI 线程，直接改 View 是安全的。
+ * 网络回调已由 [LanHost] / [LanClient] 切到主线程，本类所有方法都在 UI 线程。
  */
-abstract class BaseLanActivity : ThemedActivity() {
+class LanRoomActivity : ThemedActivity() {
 
     private enum class Phase { CHOOSE, HOST_WAIT, JOIN_WAIT, PLAY }
-
-    /** 这个页面玩哪个游戏。子类各给一个实例。 */
-    protected abstract val adapter: LanGameAdapter
-
-    /** 标题，比如「五子棋 · 联机」。 */
-    protected abstract val title: String
-
-    /** 开房按钮文案。「我执黑」这种细节交给子类说，基类不猜先后手叫什么。 */
-    protected open val hostLabel: String get() = "开房间（我先手）"
-
-    /** 创建棋盘 View。**必须已经能画空盘**，绑局面由 [bindBoard] 做。 */
-    protected abstract fun createBoardView(): View
-
-    /**
-     * 把局面对象交给 View，并接好点击。
-     *
-     * 子类在这里调 `view.game = adapter.xxx` 和 `view.onTap = { ... submit(token) }`。
-     * 点击里**只调 [submit]，不要本地落子** —— 等主机回声，双方局面才不会分叉。
-     */
-    protected abstract fun bindBoard(view: View)
-
-    /** 高亮最近一手。[token] 是对方或自己刚走的那一步的原文。 */
-    protected abstract fun markLast(token: String)
-
-    /** 清掉最近一手的高亮（开新局、退出对局时）。 */
-    protected abstract fun clearLast()
 
     // ---------- 共用状态 ----------
 
@@ -76,25 +55,30 @@ abstract class BaseLanActivity : ThemedActivity() {
     private var discovery: LanDiscovery? = null
     private var phase = Phase.CHOOSE
 
-    /** 我坐哪边：0 先手，1 后手。握手前是 -1。 */
-    protected var seat = -1
-        private set
+    /** 当前棋类。开房 / 加入之前就选好了，进房间后还能换。 */
+    private var board: LanBoard = LanBoards.all.first()
+
+    /** 我的座位：0 先手，1 后手。握手前是 -1。 */
+    private var seat = -1
+
+    /** 房间里实际在玩的棋类（以主机为准）。可能与我进房时选的不同。 */
+    private var activeBoard: LanBoard = board
 
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
+    private lateinit var gameBtn: TextView
+    private lateinit var passBtn: TextView
     private lateinit var panel: LinearLayout
     private lateinit var boardBox: FrameLayout
-    private lateinit var board: View
+    private lateinit var boardView: View
     private lateinit var fx: Fx
 
     /**
-     * 连线诊断条（常驻底部）。
+     * 连线诊断条（常驻底部，只留最近 3 条）。
      *
      * 局域网失败时，「没收到连接」「收到但不回握手」「回了但对方没收到」
      * 三种在界面上完全一样。没有这一栏，用户只能报「进不去」，我就只能猜 ——
-     * 已经猜错过两次了。
-     *
-     * 它不进 panel，所以切阶段（`panel.removeAllViews`）不会被清掉。
+     * 已经猜错过两次了。它不在 panel 里，切阶段时不会被清掉。
      */
     private lateinit var diag: TextView
     private val diagLines = ArrayDeque<String>()
@@ -123,6 +107,14 @@ abstract class BaseLanActivity : ThemedActivity() {
             gravity = Gravity.CENTER
         }
         head.addView(status, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // 换棋类：只有房主能看到，而且只有一步未走时能用。
+        // 对局中换会把已走的着法套到另一套规则上，两边必然分叉。
+        gameBtn = btn("换棋类") { askChangeGame() }.apply { visibility = View.GONE }
+        head.addView(gameBtn)
+        // 虚手：只有围棋有。没有这个按钮的话，两边都无处可下时就是死局。
+        passBtn = btn("虚手") { submit(activeBoard.passToken() ?: return@btn) }
+            .apply { visibility = View.GONE }
+        head.addView(passBtn)
         head.addView(btn("重开") { confirmRestart() })
         root.addView(head)
 
@@ -133,11 +125,8 @@ abstract class BaseLanActivity : ThemedActivity() {
         }
         root.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        board = createBoardView()
-        boardBox = FrameLayout(this).apply {
-            addView(board)
-            visibility = View.GONE
-        }
+        boardBox = FrameLayout(this)
+        boardBox.visibility = View.GONE
         root.addView(boardBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         diag = TextView(this).apply {
@@ -160,11 +149,11 @@ abstract class BaseLanActivity : ThemedActivity() {
         showChoose()
     }
 
-    // ---------- 各阶段界面 ----------
+    // ---------- 选棋类 + 开房 ----------
 
     private fun showChoose() {
         phase = Phase.CHOOSE
-        status.text = title
+        status.text = "局域网对战"
         boardBox.visibility = View.GONE
         panel.visibility = View.VISIBLE
         panel.removeAllViews()
@@ -174,10 +163,48 @@ abstract class BaseLanActivity : ThemedActivity() {
             setTextColor(Palette.p("#9A98A6"))
             textSize = 13f
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(24))
+            setPadding(0, 0, 0, dp(14))
         })
 
-        panel.addView(bigBtn(hostLabel) { startHost() })
+        // 棋类选择：一排横向滚动的短标签。**不是必须选**，默认就是第一个，
+        // 开房之后还能换 —— 所以这里标「先随便挑一个，进房间还能换」。
+        panel.addView(TextView(this).apply {
+            text = "选个棋类（进房间还能换）"
+            setTextColor(Palette.p("#6E6C7A"))
+            textSize = 12f
+            gravity = Gravity.START
+            setPadding(0, 0, 0, dp(8))
+        })
+        // 外层必须是**竖向**：里面每一行已经是横向的了。
+        // 原来这里写的是 HORIZONTAL，结果四行被并排挤成一条，每列被压到看不清。
+        val chips = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        // 也不需要 ScrollView：四行四列（13 个游戏折成 4 行）本身就不高，
+        // 套一层 ScrollView 反而会因为不给高度而量出 0。
+        // 一行放不下十几个（横向滚动太费劲）→ 每行 4 个，折成几行
+        LanBoards.all.chunked(4).forEach { row ->
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.forEach { b ->
+                line.addView(chip(b.displayName, board.gameId == b.gameId) {
+                    board = b
+                    showChoose()
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply { marginEnd = dp(6) })
+            }
+            // 补满这一行，免得最后一行的按钮被拉得很宽
+            repeat(4 - row.size) {
+                line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            }
+            chips.addView(line, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        panel.addView(chips, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        panel.addView(bigBtn("开房间（我先手）") { startHost() })
         panel.addView(bigBtn("加入房间") { showJoin() })
 
         val ips = LanDiscovery.localAddresses()
@@ -194,8 +221,10 @@ abstract class BaseLanActivity : ThemedActivity() {
     private fun startHost() {
         phase = Phase.HOST_WAIT
         seat = 0
+        activeBoard = board
         status.text = "等待对手…"
         panel.removeAllViews()
+
         val ip = LanDiscovery.bestLocalAddress() ?: "（看系统设置）"
         panel.addView(TextView(this).apply {
             text = "房间已开\n让对手连：$ip"
@@ -205,16 +234,19 @@ abstract class BaseLanActivity : ThemedActivity() {
             setLineSpacing(dp(6).toFloat(), 1f)
         })
         panel.addView(TextView(this).apply {
-            text = "对方在「加入房间」里能看到这个房间，也可以手动输入上面的 IP。"
+            text = "现在选的是「${board.displayName}」。对手进来后、走第一步之前，" +
+                "点上面「换棋类」还能改。"
             setTextColor(Palette.p("#9A98A6"))
             textSize = 12f
             gravity = Gravity.CENTER
-            setPadding(0, dp(20), 0, 0)
+            setPadding(0, dp(16), 0, 0)
         })
         panel.addView(bigBtn("取消") { leave() })
 
-        adapter.reset()
-        session = LanHost(adapter, post, listener).also { it.start() }
+        val a = board.newAdapter()
+        a.reset()
+        currentAdapter = a
+        session = LanHost(a, post, listener).also { it.start() }
     }
 
     private fun showJoin() {
@@ -239,15 +271,19 @@ abstract class BaseLanActivity : ThemedActivity() {
         })
 
         val seen = HashSet<String>()
+        // **不再按 gameId 过滤。**
+        //
+        // 0.2.17 及以前只显示同类游戏的房间，因为那时握手里要校验游戏一致。
+        // 现在房间内可换棋类，游戏以主机为准，所以只要是「局域网房间」都该列出来；
+        // 连上去之后会自动切到主机选的那个棋类。
         discovery = LanDiscovery { room ->
             // 发现回调是 UDP 收包线程发出的，改 View 必须切主线程
             post {
-                // 同一台主机一秒广播一次，不筛就是个疯狂增长的列表。
-                // 只收同类游戏：别的游戏的房间连上去也只会被 BYE「游戏不一致」。
-                if (room.gameId != adapter.gameId) return@post
+                // 同一台主机一秒广播一次，不筛就是个疯狂增长的列表
                 if (seen.add(room.address)) {
                     hint.text = "点一个房间加入"
-                    listBox.addView(bigBtn("${room.name}  ${room.address}") { join(room.address) })
+                    val name = LanDiscovery.gameName(room.gameId)
+                    listBox.addView(bigBtn("$name  ${room.address}") { join(room.address) })
                 }
             }
         }.also { it.start() }
@@ -288,42 +324,126 @@ abstract class BaseLanActivity : ThemedActivity() {
         })
         panel.addView(bigBtn("取消") { leave() })
 
-        adapter.reset()
-        session = LanClient(ip, adapter, post, listener).also { it.start() }
+        // 客户端先用本地选的棋类发握手，主机收到后会回 GAME 纠正成房间的真实棋类
+        val a = board.newAdapter()
+        a.reset()
+        currentAdapter = a
+        session = LanClient(ip, a, post, listener).also { it.start() }
     }
+
+    // ---------- 对局 ----------
 
     private fun showPlay() {
         phase = Phase.PLAY
         panel.visibility = View.GONE
         boardBox.visibility = View.VISIBLE
-        bindBoard(board)
-        clearLast()
+        mountBoard(activeBoard, keepOverlay = false)
         refreshPlayLabels()
+        refreshGameButton()
     }
 
-    // ---------- 对局 ----------
+    /**
+     * 「换棋类」按钮的可见与可用。
+     *
+     * 客机永远不可用 —— 房间棋类以主机为准，否则两边各持一套永远对不上。
+     */
+    private fun refreshGameButton() {
+        val host = session as? LanHost
+        gameBtn.visibility = if (host != null) View.VISIBLE else View.GONE
+        gameBtn.alpha = if (host != null && host.playedMoves() == 0) 1f else 0.4f
+        // 虚手只在有 passToken 的游戏里出现，否则按钮点下去什么也不会发生
+        passBtn.visibility = if (activeBoard.passToken() != null) View.VISIBLE else View.GONE
+    }
+
+    private fun askChangeGame() {
+        val host = session as? LanHost ?: return
+        if (host.playedMoves() > 0) {
+            AlertDialog.Builder(this)
+                .setTitle("已经走子了")
+                .setMessage("对局中不能换棋类。先点「重开」清掉局面，再换。")
+                .setPositiveButton("知道了", null)
+                .show()
+            return
+        }
+        val names = LanBoards.all.map { it.displayName }.toTypedArray()
+        val idx = LanBoards.all.indexOfFirst { it.gameId == activeBoard.gameId }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("换哪个棋类")
+            .setSingleChoiceItems(names, idx) { d, which ->
+                d.dismiss()
+                changeGameByHost(LanBoards.all[which])
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
 
     /**
-     * 子类的点击回调统一走这里。
+     * 换棋盘。**这是房间内换棋类的关键动作。**
      *
-     * 三道闸都在 adapter 上问，不在界面里猜：
-     * 已经结束 / 不是我走 / 对面还没坐好 —— 任何一种都不该把 token 发出去。
+     * 三步不能少：建新 View → 绑新局面 → 把新 adapter 塞回会话。
+     * 只换 View 不换会话的话，画面是象棋、校验还是刚才那个游戏，第一步就被拒。
      */
-    protected fun submit(token: String) {
+    private fun mountBoard(next: LanBoard, keepOverlay: Boolean) {
+        activeBoard = next
+        val adapter = adapterOf() ?: return
+        boardView = next.createView(this)
+        boardBox.removeAllViews()
+        boardBox.addView(boardView, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        next.bind(boardView, adapter, seat) { token -> submit(token) }
+        if (!keepOverlay) next.clearLast(boardView)
+        if (keepOverlay) boardBox.visibility = View.VISIBLE
+    }
+
+    /** 会话手里那个规则层实例（界面和网络必须共用同一个）。 */
+    private fun adapterOf(): LanGameAdapter? = currentAdapter
+
+    /**
+     * 当前规则层的引用。
+     *
+     * 主机和客机都通过 [LanSession.setAdapter] 收下同一个实例 ——
+     * 界面 `bind` 用得是它，网络校验也用得是它。**必须是同一个对象**，
+     * 否则画面走了一步而规则层不知道。
+     */
+    private var currentAdapter: LanGameAdapter? = null
+
+    /** 子类点击回调统一走这里。三道闸都在 adapter 上问，不在界面里猜。 */
+    private fun submit(token: String) {
         if (phase != Phase.PLAY) return
-        if (adapter.isOver()) return
+        val a = currentAdapter ?: return
+        if (a.isOver()) return
         if (seat < 0) return
-        if (!adapter.isMyTurn(seat)) return
+        if (!a.isMyTurn(seat)) return
         // 本地只发不落 —— 等回声，双方局面永远一致
         session?.sendMove(token)
     }
 
     private fun refreshPlayLabels() {
+        val a = currentAdapter ?: return
         status.text = when {
-            adapter.isOver() && adapter.isDraw() -> "和棋"
-            adapter.isOver() -> if (adapter.winnerSeat() == seat) "你赢了" else "你输了"
-            seat >= 0 && adapter.isMyTurn(seat) -> "轮到你"
+            a.isOver() && a.isDraw() -> "和棋"
+            a.isOver() -> if (a.winnerSeat() == seat) "你赢了" else "你输了"
+            seat >= 0 && a.isMyTurn(seat) -> "轮到你"
             else -> "等对方…"
+        }
+    }
+
+    private fun updateGameChip() {
+        // 已由 refreshGameButton 接管
+    }
+    /** 房主在开局前换棋类。已走步则拒绝。 */
+    private fun changeGameByHost(next: LanBoard) {
+        val host = session as? LanHost ?: return
+        // 只负责换。**换完的重建交给 onGameChanged** ——
+        // changeGame() 里会同步回调它，再在这里挂一次就是挂两遍，
+        // 白白多建一个 View，而且会把玩家刚点的选中状态抹掉。
+        if (!host.changeGame(next.newAdapter())) {
+            AlertDialog.Builder(this)
+                .setTitle("已经走子了")
+                .setMessage("对局中不能换棋类，先点「重开」再换。")
+                .setPositiveButton("知道了", null)
+                .show()
         }
     }
 
@@ -342,10 +462,11 @@ abstract class BaseLanActivity : ThemedActivity() {
             .setTitle("重新开局？")
             .setNegativeButton("再想想", null)
             .setPositiveButton("重开") { _, _ ->
-                adapter.reset()
-                clearLast()
+                currentAdapter?.reset()
+                activeBoard.clearLast(boardView)
                 host.restart()
                 refreshPlayLabels()
+                refreshGameButton()
             }
             .show()
     }
@@ -370,35 +491,61 @@ abstract class BaseLanActivity : ThemedActivity() {
         }
 
         override fun onReady(seat: Int) {
-            this@BaseLanActivity.seat = seat
+            this@LanRoomActivity.seat = seat
+            // 会话手里的 adapter 才是权威实例
+            currentAdapter = when (val s = session) {
+                is LanHost -> s.lastAdapter()
+                is LanClient -> s.lastAdapter()
+                else -> currentAdapter
+            }
             showPlay()
         }
 
         override fun onMove(token: String, seat: Int) {
             // adapter 已经应用过了，这里只管画面
-            markLast(token)
+            activeBoard.markLast(boardView, currentAdapter ?: return, token)
             // 自己刚下的那手震得重一点，对方下的轻一点
-            val mine = seat == this@BaseLanActivity.seat
+            val mine = seat == this@LanRoomActivity.seat
             fx.buzz(if (mine) 8L else 4L)
-            board.invalidate()
+            boardView.invalidate()
             refreshPlayLabels()
             checkOver()
         }
 
         override fun onSync(tokens: List<String>) {
-            board.invalidate()
+            boardView.invalidate()
             // 新一局的同步必须清掉上一局的结束标记，
             // 否则「再来」之后赢了也不弹结果
             overShown = false
             if (phase == Phase.PLAY) {
-                clearLast()
+                activeBoard.clearLast(boardView)
                 refreshPlayLabels()
             }
         }
 
+        /**
+         * 主机换了棋类（客机这边收到）或房主自己换了。
+         *
+         * **必须整块重建棋盘**，不能只换个 title —— View 的类型都不一样。
+         */
+        override fun onGameChanged(gameId: String) {
+            val next = LanBoards.byId(gameId) ?: return
+            // 两边都直接取会话里那个实例。
+            //
+            // 曾经在这里给客机另建一个 adapter 再 setAdapter —— 两次建实例，
+            // 虽然结果碰巧一样，但「界面持一份、网络持一份」就是状态下叉的温床。
+            // 会话已经是新规则层，取它就行。
+            currentAdapter = session?.lastAdapter() ?: return
+            if (phase == Phase.PLAY) mountBoard(next, keepOverlay = true)
+            else activeBoard = next
+            refreshPlayLabels()
+            refreshGameButton()
+            onDiag("棋类已切换为${next.displayName}")
+        }
+
         override fun onPeerLeft(reason: String) {
             if (isFinishing || isDestroyed) return
-            AlertDialog.Builder(this@BaseLanActivity)
+            AlertDialog.Builder(this@LanRoomActivity)
                 .setTitle("对手离开了")
                 .setMessage(reason)
                 .setCancelable(false)
@@ -412,7 +559,7 @@ abstract class BaseLanActivity : ThemedActivity() {
             status.text = message
             // 还没进对局就失败了 → 回到选模式，别让人卡在"连接中"
             if (phase != Phase.PLAY) {
-                AlertDialog.Builder(this@BaseLanActivity)
+                AlertDialog.Builder(this@LanRoomActivity)
                     .setTitle("没连上")
                     .setMessage(message)
                     .setPositiveButton("重来") { _, _ -> backToChoose() }
@@ -422,14 +569,15 @@ abstract class BaseLanActivity : ThemedActivity() {
     }
 
     private fun checkOver() {
-        if (overShown || !adapter.isOver()) return
+        val a = currentAdapter ?: return
+        if (overShown || !a.isOver()) return
         overShown = true
-        val win = adapter.winnerSeat()
+        val win = a.winnerSeat()
         fx.beep(if (win == seat) Fx.Kind.SCORE else Fx.Kind.OVER)
         AlertDialog.Builder(this)
             .setTitle(
                 when {
-                    adapter.isDraw() -> "和棋"
+                    a.isDraw() -> "和棋"
                     win == seat -> "你赢了"
                     else -> "你输了"
                 }
@@ -442,10 +590,11 @@ abstract class BaseLanActivity : ThemedActivity() {
                 overShown = false
                 val host = session as? LanHost
                 if (host != null) {
-                    adapter.reset()
-                    clearLast()
+                    a.reset()
+                    activeBoard.clearLast(boardView)
                     host.restart()
                     refreshPlayLabels()
+                    refreshGameButton()
                 } else {
                     status.text = "等房主重开…"
                 }
@@ -457,7 +606,8 @@ abstract class BaseLanActivity : ThemedActivity() {
         teardown()
         overShown = false
         seat = -1
-        adapter.reset()
+        currentAdapter = null
+        boardBox.removeAllViews()
         showChoose()
     }
 
@@ -493,6 +643,17 @@ abstract class BaseLanActivity : ThemedActivity() {
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(8) }
+    }
+
+    private fun chip(label: String, on: Boolean, onClick: () -> Unit): TextView = TextView(this).apply {
+        text = label
+        setTextColor(Palette.p(if (on) "#16151A" else "#C9C7D4"))
+        setBackgroundColor(Palette.p(if (on) "#EDC22E" else "#242230"))
+        textSize = 13f
+        gravity = Gravity.CENTER
+        setPadding(dp(6), dp(10), dp(6), dp(10))
+        isClickable = true
+        setOnClickListener { onClick() }
     }
 
     private fun btn(label: String, onClick: () -> Unit): TextView = TextView(this).apply {

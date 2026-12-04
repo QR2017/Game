@@ -23,7 +23,7 @@ package com.qr2017.game.net
 object LanProto {
 
     /** 协议版本。字段变了就 +1，主机见到不认识的版本直接拒绝，别硬着头皮跑。 */
-    const val VERSION = 1
+    const val VERSION = 2
 
     /** 对局端口。固定端口是为了让别人能直接用 IP 加进来，不用输端口号。 */
     const val PORT = 45771
@@ -50,6 +50,14 @@ object LanProto {
         /** 主机拒绝：不是你的回合 / 着法非法。 */
         data class Err(val reason: String) : Msg()
 
+        /**
+         * 换游戏。**只允许在开局前换**（着法数 0）。
+         *
+         * 两边必须一起换：主机换完发这条，客户端收到后才跟着切，
+         * 否则一边下象棋一边下跳棋，第一步就会互相拒绝。
+         */
+        data class Game(val gameId: String) : Msg()
+
         /** 主动告辞。 */
         data class Bye(val reason: String) : Msg()
 
@@ -68,6 +76,7 @@ object LanProto {
             else "SYNC ${m.tokens.size} ${m.tokens.joinToString(" ")}"
         is Msg.Move -> "MOVE ${m.token}"
         is Msg.Err -> "ERR ${m.reason}"
+        is Msg.Game -> "GAME ${m.gameId}"
         is Msg.Bye -> "BYE ${m.reason}"
         Msg.Full -> "FULL"
         Msg.Ping -> "PING"
@@ -95,6 +104,11 @@ object LanProto {
             }
             "MOVE" -> Msg.Move(p.getOrNull(1) ?: return null)
             "ERR" -> Msg.Err(p.drop(1).joinToString(" ").ifEmpty { "?" })
+            "GAME" -> {
+                val id = p.getOrNull(1) ?: return null
+                if (id.isEmpty()) return null
+                Msg.Game(id)
+            }
             "BYE" -> Msg.Bye(p.drop(1).joinToString(" ").ifEmpty { "?" })
             "FULL" -> Msg.Full
             "PING" -> Msg.Ping

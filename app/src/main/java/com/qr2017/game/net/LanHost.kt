@@ -33,10 +33,19 @@ import java.util.concurrent.TimeUnit
  * 让它从正确局面重新对齐 —— 这比让它自己猜哪里错了可靠。
  */
 class LanHost(
-    private val adapter: LanGameAdapter,
+    adapter: LanGameAdapter,
     private val post: (Runnable) -> Unit,
     private val listener: LanSession.Listener
 ) : LanSession {
+
+    /**
+     * 当前规则层。**房间内可以换**，所以不能是 `val`。
+     *
+     * 广播线程要读 `adapter.gameId`，写线程要读它发消息，
+     * 而换类发生在主线程 —— 必须 volatile。
+     */
+    @Volatile
+    private var adapter: LanGameAdapter = adapter
 
     /** 只有主线程会动这个列表。 */
     private val tokens = ArrayList<String>()
@@ -223,13 +232,14 @@ class LanHost(
                     listener.onError("对方版本不一致，双方都得是同一个版本")
                     return
                 }
-                if (m.gameId != adapter.gameId) {
-                    send(LanProto.Msg.Bye("游戏不一致"))
-                    // 报游戏名而不是内部 id：用户看到的应该是「五子棋 / 黑白棋」
-                    listener.onError("对方开的不是${LanDiscovery.gameName(adapter.gameId)}")
-                    return
-                }
+                // **不再因 gameId 不一致就踢人。**
+                //
+                // 房间内可以换棋类（0.2.18 起），客户端连上的那一刻
+                // 它以为的游戏未必就是房间现在的游戏；而房间刚刚换过的话
+                // 两边必然不一致。所以一律以主机为准：先把当前棋类告诉它，
+                // 再给座位和局面。
                 peerReady = true
+                send(LanProto.Msg.Game(adapter.gameId))
                 send(LanProto.Msg.Welcome(1))
                 send(LanProto.Msg.Sync(tokens))
                 listener.onDiag("已回应握手，对手应该进来了")
@@ -304,6 +314,34 @@ class LanHost(
         listener.onSync(tokens)
     }
 
+    /**
+     * 房间内换棋类。**只能开局前换**（一步未走）。
+     *
+     * 开局后换会把「已经走了 N 手的局面」套到另一套规则上，两边必然分叉，
+     * 所以这里直接拒绝，而不是默默清盘 —— 默默清盘等于把对方刚下的一步吃掉。
+     */
+    fun changeGame(next: LanGameAdapter): Boolean {
+        if (tokens.isNotEmpty()) return false
+        adapter = next
+        // 先通知对手，再通知自己界面：对手那边的棋盘要先换过来，
+        // 否则它接下来发来的着法还是按旧规则解释的
+        send(LanProto.Msg.Game(next.gameId))
+        listener.onGameChanged(next.gameId)
+        return true
+    }
+
+    /** 现在下的是什么游戏。给界面显示用。 */
+    fun currentGameId(): String = adapter.gameId
+
+    /** 已经走了几步。换棋类只允许在它为 0 时。 */
+    fun playedMoves(): Int = tokens.size
+
+    override fun setAdapter(adapter: LanGameAdapter) {
+        this.adapter = adapter
+    }
+
+    override fun lastAdapter(): LanGameAdapter = adapter
+
     fun hasPeer(): Boolean = peerReady
 
     private fun send(m: LanProto.Msg) {
@@ -339,13 +377,16 @@ class LanHost(
             return
         }
         udp = sock
-        val payload = "${LanProto.DISCOVERY_MAGIC} ${LanProto.PORT} ${adapter.gameId}".toByteArray()
         // 报文里不放房间名：越短越不容易被 AP 丢掉，游戏名由接收方按 gameId 翻译。
+        //
+        // gameId **每次循环都重新拼**：房间内可以换棋类，写死一次的话
+        // 广播里永远是开房时那个游戏，对方列表里显示的也是旧名字。
         // **不能写 `while (!closed && !peerReady)`**：
         // 一旦有了对手广播就永久停了，对手走了之后这个房间再也搜不到 ——
         // 表现是「第一局能玩，结束后对方在列表里找不到我了」。
         // 广播只是一秒一个几十字节的 UDP 包，一直发没有任何代价。
         while (!closed) {
+            val payload = "${LanProto.DISCOVERY_MAGIC} ${LanProto.PORT} ${adapter.gameId}".toByteArray()
             try {
                 sock.send(
                     DatagramPacket(
