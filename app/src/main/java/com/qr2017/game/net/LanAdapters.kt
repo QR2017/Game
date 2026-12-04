@@ -279,17 +279,22 @@ class MorrisLanAdapter : LanGameAdapter {
      * 用一个字母开头而不是按「当前阶段自己推」：摆子阶段也可能在吃子
      * （成三后必须先吃），靠状态推断会把这两种搞混。
      */
-    override fun play(token: String): Boolean = when {
-        token.startsWith("p") -> game.place(token.drop(1).toIntOrNull() ?: return false)
-        token.startsWith("c") -> game.capture(token.drop(1).toIntOrNull() ?: return false)
-        token.startsWith("m") -> {
-            val p = token.drop(1).split(',')
-            if (p.size != 2) return false
-            val f = p[0].toIntOrNull() ?: return false
-            val t = p[1].toIntOrNull() ?: return false
-            game.move(f, t)
+    override fun play(token: String): Boolean {
+        // 用块体而不是 `= when { ... }`：表达式体里不能写 `return`，
+        // Kotlin 会直接报「Returns are prohibited for functions with an expression body」
+        // （CI run 47361035078 就是这个）。
+        return when {
+            token.startsWith("p") -> game.place(token.drop(1).toIntOrNull() ?: return false)
+            token.startsWith("c") -> game.capture(token.drop(1).toIntOrNull() ?: return false)
+            token.startsWith("m") -> {
+                val p = token.drop(1).split(',')
+                if (p.size != 2) return false
+                val f = p[0].toIntOrNull() ?: return false
+                val t = p[1].toIntOrNull() ?: return false
+                game.move(f, t)
+            }
+            else -> false
         }
-        else -> false
     }
 
     override fun replayAll(tokens: List<String>): Boolean {
