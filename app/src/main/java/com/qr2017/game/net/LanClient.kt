@@ -62,11 +62,18 @@ class LanClient(
     }
 
     private fun run() {
-        // 连不上时重试一次：Wi-Fi 刚切换、对方刚点「开房」的前一秒，
-        // 第一次被拒很常见，直接报错会让人以为“坏了”
+        // 连不上时重试：Wi-Fi 刚切换、对方刚点「开房」的前一秒，
+        // 第一次被拒很常见，直接报错会让人以为“坏了”。
+        //
+        // **端口被拒也必须重试。** 原来这里写的是 `if (e is ConnectException) break`，
+        // 理由是“端口被拒重试也无用”—— 但 `LanHost.start()` 是**异步绑定**的，
+        // 主机线程还没把 ServerSocket 绑上时，客户端拿到的正好就是 ConnectException。
+        // 于是“对方刚点开房、我同时点加入”这种最常见的操作反而必输，
+        // CI 上那条「第一个人没连上」就是这么挂的（本机快，看不出来）。
+        // 真没开房间时多等 500ms 再报错完全可以接受。
         var last: Exception? = null
         var s: Socket? = null
-        for (attempt in 0 until 2) {
+        for (attempt in 0 until 3) {
             // **每次都要新建 Socket。**
             // 用过的 Socket 失败后状态已经废了，拿它再 connect() 会直接抛
             // “already connected / closed”，重试就成了假动作。
@@ -79,9 +86,8 @@ class LanClient(
             } catch (e: Exception) {
                 last = e
                 try { sock.close() } catch (_: Exception) {}
-                // 只有“超时/无法到达”值得重试；端口被拒重试也无用（对方根本没监听）
-                if (e is java.net.ConnectException) break
-                try { Thread.sleep(300) } catch (_: InterruptedException) { break }
+                // 端口被拒后马上重试没意义，但等 250ms 让对面把端口绑上是有效的
+                try { Thread.sleep(250) } catch (_: InterruptedException) { break }
             }
         }
         val connected = s
