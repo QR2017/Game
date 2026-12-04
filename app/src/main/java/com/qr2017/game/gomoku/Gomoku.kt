@@ -80,6 +80,23 @@ class Gomoku(
         draw = false
     }
 
+    /**
+     * 整体复制另一局的局面（联机重放用）。
+     *
+     * 为什么要整体搬而不是「边重放边落子」：重放到一半遇到非法 token 时，
+     * 真身必须还是原来那局。先在一个临时局上走通，再一次性搬过来，
+     * 失败就什么都不改。
+     */
+    fun copyFrom(o: Gomoku) {
+        require(o.size == size) { "棋盘尺寸不一致" }
+        o.board.copyInto(board)
+        turn = o.turn
+        winner = o.winner
+        draw = o.draw
+        blackMoves = o.blackMoves
+        whiteMoves = o.whiteMoves
+    }
+
     /** 落子。**越界/占位/已结束都拒绝**，返回 false。 */
     fun place(r: Int, c: Int): Boolean {
         if (isOver) return false

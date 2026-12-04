@@ -12,6 +12,7 @@
     <string name="game_link">连连看</string>
     <string name="game_puzzle15">数字华容道</string>
     <string name="game_gomoku">五子棋</string>
+    <string name="game_lan">局域网对战</string>
     <string name="game_othello">黑白棋</string>
     <string name="game_connect4">四子棋</string>
     <string name="game_jungle">斗兽棋</string>

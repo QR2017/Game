@@ -1,9 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 刻意只申请震动这一条：不联网、不读存储、不读状态。
-         震动是 core/Fx 里每次落子/合并的反馈，系统不弹授权框、装了就是开的。 -->
+    <!-- 权限只有两条，都是"装了就是开的"，不会弹框。
+
+         VIBRATE：core/Fx 里每次落子/合并的反馈。
+
+         INTERNET（0.2.13 起）：**只用于局域网对战**。Android 里无论是 TCP 还是
+         UDP socket，哪怕是连 192.168.x.x 这种内网地址，都必须有这条权限 ——
+         它是"允许创建 socket"的开关，不是"允许上网"。这个 App 仍然没有
+         任何联网游戏、没有账号、不会往任何服务器发数据；唯一会发包的地方是
+         gomoku/GomokuLanActivity + net/ 这一套，目标地址就是同一 Wi-Fi 里的另一台手机。
+
+         为什么不用 NEARBY_WIFI_DEVICES：那是给"扫描 Wi-Fi 列表"用的，
+         这里只是走系统的网络栈发包，不需要，也不该多要一个敏感权限。 -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="true"
@@ -91,6 +102,16 @@
             android:name=".gomoku.GomokuActivity"
             android:exported="false"
             android:label="@string/game_gomoku"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <!-- 局域网对战。
+             exported 保持 false：靠 startActivity 从首页进，不需要外部拉起。
+             **不能加 configChanges 之外的 launchMode=singleInstance** ——
+             联机页被重建时 socket 会断，重建一次对手就掉一次。 -->
+        <activity
+            android:name=".gomoku.GomokuLanActivity"
+            android:exported="false"
+            android:label="@string/game_lan"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity

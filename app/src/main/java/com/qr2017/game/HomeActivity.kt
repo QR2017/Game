@@ -231,7 +231,10 @@ class HomeActivity : ThemedActivity() {
      * 两条路径不该互相插队，所以上下分开。
      */
     private fun renderGames() {
-        body.addView(sub("不联网 · 没有广告 · 装完就能玩"))
+        // 0.2.13 起加了局域网对战，所以要了 INTERNET 权限。
+        // 这里不能再写"不联网"—— 那句话已经不成立了，写了就是骗人。
+        // 现在准确的卖点是：不登录、没有广告、只有同一 Wi-Fi 内互发数据。
+        body.addView(sub("不用登录 · 没有广告 · 装完就能玩"))
 
         // ---- 置顶 ----
         val pinnedGames = Games.all.filter { prefs.isPinned(it.id) && it.ready }

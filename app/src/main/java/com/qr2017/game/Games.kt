@@ -419,6 +419,12 @@ object Games {
             "**不设禁手** —— 三三、四四、长连都算赢",
             "和 AI 下时你执黑先行；「双人」档两个人轮流点同一块屏，不计成绩"
         ),
+        ID_LAN to listOf(
+            "两台手机连**同一个 Wi-Fi**，一台开房间、一台加入",
+            "开房的那方执黑先行，加入的一方执白",
+            "点「加入房间」能看到自动搜到的房间，搜不到就手动输对方 IP",
+            "局域网联机不记成绩；**访客网络（AP 隔离）连不通**，换主网络或用手机热点"
+        ),
         ID_OTHELLO to listOf(
             "黑先白后。落子必须**夹住**对方的棋子，被夹住的全部翻成你的颜色",
             "八个方向都算，一次可以翻好几条线上的子",
@@ -1089,13 +1095,23 @@ object Games {
             cat = Cat.PUZZLE
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.match3.Match3Activity::class.java))
+        },
+        Info(
+            ID_LAN, "局域网对战", "同一个 Wi-Fi 里两人下五子棋", "📶", "", false, true,
+            cat = Cat.BOARD
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.gomoku.GomokuLanActivity::class.java))
         }
     )
 
     fun byId(id: String): Info? = all.firstOrNull { it.id == id }
 
-    /** 只有做完的游戏才进排行榜，否则会出现一排空榜。 */
-    val withRecords: List<Info> get() = all.filter { it.ready }
+    /**
+     * 只有做完的游戏才进排行榜，否则会出现一排空榜。
+     *
+     * [ID_LAN] 也排掉：它不是一个能刷分的游戏，是一个入口。
+     */
+    val withRecords: List<Info> get() = all.filter { it.ready && it.id != ID_LAN }
 
     /**
      * 成绩存储键。`扫雷/初级` 与 `扫雷` 是两份互不干扰的记录。
