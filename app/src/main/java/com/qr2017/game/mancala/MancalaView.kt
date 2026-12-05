@@ -37,6 +37,19 @@ class MancalaView(ctx: Context) : View(ctx) {
 
     var onTap: ((Int) -> Unit)? = null
 
+    /**
+     * 联机后手视角：整盘转 180° —— 自己的坑排到下方、自己的大坑到右手边。
+     *
+     * 坑里的数字/种子不跟着转（数字倒过来没法读），只翻位置；
+     * 大坑上的「我 / 对手」按 [localIsP1] 决定，不按 P1/P2 写死。
+     */
+    var flip = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /** 本地玩家是不是 P1（先手）。只有画「我 / 对手」标签时用。 */
+    var localIsP1 = true
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -136,10 +149,22 @@ class MancalaView(ctx: Context) : View(ctx) {
             i in 7..12 -> 12 - i
             else -> return -1f
         }
-        return pitLeft + (col + 0.5f) * cellW
+        return if (flip) {
+            pitLeft + (Mancala.PITS - 1 - col + 0.5f) * cellW
+        } else {
+            pitLeft + (col + 0.5f) * cellW
+        }
     }
 
-    fun pitY(i: Int): Float = if (i in 0..5) botCY else topCY
+    fun pitY(i: Int): Float {
+        val bottom = i in 0..5
+        return when {
+            flip && bottom -> topCY
+            flip -> botCY
+            bottom -> botCY
+            else -> topCY
+        }
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -159,9 +184,14 @@ class MancalaView(ctx: Context) : View(ctx) {
         stroke.strokeWidth = maxOf(1.5f, cellW * 0.03f)
         canvas.drawRoundRect(rect, trayR2, trayR2, stroke)
 
-        // 两个大坑：左 13（P2）、右 6（P1）
-        drawStore(canvas, storeLX, g.b[Mancala.STORE2], Mancala.P2)
-        drawStore(canvas, storeRX, g.b[Mancala.STORE1], Mancala.P1)
+        // 两个大坑：左 13（P2）、右 6（P1）。倒置时左右互换。
+        if (flip) {
+            drawStore(canvas, storeLX, g.b[Mancala.STORE1], Mancala.P1)
+            drawStore(canvas, storeRX, g.b[Mancala.STORE2], Mancala.P2)
+        } else {
+            drawStore(canvas, storeLX, g.b[Mancala.STORE2], Mancala.P2)
+            drawStore(canvas, storeRX, g.b[Mancala.STORE1], Mancala.P1)
+        }
 
         // 12 个小坑
         val legal = if (g.isOver) emptySet<Int>() else g.legal().toSet()
@@ -202,7 +232,8 @@ class MancalaView(ctx: Context) : View(ctx) {
         text.color = LABEL
         text.textSize = storeLW * 0.26f
         val labBase = storeTop + text.textSize * 1.25f
-        canvas.drawText(if (who == Mancala.P1) "我" else "对手", left + storeLW / 2f, labBase, text)
+        val mine = (who == Mancala.P1) == localIsP1
+        canvas.drawText(if (mine) "我" else "对手", left + storeLW / 2f, labBase, text)
 
         // 种子数：大坑可能装 24+ 颗，画成点会糊，直接写数字
         val numTop = labBase + text.textSize * 0.35f

@@ -9,6 +9,8 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.min
 
+import com.qr2017.game.net.BoardFlip
+
 /**
  * 中国跳棋星形棋盘。
  *
@@ -28,6 +30,16 @@ class CheckersView(context: Context) : View(context) {
     var onMove: ((Int, Int) -> Unit)? = null
 
     var interactive = true
+
+    /**
+     * 联机后手视角：整盘 180° 旋转，自己的三角区靠近自己这一侧。
+     *
+     * 星形上下左右都对称，旋转不改任何几何关系；只把「洞 → 屏幕坐标」翻过来，
+     * 命中判定仍走 [nearest]，所以点哪个洞得到的还是那个洞的原始编号 ——
+     * 规则层和 token 完全不受影响。
+     */
+    var flip = false
+        set(v) { if (field != v) { field = v; sel = -1; invalidate() } }
 
     private val holeP = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pieceP = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -58,8 +70,10 @@ class CheckersView(context: Context) : View(context) {
         oy = (height - Checkers.SPAN_ROWS * Checkers.ROW_STEP * scale) / 2f
     }
 
-    private fun px(h: Int) = ox + (game!!.x2(h) / 2f) * scale
-    private fun py(h: Int) = oy + game!!.row(h) * scale * Checkers.ROW_STEP
+    private fun px(h: Int) = ox +
+        (BoardFlip.x2(game!!.x2(h), (Checkers.SPAN_X * 2).toInt(), flip) / 2f) * scale
+    private fun py(h: Int) = oy +
+        BoardFlip.row(game!!.row(h), Checkers.SPAN_ROWS.toInt(), flip) * scale * Checkers.ROW_STEP
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)

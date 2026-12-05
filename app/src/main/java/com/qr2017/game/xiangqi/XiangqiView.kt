@@ -10,6 +10,8 @@ import android.view.View
 import kotlin.math.max
 import kotlin.math.min
 
+import com.qr2017.game.net.BoardFlip
+
 /**
  * 中国象棋棋盘。9 列 × 10 行，棋子落在**交叉点**上。
  *
@@ -38,6 +40,19 @@ class XiangqiView(context: Context) : View(context) {
     var onTap: ((Int, Int) -> Unit)? = null
 
     var interactive = true
+
+    /**
+     * 联机时后手看的那一侧：整个棋盘转 180°，自己的子在自己这半边。
+     *
+     * **只改坐标映射，不改规则、不改 token** —— token 里永远是逻辑坐标
+     * （红方在下那一套），这里在“画”和“点”两端各做一次镜像，规则层毫无感知。
+     *
+     * 文字（棋子字、楚河汉界）**不倒转**：无论哪方看，字都是正的。
+     * 棋盘本身 180° 对称（横线贯通、九宫斜线对称、外框对称），只有
+     * 楚河汉界两段文字要跟着换位，让它们落在自己方向的河两岸。
+     */
+    var flip = false
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     /** 当前选中的棋子下标。 */
     var selected = -1
@@ -96,8 +111,8 @@ class XiangqiView(context: Context) : View(context) {
         originY = (height - cell * (Xiangqi.ROWS - 1)) / 2f
     }
 
-    private fun px(c: Int) = originX + c * cell
-    private fun py(r: Int) = originY + r * cell
+    private fun px(c: Int) = originX + BoardFlip.col(c, Xiangqi.COLS, flip) * cell
+    private fun py(r: Int) = originY + BoardFlip.row(r, Xiangqi.ROWS, flip) * cell
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -194,9 +209,15 @@ class XiangqiView(context: Context) : View(context) {
         canvas.drawLine(px(3), py(7), px(5), py(9), line)
         canvas.drawLine(px(5), py(7), px(3), py(9), line)
 
-        // 外框加粗
+        // 外框加粗。**用未镜像的原点算矩形**：px(0)/py(0) 倒置后会跑到右下，
+        // 而 Android 的 drawRect 不保证把 left>right 的矩形自动翻正，可能整块不画。
         line.strokeWidth = max(1.6f, cell * 0.04f)
-        canvas.drawRect(px(0), py(0), px(8), py(9), line)
+        canvas.drawRect(
+            originX, originY,
+            originX + cell * (Xiangqi.COLS - 1),
+            originY + cell * (Xiangqi.ROWS - 1),
+            line
+        )
     }
 
     private fun drawRiver(canvas: Canvas) {
@@ -204,8 +225,11 @@ class XiangqiView(context: Context) : View(context) {
         text.color = GRID
         text.textSize = cell * 0.52f
         text.typeface = android.graphics.Typeface.DEFAULT
-        canvas.drawText("楚　河", px(2), cy - (text.descent() + text.ascent()) / 2f, text)
-        canvas.drawText("漢　界", px(6), cy - (text.descent() + text.ascent()) / 2f, text)
+        // 楚河汉界两段文字：画在“逻辑”第 4/5 行之间那一带。
+        // 倒置时 py 已经翻过，仍是同一条河，只是文字落在自己方向的上方/下方。
+        val riverBase = (py(4) + py(5)) / 2f - (text.descent() + text.ascent()) / 2f
+        canvas.drawText("楚　河", px(2), riverBase, text)
+        canvas.drawText("漢　界", px(6), riverBase, text)
         text.typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
 
@@ -239,11 +263,15 @@ class XiangqiView(context: Context) : View(context) {
         val r = Math.round((event.y - originY) / cell)
         if (r !in 0 until Xiangqi.ROWS || c !in 0 until Xiangqi.COLS) return true
 
+        // 点到的是“看起来”的格子，先确认落点够近（用同一套镜像坐标），
+        // 再镜回逻辑坐标交给规则层。
         val dx = event.x - px(c)
         val dy = event.y - py(r)
         if (dx * dx + dy * dy > cell * cell * 0.3f) return true
 
-        onTap?.invoke(r, c)
+        val lr = BoardFlip.row(r, Xiangqi.ROWS, flip)
+        val lc = BoardFlip.col(c, Xiangqi.COLS, flip)
+        onTap?.invoke(lr, lc)
         return true
     }
 

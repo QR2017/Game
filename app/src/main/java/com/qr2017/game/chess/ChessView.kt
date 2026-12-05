@@ -10,6 +10,8 @@ import android.view.View
 import kotlin.math.max
 import kotlin.math.min
 
+import com.qr2017.game.net.BoardFlip
+
 /**
  * 国际象棋棋盘。8×8，棋子占格子（不是交叉点）。
  *
@@ -37,6 +39,10 @@ class ChessView(context: Context) : View(context) {
     var onTap: ((Int, Int) -> Unit)? = null
 
     var interactive = true
+
+    /** 联机后手视角：整盘 180° 旋转，白/黑底线都在自己这侧。棋子字仍正立。 */
+    var flip = false
+        set(v) { if (field != v) { field = v; selected = -1; invalidate() } }
 
     var selected = -1
         private set
@@ -91,8 +97,8 @@ class ChessView(context: Context) : View(context) {
         originY = (height - cell * Chess.ROWS) / 2f
     }
 
-    private fun px(c: Int) = originX + c * cell
-    private fun py(r: Int) = originY + r * cell
+    private fun px(c: Int) = originX + BoardFlip.col(c, Chess.COLS, flip) * cell
+    private fun py(r: Int) = originY + BoardFlip.row(r, Chess.ROWS, flip) * cell
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -203,7 +209,9 @@ class ChessView(context: Context) : View(context) {
         // 落在棋盘外那圈边距上也拒绝
         if (event.x < originX || event.y < originY) return true
 
-        onTap?.invoke(r, c)
+        val lr = BoardFlip.row(r, Chess.ROWS, flip)
+        val lc = BoardFlip.col(c, Chess.COLS, flip)
+        onTap?.invoke(lr, lc)
         return true
     }
 

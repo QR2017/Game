@@ -48,6 +48,16 @@ interface LanBoard {
     val gameId: String
     val displayName: String
 
+    /**
+     * 这个棋盘有没有「方向」—— 有方向的才会给后手转 180°。
+     *
+     * 判据不是「能不能转」，而是「转过来是不是更好懂」：
+     * 象棋/国际象棋/跳棋/斗兽棋/播棋/中国跳棋都有明确的己方半场与朝向，
+     * 倒过来才是两人面对面下棋；而四子棋有重力、五子棋/黑白棋/同化棋/
+     * 围棋/米字棋/点格棋完全对称，转了没有任何意义（四子棋转了反而看不懂）。
+     */
+    val flippable: Boolean get() = false
+
     fun newAdapter(): LanGameAdapter
 
     fun createView(ctx: Context): View
@@ -194,6 +204,8 @@ object JungleBoard : LanBoard {
     override val gameId = "jungle"
     override val displayName = "斗兽棋"
 
+    override val flippable = true
+
     override fun newAdapter() = JungleLanAdapter()
 
     override fun createView(ctx: Context) = JungleView(ctx)
@@ -202,6 +214,7 @@ object JungleBoard : LanBoard {
         val v = view as JungleView
         val g = (adapter as JungleLanAdapter).game
         v.game = g
+        v.flip = seat == 1
         v.interactive = true
         v.onTap = { r, c ->
             val idx = r * Jungle.COLS + c
@@ -241,6 +254,8 @@ object DraughtsBoard : LanBoard {
     override val gameId = "draughts"
     override val displayName = "西洋跳棋"
 
+    override val flippable = true
+
     override fun newAdapter() = DraughtsLanAdapter()
 
     override fun createView(ctx: Context) = DraughtsView(ctx)
@@ -249,6 +264,7 @@ object DraughtsBoard : LanBoard {
         val v = view as DraughtsView
         val g = (adapter as DraughtsLanAdapter).game
         v.game = g
+        v.flip = seat == 1
         v.interactive = true
         v.onTap = { r, c ->
             if (r !in 0 until Draughts.N || c !in 0 until Draughts.N) {
@@ -292,6 +308,8 @@ object XiangqiBoard : LanBoard {
     override val gameId = "xiangqi"
     override val displayName = "中国象棋"
 
+    override val flippable = true
+
     override fun newAdapter() = XiangqiLanAdapter()
 
     override fun createView(ctx: Context) = XiangqiView(ctx)
@@ -300,6 +318,7 @@ object XiangqiBoard : LanBoard {
         val v = view as XiangqiView
         val g = (adapter as XiangqiLanAdapter).game
         v.game = g
+        v.flip = seat == 1
         v.interactive = true
         v.onTap = { r, c ->
             val idx = r * Xiangqi.COLS + c
@@ -338,6 +357,8 @@ object ChessBoard : LanBoard {
     override val gameId = "chess"
     override val displayName = "国际象棋"
 
+    override val flippable = true
+
     override fun newAdapter() = ChessLanAdapter()
 
     override fun createView(ctx: Context) = ChessView(ctx)
@@ -346,6 +367,7 @@ object ChessBoard : LanBoard {
         val v = view as ChessView
         val g = (adapter as ChessLanAdapter).game
         v.game = g
+        v.flip = seat == 1
         v.interactive = true
         v.onTap = { r, c ->
             val idx = r * Chess.COLS + c
@@ -471,6 +493,8 @@ object MancalaBoard : LanBoard {
     override val gameId = "mancala"
     override val displayName = "播棋"
 
+    override val flippable = true
+
     override fun newAdapter() = MancalaLanAdapter()
 
     override fun createView(ctx: Context) = MancalaView(ctx)
@@ -478,6 +502,9 @@ object MancalaBoard : LanBoard {
     override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
         val v = view as MancalaView
         v.game = (adapter as MancalaLanAdapter).game
+        v.flip = seat == 1
+        // 「我 / 对手」按本地座位算，不按 P1/P2 写死
+        v.localIsP1 = seat == 0
         v.onTap = { pit -> submit("$pit") }
     }
 
@@ -494,6 +521,8 @@ object CheckersBoard : LanBoard {
     override val gameId = "checkers"
     override val displayName = "中国跳棋"
 
+    override val flippable = true
+
     override fun newAdapter() = CheckersLanAdapter()
 
     override fun createView(ctx: Context) = CheckersView(ctx)
@@ -502,6 +531,7 @@ object CheckersBoard : LanBoard {
         val v = view as CheckersView
         val g = (adapter as CheckersLanAdapter).game
         v.game = g
+        v.flip = seat == 1
         v.interactive = true
         v.onMove = { from, to -> submit("$from,$to") }
         // 选中逻辑 View 内部已经做完了（只允许选自己的子、只允许走合法落点）

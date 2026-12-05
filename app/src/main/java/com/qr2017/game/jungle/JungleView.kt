@@ -9,6 +9,8 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.min
 
+import com.qr2017.game.net.BoardFlip
+
 /**
  * 斗兽棋棋盘。7 列 × 9 行。
  *
@@ -32,6 +34,10 @@ class JungleView(context: Context) : View(context) {
     var onTap: ((Int, Int) -> Unit)? = null
 
     var interactive = true
+
+    /** 联机后手视角：整盘 180° 旋转，自己的兽穴靠近自己这一侧。棋子字仍正立。 */
+    var flip = false
+        set(v) { if (field != v) { field = v; selected = -1; invalidate() } }
 
     /** 当前选中的格子（-1 表示没选）。 */
     var selected = -1
@@ -88,6 +94,9 @@ class JungleView(context: Context) : View(context) {
         originY = (height - cell * Jungle.ROWS) / 2f
     }
 
+    private fun px(c: Int) = originX + BoardFlip.col(c, Jungle.COLS, flip) * cell
+    private fun py(r: Int) = originY + BoardFlip.row(r, Jungle.ROWS, flip) * cell
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val g = game ?: return
@@ -107,8 +116,8 @@ class JungleView(context: Context) : View(context) {
                 val idx = r * Jungle.COLS + c
                 if (!g.isWaterIdx(idx)) continue
                 canvas.drawRect(
-                    originX + c * cell, originY + r * cell,
-                    originX + (c + 1) * cell, originY + (r + 1) * cell, fill
+                    px(c), py(r),
+                    px(c) + cell, py(r) + cell, fill
                 )
             }
         }
@@ -121,8 +130,8 @@ class JungleView(context: Context) : View(context) {
                 if (!g.isTrapIdx(idx)) continue
                 val pad = cell * 0.06f
                 canvas.drawRect(
-                    originX + c * cell + pad, originY + r * cell + pad,
-                    originX + (c + 1) * cell - pad, originY + (r + 1) * cell - pad, fill
+                    px(c) + pad, py(r) + pad,
+                    px(c) + cell - pad, py(r) + cell - pad, fill
                 )
             }
         }
@@ -147,15 +156,15 @@ class JungleView(context: Context) : View(context) {
             stroke.strokeWidth = kotlin.math.max(2f, cell * 0.05f)
             val pad = cell * 0.1f
             canvas.drawRect(
-                originX + c * cell + pad, originY + r * cell + pad,
-                originX + (c + 1) * cell - pad, originY + (r + 1) * cell - pad, stroke
+                px(c) + pad, py(r) + pad,
+                px(c) + cell - pad, py(r) + cell - pad, stroke
             )
             if (g.at(den) == 0) {
                 text.color = DEN_EDGE
                 text.textSize = cell * 0.38f
-                val cy = originY + r * cell + cell / 2f -
+                val cy = py(r) + cell / 2f -
                     (text.descent() + text.ascent()) / 2f
-                canvas.drawText("穴", originX + c * cell + cell / 2f, cy, text)
+                canvas.drawText("穴", px(c) + cell / 2f, cy, text)
             }
         }
 
@@ -166,8 +175,8 @@ class JungleView(context: Context) : View(context) {
                 val idx = r * Jungle.COLS + c
                 val v = g.at(idx)
                 if (v == 0) continue
-                val cx = originX + c * cell + cell / 2f
-                val cy = originY + r * cell + cell / 2f
+                val cx = px(c) + cell / 2f
+                val cy = py(r) + cell / 2f
                 val red = v > 0
 
                 fill.color = if (red) RED_DISC else BLUE_DISC
@@ -202,8 +211,8 @@ class JungleView(context: Context) : View(context) {
         stroke.strokeWidth = kotlin.math.max(2f, cell * 0.05f)
         val pad = cell * 0.08f
         canvas.drawRect(
-            originX + c * cell + pad, originY + r * cell + pad,
-            originX + (c + 1) * cell - pad, originY + (r + 1) * cell - pad, stroke
+            px(c) + pad, py(r) + pad,
+            px(c) + cell - pad, py(r) + cell - pad, stroke
         )
     }
 
@@ -216,7 +225,9 @@ class JungleView(context: Context) : View(context) {
         val c = ((event.x - originX) / cell).toInt()
         val r = ((event.y - originY) / cell).toInt()
         if (r !in 0 until Jungle.ROWS || c !in 0 until Jungle.COLS) return true
-        onTap?.invoke(r, c)
+        val lr = BoardFlip.row(r, Jungle.ROWS, flip)
+        val lc = BoardFlip.col(c, Jungle.COLS, flip)
+        onTap?.invoke(lr, lc)
         return true
     }
 

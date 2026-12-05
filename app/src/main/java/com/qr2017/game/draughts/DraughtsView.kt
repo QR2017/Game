@@ -10,6 +10,8 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.min
 
+import com.qr2017.game.net.BoardFlip
+
 /**
  * 西洋跳棋棋盘。8×8，只画深色格。
  *
@@ -28,6 +30,10 @@ class DraughtsView(context: Context) : View(context) {
     var onTap: ((Int, Int) -> Unit)? = null
 
     var interactive = true
+
+    /** 联机后手视角：整盘 180° 旋转（升王方向、己方后半场都在自己这侧）。 */
+    var flip = false
+        set(v) { if (field != v) { field = v; selected = -1; invalidate() } }
 
     /** 当前选中的棋子下标，-1 表示没选。 */
     var selected = -1
@@ -77,6 +83,9 @@ class DraughtsView(context: Context) : View(context) {
         originY = (height - cell * Draughts.N) / 2f
     }
 
+    private fun px(c: Int) = originX + BoardFlip.col(c, Draughts.N, flip) * cell
+    private fun py(r: Int) = originY + BoardFlip.row(r, Draughts.N, flip) * cell
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val g = game ?: return
@@ -92,8 +101,8 @@ class DraughtsView(context: Context) : View(context) {
                 if (g.playable(r, c)) continue
                 fill.color = LIGHT_SQ
                 canvas.drawRect(
-                    originX + c * cell, originY + r * cell,
-                    originX + (c + 1) * cell, originY + (r + 1) * cell, fill
+                    px(c), py(r),
+                    px(c) + cell, py(r) + cell, fill
                 )
             }
         }
@@ -109,8 +118,8 @@ class DraughtsView(context: Context) : View(context) {
                 val idx = r * n + c
                 if (!g.playable(r, c)) continue
                 val v = g.at(idx)
-                val cx = originX + c * cell + cell / 2f
-                val cy = originY + r * cell + cell / 2f
+                val cx = px(c) + cell / 2f
+                val cy = py(r) + cell / 2f
 
                 // 目标点：空的小圆点，可吃的画成红圈
                 if (targets.any { it == idx }) {
@@ -167,8 +176,8 @@ class DraughtsView(context: Context) : View(context) {
         stroke.strokeWidth = kotlin.math.max(2f, cell * 0.05f)
         val pad = cell * 0.07f
         canvas.drawRect(
-            originX + c * cell + pad, originY + r * cell + pad,
-            originX + (c + 1) * cell - pad, originY + (r + 1) * cell - pad, stroke
+            px(c) + pad, py(r) + pad,
+            px(c) + cell - pad, py(r) + cell - pad, stroke
         )
     }
 
@@ -181,7 +190,9 @@ class DraughtsView(context: Context) : View(context) {
         val c = ((event.x - originX) / cell).toInt()
         val r = ((event.y - originY) / cell).toInt()
         if (r !in 0 until Draughts.N || c !in 0 until Draughts.N) return true
-        onTap?.invoke(r, c)
+        val lr = BoardFlip.row(r, Draughts.N, flip)
+        val lc = BoardFlip.col(c, Draughts.N, flip)
+        onTap?.invoke(lr, lc)
         return true
     }
 
