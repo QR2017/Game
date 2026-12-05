@@ -377,6 +377,21 @@ class LanRoomActivity : ThemedActivity() {
      *
      * 客机永远不可用 —— 房间棋类以主机为准，否则两边各持一套永远对不上。
      */
+    /**
+     * 往诊断条推一条。
+     *
+     * 原来是内联在 [LanSession.Listener.onDiag] 里的，界面自己想记一条
+     * （比如"你改为先手"）就没法调 —— 那是接口回调，不是本类的方法。
+     * 抽出来两边共用，逻辑只留一份。
+     */
+    private fun diag(message: String) {
+        if (isFinishing || isDestroyed) return
+        diagLines.addLast(message)
+        while (diagLines.size > 3) diagLines.removeFirst()
+        diag.text = diagLines.joinToString("\n")
+        diag.visibility = View.VISIBLE
+    }
+
     private fun refreshGameButton() {
         val host = session as? LanHost
         gameBtn.visibility = if (host != null) View.VISIBLE else View.GONE
@@ -412,7 +427,7 @@ class LanRoomActivity : ThemedActivity() {
         mountBoard(activeBoard, keepOverlay = true)
         refreshPlayLabels()
         refreshGameButton()
-        onDiag("你改为${if (next == 0) "先手" else "后手"}")
+        diag("你改为${if (next == 0) "先手" else "后手"}")
     }
 
     private fun askChangeGame() {
@@ -542,13 +557,7 @@ class LanRoomActivity : ThemedActivity() {
             if (phase == Phase.HOST_WAIT) status.text = "对手正在连接…"
         }
 
-        override fun onDiag(message: String) {
-            if (isFinishing || isDestroyed) return
-            diagLines.addLast(message)
-            while (diagLines.size > 3) diagLines.removeFirst()
-            diag.text = diagLines.joinToString("\n")
-            diag.visibility = View.VISIBLE
-        }
+        override fun onDiag(message: String) = diag(message)
 
         override fun onReady(seat: Int) {
             this@LanRoomActivity.seat = seat
@@ -616,7 +625,7 @@ class LanRoomActivity : ThemedActivity() {
                 refreshPlayLabels()
                 refreshGameButton()
             }
-            onDiag("房主换了先后手，你现在是${if (seat == 0) "先手" else "后手"}")
+            diag("房主换了先后手，你现在是${if (seat == 0) "先手" else "后手"}")
         }
 
         override fun onPeerLeft(reason: String) {
