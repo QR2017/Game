@@ -643,6 +643,13 @@ object SantoriniBoard : LanBoard {
     override val gameId = "santorini"
     override val displayName = "圣托里尼"
 
+    /**
+     * 有朝向：开局四个工人是斜对称的，规则上翻不翻都一样，
+     * 但玩家心里有「我这边」。倒过来没有任何信息损失，
+     * 却能让后手不用把手机转过来看 —— 所以跟着翻。
+     */
+    override val flippable = true
+
     override fun newAdapter() = SantoriniLanAdapter()
 
     override fun createView(ctx: Context) = SantoriniView(ctx)

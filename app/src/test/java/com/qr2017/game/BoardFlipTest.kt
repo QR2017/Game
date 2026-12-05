@@ -67,7 +67,10 @@ class BoardFlipTest {
     fun `只有有方向的棋盘才翻转`() {
         val flippable = LanBoards.all.filter { it.flippable }.map { it.gameId }.toSet()
         assertEquals(
-            setOf("xiangqi", "chess", "draughts", "jungle", "mancala", "checkers"),
+            setOf(
+                "xiangqi", "chess", "draughts", "jungle", "mancala", "checkers",
+                "quoridor", "santorini", "army"
+            ),
             flippable
         )
     }
