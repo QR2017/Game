@@ -126,7 +126,14 @@ class Amazons(val size: Int = 10, private val rng: Random = Random.Default) {
         if (winner != 0) return false
         if (!inRange(from) || !inRange(to) || !inRange(arrow)) return false
         if (board[from] != turn) return false
-        if (board[to] != EMPTY || board[arrow] != EMPTY) return false
+        if (board[to] != EMPTY) return false
+        // 箭不能落在刚走到的格子（那儿现在是自己）
+        if (arrow == to) return false
+        // **箭可以射回 from**：那儿刚空出来，这是亚马逊棋最常见的走法之一。
+        // 以前这里写 `board[arrow] != EMPTY` 一律拒绝，把合法的"回头箭"
+        // 全判成非法 —— 而 allMoves() 又会生成这些着法，两边对不上，
+        // AI 算出来的好棋 play() 一律拒收。
+        if (arrow != from && board[arrow] != EMPTY) return false
         if (!reachable(from, to)) return false
 
         // 先"假设"走到 to 再判箭 —— 因为箭是从 to 出发的，

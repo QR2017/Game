@@ -89,14 +89,39 @@ class NewFourGamesTest {
         }
     }
 
+    /**
+     * 存档往返。
+     *
+     * ⚠ 这里专门覆盖**已经有赢家**的局面：`winCells` 不是存档字段，
+     * 而是读档时按盘面重新推出来的。推错了不会崩，只会让高亮线消失，
+     * 所以必须显式断言它。
+     */
     @Test
     fun `井字棋存档往返一致`() {
         val g = TicTacToe()
-        g.place(0, 0); g.place(1, 1); g.place(2, 2)
+        // X: 0,1,2 一条横线；O: 3,4 陪跑 → X 赢
+        g.place(0, 0); g.place(1, 0)
+        g.place(0, 1); g.place(1, 1)
+        g.place(0, 2)
+        assertTrue("应已成局", g.isOver)
+        val line = g.winCells
+        assertNotNull("赢线应记下来", line)
+
         val back = TicTacToe()
         assertTrue("读档应成功", back.deserialize(g.serialize()))
         assertEquals(g.serialize(), back.serialize())
-        assertEquals("赢线要一起恢复", g.winCells!!.toList(), back.winCells!!.toList())
+        assertEquals("赢线要一起恢复", line!!.toList(), back.winCells!!.toList())
+    }
+
+    /** 没赢家的局面也要能往返（winCells 应为 null，不能崩）。 */
+    @Test
+    fun `井字棋存档往返-未分胜负`() {
+        val g = TicTacToe()
+        g.place(0, 0); g.place(1, 1)
+        val back = TicTacToe()
+        assertTrue(back.deserialize(g.serialize()))
+        assertEquals(g.serialize(), back.serialize())
+        assertEquals("还没赢家", null, back.winCells)
     }
 
     @Test

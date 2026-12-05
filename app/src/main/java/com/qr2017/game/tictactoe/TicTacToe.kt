@@ -201,7 +201,7 @@ class TicTacToe(private val rng: Random = Random.Default) {
         val best = ArrayList<Int>()
         for (i in empties) {
             b[i] = who
-            val score = -negamax(b, other(who), who, 1, -100, 100)
+            val score = -negamax(b, other(who), 1, -100, 100)
             b[i] = EMPTY
             if (score > bestScore) {
                 bestScore = score
@@ -215,20 +215,26 @@ class TicTacToe(private val rng: Random = Random.Default) {
     }
 
     /**
-     * 负极大值搜索。
+     * 负极大值搜索。**返回值站在 [side] 自己的角度**：正数对 side 有利。
+     *
+     * ⚠ 这里曾经有一个写错跑得很安静的分值 bug：函数内部固定站在 `me`（调用方）
+     * 的角度打分，调用方又对结果取负一次 —— 双重取负，等于「立刻就赢」的那一手
+     * 算出来是负分，AI 会**主动避开所有获胜着法**。界面表现就是"困难档有时会
+     * 莫名走臭棋"，而且随机测试要跑好几局才抓得到。
+     *
+     * 规矩：negamax 永远只认 `side`，调用方取负一次即可，不要再传 `me`。
      *
      * 分值用「10 - 深度」而不是常数：**越早赢越好**。
      * 用常数的后果是 AI 会拖着不赢（反正都是赢），看着像在放水。
      *
      * @param b     当前盘面（就地改、递归完还原）
      * @param side  这一层该谁走
-     * @param me    打分站在谁的角度
      * @param depth 已经走了几层
      */
-    private fun negamax(b: IntArray, side: Int, me: Int, depth: Int, alpha0: Int, beta0: Int): Int {
+    private fun negamax(b: IntArray, side: Int, depth: Int, alpha0: Int, beta0: Int): Int {
         val w = winnerOf(b)
-        if (w == me) return 10 - depth
-        if (w == other(me)) return depth - 10
+        if (w == side) return 10 - depth
+        if (w == other(side)) return depth - 10
         var full = true
         for (v in b) if (v == EMPTY) { full = false; break }
         if (full) return 0
@@ -239,7 +245,7 @@ class TicTacToe(private val rng: Random = Random.Default) {
         for (i in 0 until CELLS) {
             if (b[i] != EMPTY) continue
             b[i] = side
-            val v = -negamax(b, other(side), me, depth + 1, -beta, -alpha)
+            val v = -negamax(b, other(side), depth + 1, -beta, -alpha)
             b[i] = EMPTY
             if (v > best) best = v
             if (best > alpha) alpha = best
