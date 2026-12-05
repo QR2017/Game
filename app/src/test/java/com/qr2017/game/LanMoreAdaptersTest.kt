@@ -324,9 +324,12 @@ class LanMoreAdaptersTest {
     fun `亚马逊棋失败的一手不留副作用`() {
         val a = com.qr2017.game.amazons.AmazonsLanAdapter()
         val before = a.game.serialize()
-        // 走子合法、射箭非法（落在已被占的格子上）
-        assertFalse(a.play("30,40,30"))
+        // 走子合法（(3,0)→(4,0)）、射箭非法（射到对方棋子 (6,0) 上）
+        assertFalse("箭不能压在别的子上", a.play("30,40,60"))
         assertEquals("失败的一手不能改局面", before, a.game.serialize())
+        // ⚠ 这里曾经写的是 "30,40,30"，即"箭射回刚离开的格子"。
+        // 那个着法**是合法的**（亚马逊棋最常见的走法之一），
+        // 所以它测不出"失败回退"，反而掩盖了 play() 拒收回头箭的 bug。
     }
 
     @Test
