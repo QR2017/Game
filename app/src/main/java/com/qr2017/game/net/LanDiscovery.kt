@@ -143,6 +143,10 @@ class LanDiscovery(
             "dots" -> "点格棋"
             "mancala" -> "播棋"
             "checkers" -> "中国跳棋"
+            "connect6" -> "六子棋"
+            "quoridor" -> "步步围"
+            "santorini" -> "圣托里尼"
+            "army" -> "陆战棋"
             else -> id
         }
     }

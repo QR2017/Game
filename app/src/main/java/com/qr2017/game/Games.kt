@@ -31,6 +31,9 @@ object Games {
     const val ID_XIANGQI = "xiangqi"
     const val ID_CHESS = "chess"
     const val ID_ARMY = "army"
+    const val ID_CONNECT6 = "connect6"
+    const val ID_QUORIDOR = "quoridor"
+    const val ID_SANTORINI = "santorini"
     const val ID_BRIDGES = "bridges"
     const val ID_PEG = "pegsolitaire"
     const val ID_SLITHER = "slither"
@@ -433,8 +436,9 @@ object Games {
         ),
         ID_LAN to listOf(
             "两台手机连**同一个 Wi-Fi**，一台开房间、一台加入",
-            "可玩 13 种：五子棋、黑白棋、四子棋、同化棋、斗兽棋、西洋跳棋",
-            "还有：中国象棋、国际象棋、迷你围棋、米字棋、点格棋、播棋、中国跳棋",
+            "可玩 **17 种**：五子棋、六子棋、黑白棋、四子棋、同化棋、斗兽棋",
+            "还有：西洋跳棋、中国象棋、国际象棋、迷你围棋、米字棋、点格棋",
+            "以及：播棋、中国跳棋、步步围、圣托里尼、陆战棋",
             "开房时随便选一个，**走第一步之前还能换**（只能房主换）",
             "点「加入房间」能看到自动搜到的房间，搜不到就手动输对方 IP",
             "不记成绩；**访客网络（AP 隔离）连不通**，换主网络或用热点"
@@ -510,6 +514,31 @@ object Games {
             "**铁路**上可直线走任意格，路径不能有子；**行营**里的子不能被打，且能斜走一步",
             "对方的子**看不见身份**，只有交过手活下来的那颗才翻明",
             "**夺下对方军旗即胜**；「双人」档不计成绩"
+        ),
+        ID_CONNECT6 to listOf(
+            "19×19 棋盘，黑先。**黑只下 1 子，之后每回合各下 2 子**",
+            "横、竖、斜任一方向先连成**六个**就赢",
+            "不设禁手 —— 先手优势靠「一子换两子」压平了，规则比五子棋干净",
+            "一次落两颗时可以分两次点，**落满两颗才换手**",
+            "落满全盘还没连成六个就是和棋",
+            "「双人」档不计成绩"
+        ),
+        ID_QUORIDOR to listOf(
+            "9×9 棋盘，你从自己这边正中出发，先走到**对面底线**就赢",
+            "每回合二选一：走一步棋，或者**放一面墙**",
+            "墙长两格，横竖都行；**放墙不能把任何一方彻底封死**",
+            "每人只有 **10 面墙**，用完就只能走棋",
+            "对面那颗子挡路时可以**跳过它**；跳不过去时可以**斜走**",
+            "**点自己的棋子看落点，点格子之间的线放墙**",
+            "「双人」档不计成绩；可选先手或后手"
+        ),
+        ID_SANTORINI to listOf(
+            "5×5 棋盘，双方各**两名工人**，每回合走一个",
+            "一回合两段：**先走**到相邻格，再从新位置**造一层楼**",
+            "走得上去的高度最多比现在**高一层**，斜着走也行",
+            "楼能造到**第 4 层叫穹顶**，封顶后谁也不能再站上去",
+            "**谁先站上第 3 层谁就赢**，这一手不用再造楼",
+            "轮到你却两个工人都动不了，就输；「双人」档不计成绩"
         ),
         ID_XIANGQI to listOf(
             "9 列 10 行，棋子走在**交叉点**上。你执红，先行",
@@ -922,6 +951,27 @@ object Games {
             host.startActivity(Intent(host, com.qr2017.game.army.ArmyActivity::class.java))
         },
         Info(
+            ID_CONNECT6, "六子棋", "每回合落两子，先连成六个", "⬡", "子", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.connect6.Connect6Activity::class.java))
+        },
+        Info(
+            ID_QUORIDOR, "步步围", "走棋或放墙，10 面墙先到对面", "🧱", "手", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.quoridor.QuoridorActivity::class.java))
+        },
+        Info(
+            ID_SANTORINI, "圣托里尼", "走一步造一层，先登顶者胜", "🏛️", "回合", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.santorini.SantoriniActivity::class.java))
+        },
+        Info(
             ID_BRIDGES, "数桥", "连桥让所有岛连成一片，数字=桥数", "🌉", "步", true, true,
             cat = Cat.PUZZLE,
             boards = BRIDGE_BOARDS
@@ -1129,7 +1179,7 @@ object Games {
             host.startActivity(Intent(host, com.qr2017.game.match3.Match3Activity::class.java))
         },
         Info(
-            ID_LAN, "局域网对战", "同一个 Wi-Fi 里两人对弈 · 13 种棋", "📶", "", false, true,
+            ID_LAN, "局域网对战", "同一个 Wi-Fi 里两人对弈 · 17 种棋", "📶", "", false, true,
             cat = Cat.BOARD
         ) { host ->
             // 0.2.18 起只有一个房间页：房间里的棋盘是可替换的，

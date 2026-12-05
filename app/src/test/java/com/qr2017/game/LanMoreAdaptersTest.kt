@@ -69,8 +69,8 @@ class LanMoreAdaptersTest {
     // ---------- 目录 ----------
 
     @Test
-    fun `十三个游戏都在目录里且能按 id 找回`() {
-        assertEquals("联机游戏数量", 13, LanBoards.all.size)
+    fun `十七个游戏都在目录里且能按 id 找回`() {
+        assertEquals("联机游戏数量", 17, LanBoards.all.size)
         for (b in LanBoards.all) {
             val back = LanBoards.byId(b.gameId)
             assertNotNull("${b.gameId} 找不回来", back)
@@ -272,7 +272,11 @@ class LanMoreAdaptersTest {
             "morris" to "p5",
             "dots" to "h1,2",
             "mancala" to "5",
-            "checkers" to "0,1"
+            "checkers" to "0,1",
+            "connect6" to "9,9",
+            "quoridor" to "p8,4",
+            "santorini" to "6,7,12",
+            "army" to "36,37"
         )
         assertEquals("sample 数量要和目录一致", LanBoards.all.size, samples.size)
         for (b in LanBoards.all) {

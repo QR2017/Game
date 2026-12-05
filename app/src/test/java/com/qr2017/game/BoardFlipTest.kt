@@ -88,6 +88,23 @@ class BoardFlipTest {
     @Test
     fun `联机目录覆盖全部已知的翻转判断`() {
         // 防止以后加新棋盘时忘了决定它要不要翻转（默认 false 会悄悄按对称处理）。
-        assertEquals(13, LanBoards.all.size)
+        assertEquals(17, LanBoards.all.size)
+    }
+
+    /**
+     * 0.2.21 新增的四款：三款有朝向、六子棋没有。
+     *
+     * - **步步围**：各自从自己这侧出发往对边走，后手不倒过来等于让他朝下走；
+     * - **圣托里尼**：开局四个工人是斜对称的，但玩家心里有「我这边」，
+     *   而翻过来没有任何信息损失，所以跟着翻；
+     * - **陆战棋**：12 行棋盘、红蓝各有底线，后手必须倒过来才看得懂；
+     * - **六子棋**：19×19 完全对称，翻了纯属多此一举。
+     */
+    @Test
+    fun `新四款棋的翻转判断`() {
+        assertTrue("quoridor 应翻转", LanBoards.byId("quoridor")!!.flippable)
+        assertTrue("santorini 应翻转", LanBoards.byId("santorini")!!.flippable)
+        assertTrue("army 应翻转", LanBoards.byId("army")!!.flippable)
+        assertTrue("connect6 不该翻转", !LanBoards.byId("connect6")!!.flippable)
     }
 }

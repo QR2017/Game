@@ -180,7 +180,7 @@ class LanRoomActivity : ThemedActivity() {
         val chips = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        // 也不需要 ScrollView：四行四列（13 个游戏折成 4 行）本身就不高，
+        // 也不需要 ScrollView：每行 4 个（17 个游戏折成 5 行）本身就不高，
         // 套一层 ScrollView 反而会因为不给高度而量出 0。
         // 一行放不下十几个（横向滚动太费劲）→ 每行 4 个，折成几行
         LanBoards.all.chunked(4).forEach { row ->

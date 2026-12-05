@@ -78,13 +78,31 @@ class GamesTest {
     fun `new board games are registered in the board category`() {
         // 斗兽棋、西洋跳棋、中国象棋都是两人对弈，必须落在「对弈」分类下，
         // 否则首页会把它们混进动脑区，用户找不着
-        for (id in listOf(Games.ID_JUNGLE, Games.ID_DRAUGHTS, Games.ID_XIANGQI, Games.ID_CHESS)) {
+        for (id in listOf(
+            Games.ID_JUNGLE, Games.ID_DRAUGHTS, Games.ID_XIANGQI, Games.ID_CHESS,
+            Games.ID_ARMY, Games.ID_CONNECT6, Games.ID_QUORIDOR, Games.ID_SANTORINI
+        )) {
             val g = Games.byId(id)
             assertTrue("$id 没注册", g != null)
             assertEquals("$id 应在对弈分类", Games.Cat.BOARD, g!!.cat)
             assertEquals("$id 应有三个难度档", 3, g.boards.size)
             assertEquals(listOf("$id/0", "$id/1", "$id/2"), Games.keysOf(g))
         }
+    }
+
+    /**
+     * 新棋类的榜单键不能和老的撞。
+     *
+     * 撞了不会崩，但两个游戏的成绩会混进同一个榜 —— 这种错很安静，
+     * 只有用户发现「我的六子棋记录里怎么有五子棋成绩」才会暴露。
+     */
+    @Test
+    fun `新棋类的榜单键互不冲突`() {
+        val ids = listOf(
+            Games.ID_CONNECT6, Games.ID_QUORIDOR, Games.ID_SANTORINI, Games.ID_ARMY
+        )
+        val keys = ids.flatMap { id -> Games.keysOf(Games.byId(id)!!) }
+        assertEquals("榜单键有重复：$keys", keys.size, keys.toSet().size)
     }
 
     @Test

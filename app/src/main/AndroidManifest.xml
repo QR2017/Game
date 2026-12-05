@@ -160,6 +160,24 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
+            android:name=".connect6.Connect6Activity"
+            android:exported="false"
+            android:label="@string/game_connect6"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".quoridor.QuoridorActivity"
+            android:exported="false"
+            android:label="@string/game_quoridor"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".santorini.SantoriniActivity"
+            android:exported="false"
+            android:label="@string/game_santorini"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".lightsout.LightsOutActivity"
             android:exported="false"
             android:label="@string/game_lightsout"

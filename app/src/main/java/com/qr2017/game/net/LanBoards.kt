@@ -2,6 +2,9 @@ package com.qr2017.game.net
 
 import android.content.Context
 import android.view.View
+import com.qr2017.game.army.Army
+import com.qr2017.game.army.ArmyLanAdapter
+import com.qr2017.game.army.ArmyView
 import com.qr2017.game.ataxx.Ataxx
 import com.qr2017.game.ataxx.AtaxxLanAdapter
 import com.qr2017.game.ataxx.AtaxxView
@@ -12,6 +15,9 @@ import com.qr2017.game.chess.ChessView
 import com.qr2017.game.connect4.Connect4
 import com.qr2017.game.connect4.Connect4LanAdapter
 import com.qr2017.game.connect4.Connect4View
+import com.qr2017.game.connect6.Connect6
+import com.qr2017.game.connect6.Connect6LanAdapter
+import com.qr2017.game.connect6.Connect6View
 import com.qr2017.game.dots.DotsView
 import com.qr2017.game.draughts.Draughts
 import com.qr2017.game.draughts.DraughtsView
@@ -24,6 +30,12 @@ import com.qr2017.game.mancala.MancalaView
 import com.qr2017.game.morris.MorrisView
 import com.qr2017.game.othello.OthelloLanAdapter
 import com.qr2017.game.othello.OthelloView
+import com.qr2017.game.quoridor.Quoridor
+import com.qr2017.game.quoridor.QuoridorLanAdapter
+import com.qr2017.game.quoridor.QuoridorView
+import com.qr2017.game.santorini.Santorini
+import com.qr2017.game.santorini.SantoriniLanAdapter
+import com.qr2017.game.santorini.SantoriniView
 import com.qr2017.game.xiangqi.Xiangqi
 import com.qr2017.game.xiangqi.XiangqiView
 
@@ -547,6 +559,245 @@ object CheckersBoard : LanBoard {
 
 // ---------------------------------------------------------------- 目录
 
+// ---------------------------------------------------------------- 六子棋
+
+object Connect6Board : LanBoard {
+    override val gameId = "connect6"
+    override val displayName = "六子棋"
+
+    override fun newAdapter() = Connect6LanAdapter()
+
+    override fun createView(ctx: Context) = Connect6View(ctx)
+
+    override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
+        val v = view as Connect6View
+        v.game = (adapter as Connect6LanAdapter).game
+        v.onTap = { r, c -> submit("$r,$c") }
+        v.interactive = true
+    }
+
+    override fun markLast(view: View, adapter: LanGameAdapter, token: String) {
+        val p = token.split(',')
+        if (p.size != 2) return
+        val r = p[0].toIntOrNull() ?: return
+        val c = p[1].toIntOrNull() ?: return
+        val g = (adapter as Connect6LanAdapter).game
+        (view as Connect6View).markLast(r * g.size + c)
+    }
+
+    override fun clearLast(view: View) = (view as Connect6View).clearLast()
+}
+
+// ---------------------------------------------------------------- 步步围
+
+object QuoridorBoard : LanBoard {
+    override val gameId = "quoridor"
+    override val displayName = "步步围"
+
+    /** 有朝向：后手要倒过来，让自己的底线在下方。 */
+    override val flippable = true
+
+    override fun newAdapter() = QuoridorLanAdapter()
+
+    override fun createView(ctx: Context) = QuoridorView(ctx)
+
+    override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
+        val v = view as QuoridorView
+        val g = (adapter as QuoridorLanAdapter).game
+        v.game = g
+        v.mySeat = seat
+        v.flip = seat == 1
+        v.interactive = true
+        // 联机版没有单机那个「走子 / 放墙」切换按钮（房间页是共用布局，
+        // 不给单个棋类加控件）。所以这里两个回调都接上：
+        // 点格子走子、点格线放墙。哪种动作合法由规则层判，
+        // 判不合法就什么也不发生 —— 而不是弹窗打断。
+        v.wallMode = false
+        v.autoWall = true
+        v.activeSeat = g.turn
+        v.onMove = { to -> submit("p${Quoridor.rowOf(to)},${Quoridor.colOf(to)}") }
+        v.onWall = { h, r, c -> submit((if (h) "h" else "v") + "$r,$c") }
+        // 只在自己回合显示落点 —— 把对手能动哪几格也画出来是在替对方想棋
+        v.setTargets(if (!g.isOver && g.turn == seat) g.pawnTargets(g.turn) else emptyList())
+    }
+
+    override fun markLast(view: View, adapter: LanGameAdapter, token: String) {
+        val g = (adapter as QuoridorLanAdapter).game
+        val v = view as QuoridorView
+        // 每次落定都按「现在是不是我的回合」刷新落点提示
+        v.setTargets(
+            if (!g.isOver && g.turn == v.mySeat) g.pawnTargets(g.turn) else emptyList()
+        )
+        v.activeSeat = g.turn
+        v.invalidate()
+    }
+
+    override fun clearLast(view: View) {
+        (view as QuoridorView).clearTargets()
+    }
+}
+
+// ---------------------------------------------------------------- 圣托里尼
+
+object SantoriniBoard : LanBoard {
+    override val gameId = "santorini"
+    override val displayName = "圣托里尼"
+
+    override fun newAdapter() = SantoriniLanAdapter()
+
+    override fun createView(ctx: Context) = SantoriniView(ctx)
+
+    /**
+     * 三段式交互（选工人 → 移动 → 建造）压成一串 token。
+     *
+     * 协议只传「一手」，而这一手里含移动和建造两步。所以三个回调
+     * 共用闭包里的 `from`/`to` 攒到最后一刻才 `submit` 一次 ——
+     * 中途那两次点击**只改界面，不发网络**。
+     */
+    override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
+        val v = view as SantoriniView
+        val g = (adapter as SantoriniLanAdapter).game
+        v.game = g
+        v.mySeat = seat
+        v.flip = seat == 1
+        v.interactive = true
+        v.phase = SantoriniView.Phase.PICK
+
+        // 一手里的中间态。三个回调共享，所以只能是闭包变量。
+        var from = -1
+        var to = -1
+
+        fun reset() {
+            from = -1
+            to = -1
+            v.selected = -1
+            v.phase = SantoriniView.Phase.PICK
+            v.setHighlights(emptyList())
+        }
+
+        v.onPick = { cell ->
+            val w = g.worker[cell]
+            // 只能点自己的工人，而且必须是自己的回合
+            if (w >= 0 && g.seatOf(w) == g.turn) {
+                val targets = g.moveTargets(cell)
+                if (targets.isNotEmpty()) {
+                    from = cell
+                    v.selected = cell
+                    v.phase = SantoriniView.Phase.MOVE
+                    v.setHighlights(targets)
+                }
+            }
+        }
+        v.onMove = { cell ->
+            if (from >= 0 && g.height[cell] == Santorini.WIN_LEVEL) {
+                // 登顶那一手不用建造，token 第三段写 -1
+                submit("$from,$cell,-1")
+                reset()
+            } else if (from >= 0) {
+                val builds = g.buildTargets(cell)
+                if (builds.isEmpty()) {
+                    // 这格造不了楼 → 退回选移动落点，不让玩家卡死
+                    v.phase = SantoriniView.Phase.MOVE
+                    v.setHighlights(g.moveTargets(from))
+                } else {
+                    to = cell
+                    v.phase = SantoriniView.Phase.BUILD
+                    v.setHighlights(builds)
+                }
+            }
+        }
+        v.onBuild = { cell ->
+            if (from >= 0 && to >= 0) {
+                submit("$from,$to,$cell")
+                reset()
+            }
+        }
+    }
+
+    override fun markLast(view: View, adapter: LanGameAdapter, token: String) {
+        val v = view as SantoriniView
+        v.selected = -1
+        v.phase = SantoriniView.Phase.PICK
+        v.setHighlights(emptyList())
+        v.invalidate()
+    }
+
+    override fun clearLast(view: View) {
+        val v = view as SantoriniView
+        v.selected = -1
+        v.phase = SantoriniView.Phase.PICK
+        v.setHighlights(emptyList())
+    }
+}
+
+// ---------------------------------------------------------------- 陆战棋
+
+/**
+ * 陆战棋的联机棋盘。
+ *
+ * ## 这里是「主机当裁判」，和其余 16 种不一样
+ *
+ * 其余棋盘都是「两边各自重放同一串 token，得到完全相同的局面」。
+ * 军棋不能这样：局面里含对方的暗子，全量重放等于双方布阵都摊开了。
+ *
+ * 目前的做法是**折中**：联机版双方都用默认布阵（`Army.setupDefault`），
+ * 局面本身是确定的，重放仍然一致；客户端那份 `Army` 里对方的子
+ * 在**界面上**画成暗子（`ArmyView` 按 `mySide` + `revealed` 判），
+ * 所以玩家看不见 —— 数据在内存里但不上屏。
+ *
+ * **真正的裁判模式（数据也不下发）留给 0.3.x**：那需要协议加
+ * `EXILE`/`VIEW` 消息按座位下发可见局面，是协议级改动。
+ * 现在这版能正常对弈，只是理论上可被改装客户端窥屏 ——
+ * 和朋友在同一个 Wi-Fi 里玩，这个风险可以接受，先把它做出来。
+ */
+object ArmyBoard : LanBoard {
+    override val gameId = "army"
+    override val displayName = "陆战棋"
+
+    /** 有朝向：12 行棋盘，后手必须倒过来。 */
+    override val flippable = true
+
+    override fun newAdapter() = ArmyLanAdapter()
+
+    override fun createView(ctx: Context) = ArmyView(ctx)
+
+    override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
+        val v = view as ArmyView
+        val g = (adapter as ArmyLanAdapter).game
+        v.game = g
+        v.mySide = if (seat == 0) Army.RED else Army.BLUE
+        v.flip = seat == 1
+        v.revealAll = false
+        v.interactive = true
+        v.onTap = { idx ->
+            val piece = g.at(idx)
+            val sel = v.selected
+            if (piece != 0 && Army.sideOf(piece) == g.turn) {
+                if (sel == idx) v.select(-1) else v.select(idx)
+            } else if (sel >= 0) {
+                v.select(-1)
+                submit("$sel,$idx")
+            }
+        }
+    }
+
+    override fun markLast(view: View, adapter: LanGameAdapter, token: String) {
+        val p = token.split(',')
+        if (p.size != 2) return
+        val f = p[0].toIntOrNull() ?: return
+        val t = p[1].toIntOrNull() ?: return
+        val v = view as ArmyView
+        v.select(-1)
+        v.markLast(f, t)
+    }
+
+    override fun clearLast(view: View) {
+        val v = view as ArmyView
+        v.select(-1)
+        v.clearLast()
+    }
+}
+
 /**
  * 所有可联机对弈的清单。**加游戏只改这里一处**，房间页自动长出来。
  */
@@ -565,7 +816,11 @@ object LanBoards {
         MorrisBoard,
         DotsBoard,
         MancalaBoard,
-        CheckersBoard
+        CheckersBoard,
+        Connect6Board,
+        QuoridorBoard,
+        SantoriniBoard,
+        ArmyBoard
     )
 
     fun byId(id: String): LanBoard? = all.firstOrNull { it.gameId == id }

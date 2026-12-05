@@ -54,4 +54,7 @@
     <string name="game_space">太空侵略者</string>
     <string name="game_blackjack">21点</string>
     <string name="game_match3">三消</string>
+    <string name="game_connect6">六子棋</string>
+    <string name="game_quoridor">步步围</string>
+    <string name="game_santorini">圣托里尼</string>
 </resources>
