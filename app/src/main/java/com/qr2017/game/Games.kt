@@ -35,6 +35,10 @@ object Games {
     const val ID_CONNECT6 = "connect6"
     const val ID_QUORIDOR = "quoridor"
     const val ID_SANTORINI = "santorini"
+    const val ID_TICTACTOE = "tictactoe"
+    const val ID_HEX = "hex"
+    const val ID_AMAZONS = "amazons"
+    const val ID_PENTAGO = "pentago"
     const val ID_BRIDGES = "bridges"
     const val ID_PEG = "pegsolitaire"
     const val ID_SLITHER = "slither"
@@ -550,6 +554,34 @@ object Games {
             boards = AI_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.santorini.SantoriniActivity::class.java))
+        },
+        Info(
+            ID_TICTACTOE, "井字棋", "三格连线，谁先连成谁赢", "⭕", "手", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.tictactoe.TicTacToeActivity::class.java))
+        },
+        Info(
+            ID_HEX, "六角棋", "六边形棋盘，连通自己的两条边", "⬢", "手", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.hex.HexActivity::class.java))
+        },
+        Info(
+            ID_AMAZONS, "亚马逊棋", "走一格再射一箭，先困死对手者胜", "🏹", "手", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.amazons.AmazonsActivity::class.java))
+        },
+        Info(
+            ID_PENTAGO, "五格棋", "落一颗子再转一个象限，连成五个", "🔄", "回合", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.pentago.PentagoActivity::class.java))
         },
         Info(
             ID_BRIDGES, "数桥", "连桥让所有岛连成一片，数字=桥数", "🌉", "步", true, true,

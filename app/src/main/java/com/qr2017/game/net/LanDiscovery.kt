@@ -148,6 +148,10 @@ class LanDiscovery(
             "santorini" -> "圣托里尼"
             "army" -> "陆战棋"
             "banqi" -> "暗棋"
+            "tictactoe" -> "井字棋"
+            "hex" -> "六角棋"
+            "amazons" -> "亚马逊棋"
+            "pentago" -> "五格棋"
             else -> id
         }
     }

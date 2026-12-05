@@ -64,14 +64,18 @@ class LanMoreAdaptersTest {
         "mancala" -> MancalaLanAdapter()
         "checkers" -> CheckersLanAdapter()
         "banqi" -> com.qr2017.game.banqi.BanqiLanAdapter()
+        "tictactoe" -> com.qr2017.game.tictactoe.TicTacToeLanAdapter()
+        "hex" -> com.qr2017.game.hex.HexLanAdapter()
+        "amazons" -> com.qr2017.game.amazons.AmazonsLanAdapter()
+        "pentago" -> com.qr2017.game.pentago.PentagoLanAdapter()
         else -> throw IllegalArgumentException(id)
     }
 
     // ---------- 目录 ----------
 
     @Test
-    fun `十八个游戏都在目录里且能按 id 找回`() {
-        assertEquals("联机游戏数量", 18, LanBoards.all.size)
+    fun `二十二个游戏都在目录里且能按 id 找回`() {
+        assertEquals("联机游戏数量", 22, LanBoards.all.size)
         for (b in LanBoards.all) {
             val back = LanBoards.byId(b.gameId)
             assertNotNull("${b.gameId} 找不回来", back)
@@ -252,6 +256,111 @@ class LanMoreAdaptersTest {
         assertFalse("提子阶段不该能走子", a.play("m0,3"))
     }
 
+    // ---------- 0.2.32 新增四款 ----------
+
+    @Test
+    fun `井字棋落子与重放`() {
+        val a = com.qr2017.game.tictactoe.TicTacToeLanAdapter()
+        assertPlayAndReplay(a, "0")
+        // 同一个格子不能再下
+        assertFalse("占位格要拒绝", a.play("0"))
+        assertFalse("越界要拒绝", a.play("9"))
+        assertFalse("非数字要拒绝", a.play("x"))
+    }
+
+    /**
+     * 井字棋 x 三步成杀：0,3,6 是一条竖线。
+     *
+     * 这个用例锁的是「胜负判定在联机层能对上座位」——
+     * 0 = 叉（先手），1 = 圈。
+     */
+    @Test
+    fun `井字棋先手连成三个即终局`() {
+        val a = com.qr2017.game.tictactoe.TicTacToeLanAdapter()
+        assertTrue(a.play("1"))   // X
+        assertTrue(a.play("0"))   // O
+        assertTrue(a.play("4"))   // X
+        assertTrue(a.play("2"))   // O
+        assertTrue(a.play("7"))   // X  → 1,4,7 成线
+        assertTrue("应终局", a.isOver())
+        assertFalse(a.isDraw())
+        assertEquals(0, a.winnerSeat())
+    }
+
+    @Test
+    fun `六角棋落子与重放`() {
+        val a = com.qr2017.game.hex.HexLanAdapter()
+        assertPlayAndReplay(a, "5,5")
+        assertFalse("占位格要拒绝", a.play("5,5"))
+        assertFalse("越界要拒绝", a.play("11,0"))
+    }
+
+    /** 六角棋没有和棋 —— 恒为 false，不能误报成平局。 */
+    @Test
+    fun `六角棋不会和棋`() {
+        val a = com.qr2017.game.hex.HexLanAdapter()
+        assertFalse(a.isDraw())
+        assertTrue("开局应轮到座位 0", a.isMyTurn(0))
+        assertFalse("开局不该轮到座位 1", a.isMyTurn(1))
+    }
+
+    @Test
+    fun `亚马逊棋三步落子与重放`() {
+        val a = com.qr2017.game.amazons.AmazonsLanAdapter()
+        val m = a.game.allMoves().first()
+        val token = "${m[0]},${m[1]},${m[2]}"
+        assertPlayAndReplay(a, token)
+        assertFalse("越界要拒绝", a.play("999,1,2"))
+        assertFalse("少一段要拒绝", a.play("1,2"))
+    }
+
+    /**
+     * 亚马逊棋的一手必须原子 —— 中途非法时局面一个字都不能变。
+     *
+     * 这是 [LanGameAdapter.play] 契约里最容易破的一条：
+     * 先搬子再判箭，判失败忘了还原，联机两边立刻分叉。
+     */
+    @Test
+    fun `亚马逊棋失败的一手不留副作用`() {
+        val a = com.qr2017.game.amazons.AmazonsLanAdapter()
+        val before = a.game.serialize()
+        // 走子合法、射箭非法（落在已被占的格子上）
+        assertFalse(a.play("30,40,30"))
+        assertEquals("失败的一手不能改局面", before, a.game.serialize())
+    }
+
+    @Test
+    fun `Pentago 一回合含旋转`() {
+        val a = com.qr2017.game.pentago.PentagoLanAdapter()
+        // (2,3) 是中心四格之一，很好找；转左上顺时针
+        assertPlayAndReplay(a, "2,3,0,1")
+        // ⚠不能断言"同一 token 再来一次要拒绝"：落子后整块象限转过，
+        // (2,3) 很可能已经空了。只有"真的还占着"才算越权。
+        assertTrue("必填四段", !a.play("2,3,0"))
+        assertFalse("q 越界要拒绝", a.play("0,0,9,1"))
+        assertFalse("dir 只能是 ±1", a.play("0,0,0,2"))
+    }
+
+    /**
+     * Pentago 的旋转必须真的动格子。
+     *
+     * 只验「play 返回 true」是不够的 —— 旋转写反（顺/逆搞混）
+     * 或者 q 编号错位都不会崩溃。这里用一颗子做示踪：
+     * 放到 (0,0) 再转左上顺时针，(0,0) 应该跑到 (0,2)。
+     */
+    @Test
+    fun `Pentago 旋转方向正确`() {
+        val g = com.qr2017.game.pentago.Pentago()
+        val b = IntArray(36)
+        b[0] = com.qr2017.game.pentago.Pentago.W       // (0,0)
+        val cw = com.qr2017.game.pentago.Pentago.rotateQuad(b, 6, 0, com.qr2017.game.pentago.Pentago.CW)
+        assertEquals("顺时针：(0,0) 应到 (0,2)", com.qr2017.game.pentago.Pentago.W, cw[2])
+        assertEquals("(0,0) 应该空了", 0, cw[0])
+
+        val ccw = com.qr2017.game.pentago.Pentago.rotateQuad(b, 6, 0, com.qr2017.game.pentago.Pentago.CCW)
+        assertEquals("逆时针：(0,0) 应到 (2,0)", com.qr2017.game.pentago.Pentago.W, ccw[12])
+    }
+
     // ---------- 通用约束 ----------
 
     /**
@@ -279,7 +388,11 @@ class LanMoreAdaptersTest {
             "santorini" to "6,7,12",
             "army" to "36,37",
             // 暗棋三种 token：开局行 s<seed> / 翻 f<idx> / 走 from,to
-            "banqi" to "f12"
+            "banqi" to "f12",
+            "tictactoe" to "4",
+            "hex" to "5,5",
+            "amazons" to "30,40,50",
+            "pentago" to "2,3,1,-1"
         )
         assertEquals("sample 数量要和目录一致", LanBoards.all.size, samples.size)
         for (b in LanBoards.all) {

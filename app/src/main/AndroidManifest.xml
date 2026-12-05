@@ -365,6 +365,30 @@
             android:exported="false"
             android:label="@string/game_match3"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".tictactoe.TicTacToeActivity"
+            android:exported="false"
+            android:label="@string/game_tictactoe"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".hex.HexActivity"
+            android:exported="false"
+            android:label="@string/game_hex"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".amazons.AmazonsActivity"
+            android:exported="false"
+            android:label="@string/game_amazons"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".pentago.PentagoActivity"
+            android:exported="false"
+            android:label="@string/game_pentago"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>

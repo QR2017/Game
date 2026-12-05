@@ -93,7 +93,7 @@ class BoardFlipTest {
     @Test
     fun `联机目录覆盖全部已知的翻转判断`() {
         // 防止以后加新棋盘时忘了决定它要不要翻转（默认 false 会悄悄按对称处理）。
-        assertEquals(18, LanBoards.all.size)
+        assertEquals(22, LanBoards.all.size)
     }
 
     /**
@@ -111,5 +111,22 @@ class BoardFlipTest {
         assertTrue("santorini 应翻转", LanBoards.byId("santorini")!!.flippable)
         assertTrue("army 应翻转", LanBoards.byId("army")!!.flippable)
         assertTrue("connect6 不该翻转", !LanBoards.byId("connect6")!!.flippable)
+    }
+
+    /**
+     * 0.2.32 新增的四款：全都不翻转，但理由各不相同。
+     *
+     * - **井字棋**：3×3 完全对称，翻了只是让人找不到方向；
+     * - **六角棋**：翻了上下目标和左右目标就对调，玩家会朝错的方向连；
+     * - **亚马逊棋**：开局中心对称，翻了等于让后手执先手那套摆位；
+     * - **Pentago**：象限编号（左上/右上…）在协议里是绝对位置，翻了会转错象限。
+     */
+    @Test
+    fun `井字棋六角棋亚马逊五格棋都不翻转`() {
+        for (id in listOf("tictactoe", "hex", "amazons", "pentago")) {
+            val b = LanBoards.byId(id)
+            assertTrue("$id 没注册", b != null)
+            assertTrue("$id 不该翻转", !b!!.flippable)
+        }
     }
 }

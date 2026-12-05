@@ -41,6 +41,18 @@ import com.qr2017.game.santorini.SantoriniLanAdapter
 import com.qr2017.game.santorini.SantoriniView
 import com.qr2017.game.xiangqi.Xiangqi
 import com.qr2017.game.xiangqi.XiangqiView
+import com.qr2017.game.tictactoe.TicTacToe
+import com.qr2017.game.tictactoe.TicTacToeLanAdapter
+import com.qr2017.game.tictactoe.TicTacToeView
+import com.qr2017.game.hex.Hex
+import com.qr2017.game.hex.HexLanAdapter
+import com.qr2017.game.hex.HexView
+import com.qr2017.game.amazons.Amazons
+import com.qr2017.game.amazons.AmazonsLanAdapter
+import com.qr2017.game.amazons.AmazonsView
+import com.qr2017.game.pentago.Pentago
+import com.qr2017.game.pentago.PentagoLanAdapter
+import com.qr2017.game.pentago.PentagoView
 
 /**
  * 一种对弈的「棋盘 + 点击 → token」适配。
@@ -878,6 +890,136 @@ object BanqiBoard : LanBoard {
  */
 object LanBoards {
 
+// ---------------------------------------------------------------- 井字棋
+
+/**
+ * 井字棋。**不翻转** —— 3×3 完全对称，倒过来只是让人找不到方向。
+ */
+object TicTacToeBoard : LanBoard {
+    override val gameId = "tictactoe"
+    override val displayName = "井字棋"
+
+    override fun newAdapter() = TicTacToeLanAdapter()
+
+    override fun createView(ctx: Context) = TicTacToeView(ctx)
+
+    override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
+        val v = view as TicTacToeView
+        v.game = (adapter as TicTacToeLanAdapter).game
+        v.onPick = { i -> submit("$i") }
+        v.interactive = true
+    }
+
+    override fun markLast(view: View, adapter: LanGameAdapter, token: String) {
+        val i = token.toIntOrNull() ?: return
+        (view as TicTacToeView).markLast(i)
+    }
+
+    override fun clearLast(view: View) = (view as TicTacToeView).clearLast()
+}
+
+// ---------------------------------------------------------------- 六角棋
+
+/**
+ * 六角棋。**不翻转** —— 菱形棋盘翻过来，上下目标和左右目标就对调了，
+ * 玩家的目标会变成对面的目标。宁可让后手看得别扭，也不能让目标反了。
+ */
+object HexBoard : LanBoard {
+    override val gameId = "hex"
+    override val displayName = "六角棋"
+
+    override fun newAdapter() = HexLanAdapter()
+
+    override fun createView(ctx: Context) = HexView(ctx)
+
+    override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
+        val v = view as HexView
+        v.game = (adapter as HexLanAdapter).game
+        v.onTap = { r, c -> submit("$r,$c") }
+        v.interactive = true
+    }
+
+    override fun markLast(view: View, adapter: LanGameAdapter, token: String) {
+        val p = token.split(',')
+        if (p.size != 2) return
+        val r = p[0].toIntOrNull() ?: return
+        val c = p[1].toIntOrNull() ?: return
+        (view as HexView).markLast(r, c)
+    }
+
+    override fun clearLast(view: View) = (view as HexView).clearLast()
+}
+
+// ---------------------------------------------------------------- 亚马逊棋
+
+/**
+ * 亚马逊棋。**不翻转** —— 10×10 的开局是中心对称的，翻过来两边摆位互换，
+ * 等于让后手执了先手那一套位置。规则层按棋盘绝对坐标判胜负，翻了会错位。
+ */
+object AmazonsBoard : LanBoard {
+    override val gameId = "amazons"
+    override val displayName = "亚马逊棋"
+
+    override fun newAdapter() = AmazonsLanAdapter()
+
+    override fun createView(ctx: Context) = AmazonsView(ctx)
+
+    override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
+        val v = view as AmazonsView
+        v.game = (adapter as AmazonsLanAdapter).game
+        v.mySide = if (seat == 0) Amazons.A else Amazons.B
+        v.resetPick()
+        v.onStep = { f, t, a -> submit("$f,$t,$a") }
+        v.interactive = true
+    }
+
+    override fun markLast(view: View, adapter: LanGameAdapter, token: String) {
+        // 亚马逊棋的"最后一手"是整手，没有单一落点可标 ——
+        // 只清掉旧的，让玩家靠箭的位置自己看。
+        (view as AmazonsView).resetPick()
+    }
+
+    override fun clearLast(view: View) = (view as AmazonsView).resetPick()
+}
+
+// ---------------------------------------------------------------- Pentago
+
+/**
+ * Pentago。**不翻转** —— 四个象限的编号（左上/右上/左下/右下）在按钮和协议里
+ * 都是绝对位置，翻过来就等于把 q=0 和 q=3 对调，联机两边会转错象限。
+ */
+object PentagoBoard : LanBoard {
+    override val gameId = "pentago"
+    override val displayName = "五格棋"
+
+    override fun newAdapter() = PentagoLanAdapter()
+
+    override fun createView(ctx: Context) = PentagoView(ctx)
+
+    override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
+        val v = view as PentagoView
+        v.game = (adapter as PentagoLanAdapter).game
+        // 房间页放不下 8 个旋转按钮，所以让棋盘自己收齐"放子+旋转"再发出去
+        v.lanMode = true
+        v.onMove = { r, c, q, d -> submit("$r,$c,$q,$d") }
+        v.clearSelect()
+        v.interactive = true
+    }
+
+    override fun markLast(view: View, adapter: LanGameAdapter, token: String) {
+        // token 里的 r,c 是**落子前**的位置，那时候的子已经被象限转走了。
+        // 真实位置由规则层记在 lastIndex 里，直接用，别自己算。
+        val g = (adapter as PentagoLanAdapter).game
+        (view as PentagoView).markLast(g.lastIndex)
+    }
+
+    override fun clearLast(view: View) {
+        val v = view as PentagoView
+        v.clearLast()
+        v.clearSelect()
+    }
+}
+
     val all: List<LanBoard> = listOf(
         GomokuBoard,
         OthelloBoard,
@@ -896,7 +1038,11 @@ object LanBoards {
         QuoridorBoard,
         SantoriniBoard,
         ArmyBoard,
-        BanqiBoard
+        BanqiBoard,
+        TicTacToeBoard,
+        HexBoard,
+        AmazonsBoard,
+        PentagoBoard
     )
 
     fun byId(id: String): LanBoard? = all.firstOrNull { it.gameId == id }

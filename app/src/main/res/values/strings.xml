@@ -58,4 +58,8 @@
     <string name="game_connect6">六子棋</string>
     <string name="game_quoridor">步步围</string>
     <string name="game_santorini">圣托里尼</string>
+    <string name="game_tictactoe">井字棋</string>
+    <string name="game_hex">六角棋</string>
+    <string name="game_amazons">亚马逊棋</string>
+    <string name="game_pentago">五格棋</string>
 </resources>
