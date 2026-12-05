@@ -17,7 +17,9 @@ import kotlin.math.min
  *
  * 上排：**牌堆（左）+ 废牌堆（右）**；下面是 7 行三角（第 r 行 r+1 张）。
  *
- * 点台面上的牌用**下半张**判定（上半张被压着，点上去容易误伤）。
+ * 台面只给每张牌留出顶部一条（[stepY] 高）显示点数，下层牌盖住上层牌 ——
+ * 与规则层 `isCovered`（下面两张压住上面那张）一致。触摸按**最后画上去的那张**命中，
+ * 所以重叠区点到的永远是实际能动的下层牌。
  *
  * 点击回调 [onTap]：`(区域, 下标)` —— 0 台面 / 1 牌堆 / 2 废牌堆。
  */
@@ -113,22 +115,26 @@ class PyramidView(ctx: Context) : View(ctx) {
         slot(canvas, slotX(1), topY)
         g.waste.lastOrNull()?.let { drawFace(canvas, it, slotX(1), topY) }
 
-        // 三角：从下往上画，上层压住下层
-        for (r in Pyramid.ROWS - 1 downTo 0) {
-            for (c in 0..r) {
-                val pos = Pyramid.idx(r, c)
-                val card = g.pyr[pos]
-                val x = cardX(r, c)
-                val y = cardY(r)
-                if (card < 0) {
-                    // 消掉的洞只留淡影，让「还剩几层」看得出来
-                    bg2.color = HOLE
-                    rect.set(x, y, x + cardW, y + cardH)
-                    canvas.drawRoundRect(rect, cardW * 0.10f, cardW * 0.10f, bg2)
-                    continue
-                }
-                drawFace(canvas, card, x, y)
+        // 三角：**从塔尖往下画**。规则层是「下面两张压住上面那张」（isCovered），
+        // 所以下面那行必须后画、盖在上面 —— 顺序反了就成了塔尖压着底下，玩家看到的
+        // 「能动的牌」和实际能动的那张正好相反（0.2.31 修的就是这个）。
+        for (pos in Pyramid.paintOrder()) {
+            val rc = g.rowCol(pos)
+            val r = rc.first
+            val c = rc.second
+            val card = g.pyr[pos]
+            val x = cardX(r, c)
+            val y = cardY(r)
+            if (card < 0) {
+                // 消掉的洞只留淡影，让「还剩几层」看得出来
+                bg2.color = HOLE
+                rect.set(x, y, x + cardW, y + cardH)
+                canvas.drawRoundRect(rect, cardW * 0.10f, cardW * 0.10f, bg2)
+                continue
             }
+            // 底行没人压着，整张牌都露着 —— 画完整牌面；上面各行只露顶上一条。
+            val strip = if (r < Pyramid.ROWS - 1) stepY else 0f
+            drawFace(canvas, card, x, y, strip = strip, dim = g.isCovered(r, c))
         }
 
         // 选中高亮（最上层画，免得被别的牌盖住）
@@ -161,18 +167,40 @@ class PyramidView(ctx: Context) : View(ctx) {
         canvas.drawRoundRect(rect, r, r, stroke)
     }
 
-    private fun drawFace(canvas: Canvas, card: Int, x: Float, y: Float) {
+    /**
+     * 画一张明牌。
+     *
+     * [strip] > 0 时表示这张牌只露出顶部这么高（金字塔塔身），点数就画在这条里 ——
+     * 照原来的位置画（牌高 20%）会被下一行整条盖住，等于看不见。[strip] = 0 表示整张可见。
+     */
+    private fun drawFace(
+        canvas: Canvas,
+        card: Int,
+        x: Float,
+        y: Float,
+        strip: Float = 0f,
+        dim: Boolean = false,
+    ) {
         rect.set(x, y, x + cardW, y + cardH)
         val r = cardW * 0.10f
-        // 被压住的牌压暗一点，一眼看出哪张能动
         fill.color = FACE
         canvas.drawRoundRect(rect, r, r, fill)
+        // 被压住的牌压暗一点，一眼看出哪张能动
+        if (dim) {
+            bg2.color = DIM
+            canvas.drawRoundRect(rect, r, r, bg2)
+        }
         stroke.color = FACE_EDGE
         stroke.strokeWidth = max(1f, cardW * 0.02f)
         canvas.drawRoundRect(rect, r, r, stroke)
 
-        val red = Cards.isRed(card)
-        text.color = if (red) RED else BLACK
+        text.color = if (Cards.isRed(card)) RED else BLACK
+        if (strip > 0f) {
+            // 这一局只比点数（和为 13），花色无关 —— 一条窄缝里只放点数，最好认。
+            text.textSize = min(strip * 0.70f, cardW * 0.44f)
+            canvas.drawText(Cards.name(card), x + cardW / 2f, y + strip * 0.82f, text)
+            return
+        }
         text.textSize = cardW * 0.40f
         canvas.drawText(Cards.name(card), x + cardW * 0.20f, y + cardH * 0.20f, text)
         text.textSize = cardW * 0.26f
@@ -220,6 +248,9 @@ class PyramidView(ctx: Context) : View(ctx) {
 
         /** 消掉的位置：比桌面绿再深一档，浅色模式下也看得见。 */
         val HOLE: Int get() = if (Palette.dark) 0x33000000 else 0x22000000
+
+        /** 被压住的牌：盖一层淡黑，与 [HOLE] 同口径（半透明，不进 LIGHT 表）。 */
+        val DIM: Int get() = if (Palette.dark) 0x33000000 else 0x22000000
         val SLOT_EDGE: Int get() = if (Palette.dark) 0x66FFFFFF else 0x55000000
         val SLOT_TEXT: Int get() = if (Palette.dark) 0x55FFFFFF else 0x44000000
     }

@@ -40,6 +40,40 @@ class CardGamesTest {
         }
     }
 
+    /**
+     * 绘制顺序必须和「谁压谁」一致：**压人的那张要后画**。
+     *
+     * 0.2.31 的 bug 就是这里反了 —— 塔尖最后画，于是它盖住了底下两行，
+     * 玩家看到的「被压住的牌」和实际能动的牌正好相反。
+     * 这种错静态检查看不出来（括号、继承、调色板全对），只有断言能拦。
+     */
+    @Test
+    fun `金字塔压人的那张一定后画`() {
+        val order = Pyramid.paintOrder()
+        assertEquals("绘制顺序要覆盖全部 28 格", Pyramid.PYR, order.size)
+        assertEquals("每格都要画一次", Pyramid.PYR, order.toSet().size)
+
+        val rank = IntArray(Pyramid.PYR)
+        order.forEachIndexed { i, pos -> rank[pos] = i }
+
+        // 对每一格：它若被下面两张压住，那两张必须画在它之后
+        var covered = 0
+        for (r in 0 until Pyramid.ROWS - 1) {
+            for (c in 0..r) {
+                val me = Pyramid.idx(r, c)
+                for (below in intArrayOf(Pyramid.idx(r + 1, c), Pyramid.idx(r + 1, c + 1))) {
+                    covered++
+                    assertTrue(
+                        "第 $r 行第 $c 张被下面那张压着，就必须比它先画",
+                        rank[me] < rank[below],
+                    )
+                }
+            }
+        }
+        // 行 0~5 每格都有两个下邻：1+2+3+4+5+6 = 21 格，共 42 对
+        assertEquals("上下相邻的对数", 21 * 2, covered)
+    }
+
     /** 行 6 是底行，上面没东西压，永远可点 —— 这里最容易越界。 */
     @Test
     fun `金字塔底行永远可以点`() {
