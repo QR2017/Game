@@ -213,7 +213,10 @@ class GomokuView(context: Context) : View(context) {
          * 手机上就是"棋盘上一块看不太清的暗影"（用户 2026-12-02 报的）。
          * 现在黑子用接近纯黑、白子用接近纯白，两边都跟木色拉开。
          */
-        val STONE_BLACK: Int get() = Palette.i(0xFF141318.toInt())
+        // 实体黑：浅色模式下也得是黑子。
+        // 0.2.22 这里走的是 Palette.i()，而 #141318 被误登记成"棋盘底"
+        // 映射到页面底色 #F4F3F8 —— 浅色模式下黑子直接看不见（用户 2026-12-05 报）。
+        val STONE_BLACK: Int get() = Palette.solid(0xFF141318.toInt())
         val STONE_DARK: Int get() = STONE_BLACK
         val STONE_WHITE: Int get() = Palette.white   // 实体白：浅色模式下也得是白子
 

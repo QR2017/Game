@@ -233,7 +233,11 @@ class SantoriniView(context: Context) : View(context) {
         val CELL_A: Int get() = Palette.i(0xFF2A2C3E.toInt())
         val CELL_B: Int get() = Palette.i(0xFF232535.toInt())
         val TIER_EDGE = 0x33000000
-        val DOME = 0xFFF0F3FA.toInt()
+        // 穹顶：深色下是一块亮白（"封顶了"），浅色棋盘上亮白等于消失，
+        // 所以浅色下要压深成灰蓝。**必须走 Palette.i** —— 0.2.22 把颜色登记进了
+        // LIGHT 表（#F0F3FA → #7C8FB8），但这里取的是裸常量，映射从来没生效过。
+        // 表里登记了、取色却不走它，是"看着修好了、实际没修"的典型。
+        val DOME: Int get() = Palette.i(0xFFF0F3FA.toInt())
         val PAWN_0 = 0xFF4FC3F7.toInt()
         val PAWN_1 = 0xFFFF8A65.toInt()
         val PAWN_EDGE = 0x66000000

@@ -159,7 +159,8 @@ class OthelloView(context: Context) : View(context) {
         // 注意：棋盘绿 #2E7D5B 不在 LIGHT 映射表里，浅色模式下**依然是绿盘**，
         // 所以浅色模式也得用白线（不能用半透明黑，那样在绿盘上只有 2.34:1）。
         val GRID: Int get() = 0xB3FFFFFF.toInt()
-        val DISC_BLACK: Int get() = Palette.i(0xFF101015.toInt())
+        // 实体黑：浅色模式下也得是黑子（0.2.22 误登记成棋盘底，黑子变页面底色）。
+        val DISC_BLACK: Int get() = Palette.solid(0xFF101015.toInt())
         val DISC_WHITE: Int get() = Palette.white   // 实体白：浅色模式下也得是白子
         val EDGE_ON_BLACK = 0x55FFFFFF
         val EDGE_ON_WHITE = 0x77000000

@@ -126,7 +126,8 @@ class GoView(context: Context) : View(context) {
         val BOARD: Int get() = Palette.i(0xFFE3BE86.toInt())
         val GRID = 0x77000000
         val STAR = 0xCC1A1A1E.toInt()
-        val STONE_BLACK: Int get() = Palette.i(0xFF141318.toInt())
+        // 实体黑：浅色模式下也得是黑子（0.2.22 误登记成棋盘底，黑子变页面底色）。
+        val STONE_BLACK: Int get() = Palette.solid(0xFF141318.toInt())
         val LAST: Int get() = Palette.i(0xFFE23B3B.toInt())
     }
 }
