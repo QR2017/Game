@@ -61,6 +61,19 @@ class AtaxxActivity : ThemedActivity() {
     private var roundAt = System.currentTimeMillis()
     private var finished = false
 
+    /**
+     * 这一局是否已经「开始」。
+     *
+     * 为什么需要这个开关：选了「后手」时 AI 要立刻先走一手 —— 如果开局就自动跑，
+     * 玩家还没看清盘面，AI 已经落子，而且输掉之后点「再来」又是同一个循环，
+     * 看起来就像「卡在后手、切不回来」。
+     *
+     * 所以棋局**先摆好但不开始**：玩家调好先后手/难度，按「开始」才真正开打。
+     * 这也顺带解决了「一进来 AI 就动」的惊吓感。
+     */
+    private var started = false
+    private lateinit var btnStart: TextView
+
     // 双人同屏时两边都可能在走；单人时 playerSide 是玩家
     private val playerSide get() = if (playerFirst) Ataxx.P1 else Ataxx.P2
     private val aiSide get() = Ataxx.other(playerSide)
@@ -92,6 +105,19 @@ class AtaxxActivity : ThemedActivity() {
         head.addView(textBtn("重开") { confirmNew() })
         head.addView(textBtn("?") { com.qr2017.game.core.Rules.show(this, GAME_ID) })
         root.addView(head)
+
+        btnStart = TextView(this).apply {
+            text = "开始"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(10))
+            setTextColor(Palette.p("#16151A"))
+            setBackgroundColor(Palette.p("#EDC22E"))
+            isClickable = true
+            setOnClickListener { startGame() }
+        }
+        root.addView(btnStart)
 
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -172,10 +198,12 @@ class AtaxxActivity : ThemedActivity() {
     override fun onPause() {
         super.onPause()
         if (!this::game.isInitialized) return
-        if (!finished && !game.isOver) {
-            sp.edit().putString("board_$levelIndex", game.serialize()).apply()
+        // 没按「开始」就不存盘：存下去会变成一个"残局"，
+        // 下次进来直接从中间恢复、跳过开始按钮
+        if (started && !finished && !game.isOver) {
+            sp.edit().putString("board_v2_$levelIndex", game.serialize()).apply()
         } else {
-            sp.edit().remove("board_$levelIndex").apply()
+            sp.edit().remove("board_v2_$levelIndex").apply()
         }
     }
 
@@ -189,14 +217,18 @@ class AtaxxActivity : ThemedActivity() {
 
     private fun restoreOrNew() {
         val g = Ataxx()
-        val saved = sp.getString("board_$levelIndex", null)
+        val saved = sp.getString("board_v2_$levelIndex", null)
         if (saved != null && g.deserialize(saved) && !g.isOver) {
             game = g
             finished = false
             roundAt = System.currentTimeMillis()
             view.game = game
             view.playerSide = if (twoPlayer) game.turn else playerSide
+            // 恢复的残局已经在下，不需要再按开始
+            started = true
+            view.interactive = true
             refreshLabels()
+            refreshStartButton()
             maybeAiTurn()
         } else {
             newGame()
@@ -207,23 +239,48 @@ class AtaxxActivity : ThemedActivity() {
         game = Ataxx()
         finished = false
         roundAt = System.currentTimeMillis()
-        sp.edit().remove("board_$levelIndex").apply()
+        sp.edit().remove("board_v2_$levelIndex").apply()
         view.game = game
         view.playerSide = if (twoPlayer) Ataxx.P1 else playerSide
-        view.interactive = true
+        // 新局先摆好、**不开始**：等玩家调完先后手/难度按「开始」。
+        started = false
+        view.interactive = false
         refreshLabels()
+        refreshStartButton()
+    }
+
+    /** 按下「开始」：此后才允许走子，后手时 AI 才动第一步。 */
+    private fun startGame() {
+        if (started) return
+        started = true
+        view.interactive = !game.isOver
+        refreshLabels()
+        refreshStartButton()
         maybeAiTurn()
+    }
+
+    private fun refreshStartButton() {
+        if (!this::btnStart.isInitialized) return
+        btnStart.visibility = if (started) View.GONE else View.VISIBLE
+        if (!started) {
+            btnStart.text = if (twoPlayer) {
+                "开始对局"
+            } else {
+                "开始（${if (playerFirst) "你执红先手" else "你执蓝后手 · AI 先走"}）"
+            }
+        }
     }
 
     /** 单人模式下，该 AI 走就走（含开局玩家选后手）。 */
     private fun maybeAiTurn() {
+        if (!started) return
         if (twoPlayer || finished || game.isOver) return
         // 换手后 game.turn 可能本来就是 AI —— 一开局选后手就是这种情况
         if (game.turn == aiSide) aiTurn()
     }
 
     private fun onMove(from: Int, to: Int) {
-        if (finished || game.isOver) return
+        if (!started || finished || game.isOver) return
         if (!twoPlayer) {
             if (game.turn != playerSide) return
         }
@@ -269,7 +326,7 @@ class AtaxxActivity : ThemedActivity() {
         if (!game.isOver) return false
         finished = true
         view.invalidate()
-        sp.edit().remove("board_$levelIndex").apply()
+        sp.edit().remove("board_v2_$levelIndex").apply()
         val w = game.winner
         val a = game.count(Ataxx.P1)
         val b = game.count(Ataxx.P2)
@@ -330,6 +387,17 @@ class AtaxxActivity : ThemedActivity() {
     private fun refreshLabels() {
         val a = game.count(Ataxx.P1)
         val b = game.count(Ataxx.P2)
+        if (!started && !finished && !game.isOver) {
+            // 还没按「开始」：盘面摆好了，但别显示"轮到你" ——
+            // 那样玩家以为已经在下，点了却没反应（interactive 还是 false）
+            tvStatus.text = "准备开局"
+            tvCount.text = if (twoPlayer) "红 $a · 蓝 $b" else "你 $a · AI $b"
+            tvBest.text = if (twoPlayer) "双人同屏 · 不计成绩" else {
+                val best = prefs.best(boardKey(), lowerIsBetter = true)
+                "最好 ${if (best == Int.MAX_VALUE || best <= 0) "—" else "$best 手"}"
+            }
+            return
+        }
         if (twoPlayer) {
             tvStatus.text = when {
                 game.isOver -> "结束"
@@ -356,14 +424,15 @@ class AtaxxActivity : ThemedActivity() {
 
     private fun setLevel(i: Int) {
         if (i == levelIndex) return
-        if (!finished && !game.isOver) {
-            sp.edit().putString("board_$levelIndex", game.serialize()).apply()
+        if (started && !finished && !game.isOver) {
+            sp.edit().putString("board_v2_$levelIndex", game.serialize()).apply()
         }
         levelIndex = i
         sp.edit().putInt("level", i).apply()
         refreshHint()
         restoreOrNew()
         refreshChips()
+        refreshStartButton()
     }
 
     private fun setFirst(first: Boolean) {
@@ -373,6 +442,7 @@ class AtaxxActivity : ThemedActivity() {
         newGame()
         refreshChips()
         refreshHint()
+        refreshStartButton()
     }
 
     private fun refreshHint() {

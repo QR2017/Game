@@ -148,13 +148,76 @@ class PipesAtaxxTest {
     // ==================== 同化棋 ====================
 
     @Test
-    fun `开局两子 红先`() {
+    fun `开局四角各一子 红先`() {
         val g = Ataxx()
-        assertEquals(1, g.count(Ataxx.P1))
-        assertEquals(1, g.count(Ataxx.P2))
+        // 标准 Ataxx 开局是**四角**各一颗（红左上/右下、蓝右上/左下）。
+        // 原来是"正中对角两颗"，先手一手就能吃完对方，见下面那条开局测试。
+        assertEquals(2, g.count(Ataxx.P1))
+        assertEquals(2, g.count(Ataxx.P2))
         assertEquals(Ataxx.P1, g.turn)
-        assertEquals(2, g.at.count { it != Ataxx.EMPTY })
+        assertEquals(4, g.at.count { it != Ataxx.EMPTY })
         assertFalse(g.isOver)
+    }
+
+    // ==================== 同化棋：开局不许一手定胜负 ====================
+    //
+    // 0.2.25 之前这里摆的是「正中对角两颗」((2,2) 红 / (3,3) 蓝)，
+    // 两颗子只隔一个对角 —— **先手第一手就能把对方同化光**，
+    // 15 种着法里有 5 种直接清盘。玩家看到的是「谁先手谁赢」
+    // 「选了后手，AI 赢完重开还是立刻赢，切不回来」。
+    //
+    // 上面那条「开局两子 红先」**红灯不了**这个错：它只数子数，
+    // 不管这局还能不能下。所以必须有一条专门断言"开局不是残局"。
+
+    @Test
+    fun `开局第一手不可能把对方吃光`() {
+        val g = Ataxx()
+        val moves = g.movesFor(Ataxx.P1)
+        assertTrue("开局应该有很多着法可选", moves.size >= 8)
+        for (m in moves) {
+            val c = g.copy()
+            c.move(m[0], m[1])
+            assertFalse(
+                "开局第一手就把对方清盘了（${
+                    m[0] / Ataxx.SIZE},${m[0] % Ataxx.SIZE} -> ${
+                    m[1] / Ataxx.SIZE},${m[1] % Ataxx.SIZE}）—— 开局摆得太近",
+                c.isOver && c.count(Ataxx.P2) == 0
+            )
+        }
+    }
+
+    @Test
+    fun `开局四角各一颗 双方距离足够远`() {
+        val g = Ataxx()
+        val n = Ataxx.SIZE - 1
+        assertEquals(Ataxx.P1, g.at[0])                    // (0,0)
+        assertEquals(Ataxx.P1, g.at[n * Ataxx.SIZE + n])   // (n,n)
+        assertEquals(Ataxx.P2, g.at[n])                    // (0,n)
+        assertEquals(Ataxx.P2, g.at[n * Ataxx.SIZE])       // (n,0)
+    }
+
+    @Test
+    fun `先手后手都能正常展开 不会几手就结束`() {
+        // 双方都只走"随机合法步"，一局应该有相当长度。
+        // 这是"能玩"的底线：开局摆错时这条会直接掉到 1 手。
+        for (first in listOf(Ataxx.P1, Ataxx.P2)) {
+            val g = Ataxx()
+            if (first == Ataxx.P2) {
+                // 模拟"玩家选后手"：先手方(AI)先走一跳
+                val m = g.movesFor(Ataxx.P1).first()
+                g.move(m[0], m[1])
+            }
+            var plies = 0
+            val rnd = kotlin.random.Random(7)
+            while (!g.isOver && plies < 200) {
+                val ms = g.legal()
+                if (ms.isEmpty()) break
+                val m = ms[rnd.nextInt(ms.size)]
+                g.move(m[0], m[1])
+                plies++
+            }
+            assertTrue("执${if (first == Ataxx.P1) "先" else "后"}手时整局只走了 $plies 手，开局有问题", plies > 20)
+        }
     }
 
     @Test
@@ -219,7 +282,10 @@ class PipesAtaxxTest {
         // 这条断言第一版被我写成 `now == prev || now == prev`（恒真），
         // 把「两种走法都当移动」这个真 bug 滤掉了。现在改成真能抓错的。
         val g = Ataxx()
-        var prev = 2
+        // 初始子数要从盘面数，不能写死 —— 开局从"两颗"改成"四角四颗"时，
+        // 写死的 2 会让整条断言从第一步就错（而且报错信息会指向"复制没生效"，
+        // 把人引到完全错误的方向）。
+        var prev = g.at.count { it != Ataxx.EMPTY }
         var steps = 0
         var sawCopy = false
         while (!g.isOver && steps < 80) {

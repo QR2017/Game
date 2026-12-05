@@ -222,7 +222,17 @@ class SantoriniView(context: Context) : View(context) {
 
         when (phase) {
             Phase.PICK -> if (g.worker[i] >= 0 && g.seatOf(g.worker[i]) == mySeat) onPick?.invoke(i)
-            Phase.MOVE -> if (highlights.contains(i)) onMove?.invoke(i)
+            // 选中工人后（MOVE 阶段），**再点另一个自己的工人应当直接换选**。
+            //
+            // 0.2.25 之前这里只有 `if (highlights.contains(i)) onMove`，
+            // 而队友的工人格不在高亮里 → 点上去毫无反应，界面也不给任何提示。
+            // 玩家想改主意就只能先把这一手硬走完（还得多点一次建造），
+            // 用户的描述是「选了一个棋子后就不能选另一个棋子」。
+            Phase.MOVE -> when {
+                highlights.contains(i) -> onMove?.invoke(i)
+                i == selected -> onPick?.invoke(-1)   // 点自己 = 取消选择
+                g.worker[i] >= 0 && g.seatOf(g.worker[i]) == mySeat -> onPick?.invoke(i)
+            }
             Phase.BUILD -> if (highlights.contains(i)) onBuild?.invoke(i)
         }
         return true

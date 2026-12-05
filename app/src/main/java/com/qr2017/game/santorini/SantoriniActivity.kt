@@ -62,6 +62,10 @@ class SantoriniActivity : ThemedActivity() {
     private var roundAt = System.currentTimeMillis()
     private var finished = false
 
+    /** 这一局是否已经按过「开始」（理由见 AtaxxActivity 的同名字段）。 */
+    private var started = false
+    private lateinit var btnStart: TextView
+
     private val playerSeat get() = if (playerFirst) Santorini.P0 else Santorini.P1
     private val aiSeat get() = 1 - playerSeat
 
@@ -92,6 +96,19 @@ class SantoriniActivity : ThemedActivity() {
         head.addView(textBtn("重开") { confirmNew() })
         head.addView(textBtn("?") { com.qr2017.game.core.Rules.show(this, GAME_ID) })
         root.addView(head)
+
+        btnStart = TextView(this).apply {
+            text = "开始"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(10))
+            setTextColor(Palette.p("#16151A"))
+            setBackgroundColor(Palette.p("#EDC22E"))
+            isClickable = true
+            setOnClickListener { startGame() }
+        }
+        root.addView(btnStart)
 
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -179,7 +196,8 @@ class SantoriniActivity : ThemedActivity() {
     override fun onPause() {
         super.onPause()
         if (!this::game.isInitialized) return
-        if (!finished && !game.isOver) {
+        // 没按「开始」就不存盘 —— 否则下次进来直接从中途恢复、跳过开始按钮
+        if (started && !finished && !game.isOver) {
             sp.edit().putString("board_$levelIndex", game.serialize()).apply()
         } else {
             sp.edit().remove("board_$levelIndex").apply()
@@ -199,9 +217,14 @@ class SantoriniActivity : ThemedActivity() {
             game = g
             finished = false
             roundAt = System.currentTimeMillis()
+            started = true   // 恢复的残局已经在下，不需要再按开始
         } else {
             game = Santorini()
             finished = false
+            // 关键：这里必须重置 started。
+            // 否则从"已开打的难度"切到一个没有存档的难度时，started 还是 true，
+            // 新局会**跳过「开始」直接开打** —— 玩家选的先手/后手根本没机会生效。
+            started = false
             roundAt = System.currentTimeMillis()
             sp.edit().remove("board_$levelIndex").apply()
         }
@@ -211,9 +234,29 @@ class SantoriniActivity : ThemedActivity() {
     private fun newGame() {
         game = Santorini()
         finished = false
+        started = false   // 新局先摆好，等玩家调完先后手/难度再按「开始」
         roundAt = System.currentTimeMillis()
         sp.edit().remove("board_$levelIndex").apply()
         bindGame()
+    }
+
+    /** 按下「开始」。此后才允许落子，选后手时 AI 才走第一步。 */
+    private fun startGame() {
+        if (started) return
+        started = true
+        bindGame()
+    }
+
+    private fun refreshStartButton() {
+        if (!this::btnStart.isInitialized) return
+        btnStart.visibility = if (started) View.GONE else View.VISIBLE
+        if (!started) {
+            btnStart.text = if (twoPlayer) {
+                "开始对局"
+            } else {
+                "开始（${if (playerFirst) "你先手" else "你后手 · AI 先走"}）"
+            }
+        }
     }
 
     private fun bindGame() {
@@ -224,13 +267,15 @@ class SantoriniActivity : ThemedActivity() {
         view.flip = !playerFirst
         view.selected = -1
         view.phase = SantoriniView.Phase.PICK
-        view.interactive = !game.isOver && (twoPlayer || game.turn == playerSeat)
+        view.interactive = started && !game.isOver && (twoPlayer || game.turn == playerSeat)
         view.setHighlights(emptyList())
         refreshLabels()
+        refreshStartButton()
         maybeAiTurn()
     }
 
     private fun maybeAiTurn() {
+        if (!started) return
         if (twoPlayer || finished || game.isOver) return
         if (game.turn == aiSeat) aiTurn()
     }
@@ -241,6 +286,15 @@ class SantoriniActivity : ThemedActivity() {
     private fun onPick(cell: Int) {
         if (finished || game.isOver || !view.interactive) return
         if (game.turn != actor()) return
+        // -1 = 点自己已选中的工人，取消选择
+        if (cell < 0) {
+            view.selected = -1
+            view.phase = SantoriniView.Phase.PICK
+            view.setHighlights(emptyList())
+            moveFrom = -1
+            tvHint.text = "点自己的工人开始这一回合"
+            return
+        }
         // 只允许选自己的工人
         val w = game.worker[cell]
         if (w < 0 || game.seatOf(w) != game.turn) return
@@ -249,6 +303,9 @@ class SantoriniActivity : ThemedActivity() {
             tvHint.text = "这名工人走不动了，换一个"
             return
         }
+        // 这里允许**随时换选**：MOVE 阶段再点另一个自己的工人，会走到这条路，
+        // 直接覆盖 selected / highlights 即可。不需要先取消 ——
+        // 原来的交互只能选一次，想换就得先去点空格（而空格无反应）。
         view.selected = cell
         view.phase = SantoriniView.Phase.MOVE
         view.setHighlights(targets)
@@ -258,7 +315,7 @@ class SantoriniActivity : ThemedActivity() {
     }
 
     private fun onMoveTo(cell: Int) {
-        if (finished || game.isOver) return
+        if (!started || finished || game.isOver) return
         moveTo = cell
         val saves = game.height[cell]
         val wins = saves == Santorini.WIN_LEVEL
@@ -284,7 +341,7 @@ class SantoriniActivity : ThemedActivity() {
     }
 
     private fun onBuild(cell: Int) {
-        if (finished || game.isOver) return
+        if (!started || finished || game.isOver) return
         if (moveFrom < 0 || moveTo < 0) return
         commit(moveFrom, moveTo, cell)
     }
@@ -303,6 +360,10 @@ class SantoriniActivity : ThemedActivity() {
         view.invalidate()
         refreshLabels()
         if (settle()) return
+        // 双人模式下 mySeat 必须跟着轮次走 —— 否则轮到另一方时，
+        // View 里 `seatOf(worker) == mySeat` 一直判给上一个人，
+        // 对方点自己的工人毫无反应（看着就像"棋子点不动"）。
+        view.mySeat = if (twoPlayer) game.turn else playerSeat
         view.interactive = !game.isOver && (twoPlayer || game.turn == playerSeat)
         maybeAiTurn()
     }
@@ -319,6 +380,7 @@ class SantoriniActivity : ThemedActivity() {
             view.selected = -1
             view.phase = SantoriniView.Phase.PICK
             view.setHighlights(emptyList())
+            view.mySeat = playerSeat
             view.invalidate()
             refreshLabels()
             if (settle()) return@postDelayed
@@ -375,6 +437,22 @@ class SantoriniActivity : ThemedActivity() {
     }
 
     private fun refreshLabels() {
+        if (!started && !finished && !game.isOver) {
+            // 还没按「开始」：盘面摆好了，但别显示"轮到你" ——
+            // 那样玩家以为已经在下，点了却没反应
+            tvStatus.text = "准备开局"
+            tvMoves.text = if (twoPlayer) {
+                "蓝 ${game.workerCells(Santorini.P0).size} 人 · 橙 ${game.workerCells(Santorini.P1).size} 人"
+            } else {
+                "$levelNames[levelIndex.coerceIn(0, 2)] AI"
+            }
+            tvBest.text = if (twoPlayer) "双人同屏 · 不计成绩" else {
+                val best = prefs.best(boardKey(), lowerIsBetter = true)
+                "最好 ${if (best <= 0) "—" else "$best 回合"}"
+            }
+            tvHint.text = "调好先手和难度后，点上方「开始」"
+            return
+        }
         if (twoPlayer) {
             tvStatus.text = when {
                 game.winner == Santorini.P0 -> "蓝方赢"
@@ -402,13 +480,14 @@ class SantoriniActivity : ThemedActivity() {
 
     private fun setLevel(i: Int) {
         if (i == levelIndex) return
-        if (!finished && !game.isOver) {
+        if (started && !finished && !game.isOver) {
             sp.edit().putString("board_$levelIndex", game.serialize()).apply()
         }
         levelIndex = i
         sp.edit().putInt("level", i).apply()
         restoreOrNew()
         refreshChips()
+        refreshStartButton()
     }
 
     private fun setFirst(first: Boolean) {
@@ -418,6 +497,7 @@ class SantoriniActivity : ThemedActivity() {
         for (i in levelNames.indices) sp.edit().remove("board_$i").apply()
         newGame()
         refreshChips()
+        refreshStartButton()
     }
 
     private fun refreshChips() {
