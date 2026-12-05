@@ -30,6 +30,7 @@ object Games {
     const val ID_DRAUGHTS = "draughts"
     const val ID_XIANGQI = "xiangqi"
     const val ID_CHESS = "chess"
+    const val ID_ARMY = "army"
     const val ID_BRIDGES = "bridges"
     const val ID_PEG = "pegsolitaire"
     const val ID_SLITHER = "slither"
@@ -499,6 +500,19 @@ object Games {
             "**将死对手即胜**；轮到你却无子可走但**没被将军**时是和棋，不是输",
             "「双人」档不计成绩"
         ),
+        ID_ARMY to listOf(
+            "12×5 棋盘，每方 25 子：司令、军长、师长、旅长、团长、营长、连长、排长各若干，另有工兵 3、地雷 3、炸弹 2、军旗 1",
+            "开局先**布阵**：把自己 25 颗子摆进己方半场。**行营（画 X 的格子）不能布子**",
+            "**军旗必须放在大本营**（画方框的格子）；**地雷不能放在最前线那一排**",
+            "大本营里的子是**死子**：既走不出来，对手也打不进去",
+            "**大子吃小子**，同级同归于尽；**炸弹**撞任何子都是同归于尽（包括地雷）",
+            "**地雷只有工兵能挖**，其他子碰地雷同归于尽；**地雷和军旗都不能移动**",
+            "**铁路**（粗线）上可以直线走任意格，但路径上不能有子挡着",
+            "**行营**（画 X）里的子不能被攻击，而且从行营可以斜走一步",
+            "对方的子**看不见身份**，只有交过手活下来的那颗才会翻明",
+            "**夺下对方军旗即胜**",
+            "「双人」档不计成绩"
+        ),
         ID_XIANGQI to listOf(
             "9 列 10 行，棋子走在**交叉点**上。你执红，先行",
             "**帅/将**只能在九宫内直走；**仕/士**只能斜走，也出不了九宫",
@@ -901,6 +915,13 @@ object Games {
             boards = AI_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.chess.ChessActivity::class.java))
+        },
+        Info(
+            ID_ARMY, "陆战棋", "布阵藏子，夺旗即胜", "🎖️", "步", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.army.ArmyActivity::class.java))
         },
         Info(
             ID_BRIDGES, "数桥", "连桥让所有岛连成一片，数字=桥数", "🌉", "步", true, true,

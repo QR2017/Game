@@ -154,6 +154,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
+            android:name=".army.ArmyActivity"
+            android:exported="false"
+            android:label="@string/game_army"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".lightsout.LightsOutActivity"
             android:exported="false"
             android:label="@string/game_lightsout"

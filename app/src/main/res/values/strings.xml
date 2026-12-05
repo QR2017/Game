@@ -19,6 +19,7 @@
     <string name="game_draughts">西洋跳棋</string>
     <string name="game_xiangqi">中国象棋</string>
     <string name="game_chess">国际象棋</string>
+    <string name="game_army">陆战棋</string>
     <string name="game_bridges">数桥</string>
     <string name="game_peg">独立钻石</string>
     <string name="game_slither">数回</string>
