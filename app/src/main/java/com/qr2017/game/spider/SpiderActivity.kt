@@ -252,6 +252,17 @@ class SpiderActivity : ThemedActivity() {
         newGame(suits)
     }
 
+
+    /**
+     * 闸门开合。用时就是成绩 —— 但「读规则、挑档位」那段是界面造成的，
+     * 不该算进成绩。新局（还没走过一步）在这里重新起算；残局保持原起点。
+     */
+    override fun onStartGateChanged(started: Boolean) {
+        if (!started) return
+        if (!this::game.isInitialized) return
+        if (game.moves == 0) startAt = SystemClock.elapsedRealtime()
+    }
+
     private fun newGame(s: Int) {
         won = false
         // 已打过多少局：靠种子表轮转，避免连开两次同一手牌

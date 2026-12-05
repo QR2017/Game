@@ -171,8 +171,24 @@ class WhackAMoleActivity : ThemedActivity() {
         view.game = game
         view.invalidate()
         refreshLabels()
+        // 闸门关着就别起跑 —— 打地鼠是有倒计时的，偷跑等于偷玩家时间
+        if (!startGateOpen) return
         running = true
         handler.postDelayed(ticker, FRAME_MS.toLong())
+    }
+
+    /** 闸门开合。打地鼠倒计时从 startRound 那刻开始算，所以必须晚到开始之后。 */
+    override fun onStartGateChanged(started: Boolean) {
+        if (!this::game.isInitialized) return
+        if (started) {
+            if (!running) {
+                // 玩家调档位时可能已经换过盘，直接按当前盘重开一局最稳
+                startRound()
+            }
+        } else {
+            running = false
+            handler.removeCallbacks(ticker)
+        }
     }
 
     private fun refreshLabels() {

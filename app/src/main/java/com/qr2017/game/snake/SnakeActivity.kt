@@ -201,6 +201,20 @@ class SnakeActivity : ThemedActivity() {
         newGame()
     }
 
+    /**
+     * 闸门开合。贪吃蛇一进页面是暂停的（`paused=true`），
+     * 但"暂停"是玩家自己的按钮，和"还没开局"是两回事 ——
+     * 这里只负责在按下开始后真正跑起来。
+     */
+    override fun onStartGateChanged(started: Boolean) {
+        if (started) {
+            if (snake.state == SnakeState.PLAYING) startGame()
+        } else {
+            running = false
+            ticker.removeCallbacks(tick)
+        }
+    }
+
     private fun startGame() {
         paused = false
         btnPause.text = "暂停"
@@ -212,6 +226,7 @@ class SnakeActivity : ThemedActivity() {
     }
 
     private fun togglePause() {
+        if (!startGateOpen) return
         if (snake.state != SnakeState.PLAYING) return
         if (paused) {
             startGame()
@@ -371,6 +386,9 @@ class SnakeActivity : ThemedActivity() {
      * 再点"开始"要两个动作，而按下方向就能出发的话只有一个。
      */
     private fun press(d: Dir) {
+        // 方向键在盘面下面，遮罩盖不到 —— 没按开始之前按方向一律无效，
+        // 否则"按方向就出发"会绕开闸门（那正是用户抱怨的"没开始就动"）
+        if (!startGateOpen) return
         if (paused && snake.state == SnakeState.PLAYING) {
             snake.turn(d)
             startGame()

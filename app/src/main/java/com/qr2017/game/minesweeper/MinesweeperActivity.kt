@@ -234,6 +234,8 @@ class MinesweeperActivity : ThemedActivity() {
     // ---------- 计时 ----------
 
     private fun startTimerIfNeeded() {
+        // 闸门关着不计时：扫雷的用时是成绩
+        if (!startGateOpen) return
         if (running || game.gameState != GameState.PLAYING) return
         running = true
         ticker.postDelayed(tick, 1000)

@@ -140,7 +140,19 @@ class LinkActivity : ThemedActivity() {
         startAt = System.currentTimeMillis()
         tvTime.text = "用时 0s"
         tvLeft.text = "剩 ${game.remaining()} 张"
-        startTimer()
+        // 闸门关着就别计时：连连看的用时是成绩，偷跑等于白送时间
+        if (startGateOpen) startTimer()
+    }
+
+    /** 闸门开合。 */
+    override fun onStartGateChanged(started: Boolean) {
+        if (!this::game.isInitialized) return
+        timer?.removeCallbacksAndMessages(null)
+        if (started) {
+            // 从头计时，别把"准备开局"那段算进成绩
+            startAt = System.currentTimeMillis()
+            startTimer()
+        }
     }
 
     private fun startTimer() {

@@ -183,6 +183,17 @@ class SlitherlinkActivity : ThemedActivity() {
         newGame()
     }
 
+
+    /**
+     * 闸门开合。用时就是成绩 —— 但「读规则、挑档位」那段是界面造成的，
+     * 不该算进成绩。新局（还没走过一步）在这里重新起算；残局保持原起点。
+     */
+    override fun onStartGateChanged(started: Boolean) {
+        if (!started) return
+        if (!this::game.isInitialized) return
+        if (game.moves == 0) startAt = System.currentTimeMillis()
+    }
+
     private fun newGame() {
         val puzzle = SlitherlinkPuzzles.LEVELS[levelIndex][puzzleIndex]
         game = Slitherlink(puzzle.w, puzzle.h, puzzle)

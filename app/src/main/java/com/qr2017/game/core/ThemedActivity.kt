@@ -2,12 +2,15 @@ package com.qr2017.game.core
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 /**
@@ -66,6 +69,208 @@ open class ThemedActivity : AppCompatActivity() {
     private var fittedWidth = -1
     private var fittedHeight = -1
 
+    // ---------- 开局闸门 ----------
+
+    /**
+     * 这一页要不要「开始」闸门。
+     *
+     * 首页、联机房间不是「一局游戏」，盖一层开始按钮没有意义，子类关掉即可。
+     */
+    protected open val wantsStartGate: Boolean get() = true
+
+    /**
+     * 闸门是否已打开（玩家按过「开始」）。
+     *
+     * 子类靠它决定两件事：**该不该接受落子**（`view.interactive`）和
+     * **该不该让 AI 先走**（`maybeAiTurn`）。少了这个判断，选后手时
+     * AI 会在玩家还没按开始前就把第一步走掉。
+     */
+    protected var startGateOpen: Boolean = false
+        private set
+
+    private var gateVeil: View? = null
+
+    /**
+     * 闸门从关上的那一刻起，到现在有多久（毫秒）。
+     *
+     * 为什么需要它：牌类、数独、星战这些「用时就是成绩」的游戏，
+     * 计时器在 `onCreate` 里就起跑了。加了闸门之后，玩家读规则、
+     * 挑档位的那十几秒会被算进成绩 —— 那是我们的界面造成的，
+     * 不该让玩家背。按下开始时把这笔等待**减掉**即可。
+     */
+    private var gateShownAt = 0L
+
+    /** 刚刚打开的这一次闸门之前，关了多久。子类在 [onStartGateChanged] 里读它。 */
+    protected var lastGateWaitMs: Long = 0L
+        private set
+
+    /**
+     * 闸门开关时的回调。默认什么都不做。
+     *
+     * 实时类游戏（贪吃蛇、打砖块、打地鼠…）必须在这里停/开自己的计时器 ——
+     * 只盖一层遮罩挡得住手指，挡不住后台的 `postDelayed`，
+     * 否则玩家还没按开始，球已经飞出去、地鼠已经钻出来又缩回去了。
+     */
+    protected open fun onStartGateChanged(started: Boolean) {}
+
+    /** 打开闸门：玩家按下「开始」。 */
+    protected fun openStartGate() {
+        if (startGateOpen) return
+        // 先算等待时长再翻状态：翻完就取不到了
+        lastGateWaitMs = if (gateShownAt > 0L) {
+            (android.os.SystemClock.elapsedRealtime() - gateShownAt).coerceAtLeast(0L)
+        } else 0L
+        startGateOpen = true
+        gateVeil?.visibility = View.GONE
+        onStartGateChanged(true)
+    }
+
+    /**
+     * 重新关上闸门（「再来一局」「重开」时用）。
+     *
+     * 为什么需要它：先手/后手是开局选项，打完一局想换边重来，
+     * 如果闸门一直开着，新局会直接按上一局的设定开打 ——
+     * 用户报过「重开还是后手、AI 又立刻赢」，根子就在这里。
+     */
+    protected fun closeStartGate() {
+        gateShownAt = android.os.SystemClock.elapsedRealtime()
+        startGateOpen = false
+        gateVeil?.visibility = View.VISIBLE
+        onStartGateChanged(false)
+    }
+
+    /**
+     * 给整页套上「开始」闸门。
+     *
+     * ## 为什么放在基类
+     *
+     * 57 个游戏页面结构高度一致：顶栏 / 档位 / 标签 + **一块占满剩余高度的盘面**。
+     * 每个页面各写一遍开始按钮，就是 57 处重复和 57 个漏掉的机会 ——
+     * 这也是横屏重排当初放进基类的同一个理由。
+     *
+     * ## 怎么找盘面
+     *
+     * 复用横屏重排的判定：[LandscapeReflow.pickBoardIndex] 只认「有且只有一个
+     * `height=0 && weight>0` 且不是 ScrollView」的子项。找不中就原样返回 ——
+     * 宁可这一页没有闸门，也不能把控制区盖住（首页那个权重子项是游戏列表）。
+     *
+     * ## 为什么盖在盘面上而不是整页
+     *
+     * 难度、先手/后手这些档位在盘面**上面**，必须留着能点 ——
+     * 玩家要先调好这些，才按开始。盖住整页就没法调了。
+     */
+    private fun wrapWithStartGate(content: View?): View? {
+        if (content == null) return null
+        if (!wantsStartGate) return content
+        val root = content as? LinearLayout ?: return content
+        if (root.orientation != LinearLayout.VERTICAL) return content
+
+        val n = root.childCount
+        val heights = IntArray(n)
+        val weights = FloatArray(n)
+        val scrolls = BooleanArray(n)
+        for (i in 0 until n) {
+            val c = root.getChildAt(i)
+            val lp = c.layoutParams as? LinearLayout.LayoutParams ?: return content
+            heights[i] = lp.height
+            weights[i] = lp.weight
+            scrolls[i] = c is ScrollView
+        }
+        val idx = LandscapeReflow.pickBoardIndex(heights, weights, scrolls)
+        if (idx < 0) return content
+
+        val board = root.getChildAt(idx)
+        val lp = board.layoutParams
+        root.removeViewAt(idx)
+
+        val frame = FrameLayout(this)
+        frame.addView(
+            board,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        val veil = buildStartVeil()
+        frame.addView(
+            veil,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        gateVeil = veil
+        gateShownAt = android.os.SystemClock.elapsedRealtime()
+        // 用盘面原来的 LayoutParams 放回去（height=0 + weight），
+        // 横屏重排和"盘面吃满剩余高度"都还认得它
+        root.addView(frame, idx, lp)
+        // 子类的 onCreate 此刻还没跑完（游戏对象、计时器都还没建），
+        // 所以不能直接回调 —— post 到下一个消息，等这一帧建完再通知它"先别动"。
+        // 少了这一步，贪吃蛇/打砖块这类会在遮罩后面自己跑起来。
+        veil.post { if (!startGateOpen) onStartGateChanged(false) }
+        return content
+    }
+
+    /** 遮住盘面的那一层：底色 + 「准备开局」+ 开始按钮。 */
+    private fun buildStartVeil(): View {
+        val veil = FrameLayout(this)
+        // 不透明的页面底色：半透明会让玩家看见棋盘，也就能看见 AI 在背后偷偷走子
+        veil.setBackgroundColor(Palette.bg)
+        // clickable 才能吃掉落在这一层的触摸，别让手指捅到下面的棋盘
+        veil.isClickable = true
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dpLocal(24), dpLocal(24), dpLocal(24), dpLocal(24))
+        }
+        col.addView(
+            TextView(this).apply {
+                text = "准备开局"
+                setTextColor(Palette.textDim)
+                textSize = 14f
+                gravity = Gravity.CENTER
+            }
+        )
+        col.addView(
+            TextView(this).apply {
+                text = "开始"
+                textSize = 17f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(dpLocal(52), dpLocal(13), dpLocal(52), dpLocal(13))
+                setTextColor(Palette.onAccent)
+                setBackgroundColor(Palette.accent)
+                isClickable = true
+                setOnClickListener { openStartGate() }
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dpLocal(14) }
+        )
+        col.addView(
+            TextView(this).apply {
+                text = "调好难度和先后手，再按开始"
+                setTextColor(Palette.textGhost)
+                textSize = 12f
+                gravity = Gravity.CENTER
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dpLocal(12) }
+        )
+        veil.addView(
+            col,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        return veil
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // 必须在 super.onCreate 之前把 Palette 摆正 ——
         // 子类在 onCreate 里就会开始解析颜色，晚一步就会拿到上一个主题的值
@@ -95,13 +300,18 @@ open class ThemedActivity : AppCompatActivity() {
      * `min(w,h)` 把高度吃满、左右留一臂宽的空。
      */
     override fun setContentView(view: View?) {
-        prepareLandscapeReflow(view)
-        super.setContentView(wrapForWideScreen(view))
+        // 顺序很关键：先给盘面套上开局闸门，再让横屏重排去认"盘面"。
+        // 反过来的话，重排记下的是原来的盘面 View，套上闸门后它已换了父容器，
+        // 重排再往 root 里加就会重复挂载（旧容器残留一个空壳）。
+        val gated = wrapWithStartGate(view)
+        prepareLandscapeReflow(gated)
+        super.setContentView(wrapForWideScreen(gated))
     }
 
     override fun setContentView(view: View?, params: ViewGroup.LayoutParams?) {
-        prepareLandscapeReflow(view)
-        super.setContentView(wrapForWideScreen(view), params)
+        val gated = wrapWithStartGate(view)
+        prepareLandscapeReflow(gated)
+        super.setContentView(wrapForWideScreen(gated), params)
     }
 
     /**

@@ -44,6 +44,9 @@ import com.qr2017.game.core.ThemedActivity
  */
 class LanRoomActivity : ThemedActivity() {
 
+    /** 首页是导航、联机页是房间，都不是"一局游戏"，不挂开始闸门。 */
+    protected override val wantsStartGate: Boolean get() = false
+
     private enum class Phase { CHOOSE, HOST_WAIT, JOIN_WAIT, PLAY }
 
     // ---------- 共用状态 ----------

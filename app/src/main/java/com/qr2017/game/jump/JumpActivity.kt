@@ -112,7 +112,7 @@ class JumpActivity : ThemedActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (this::game.isInitialized && !game.dead) resumeTick()
+        if (startGateOpen && this::game.isInitialized && !game.dead) resumeTick()
     }
 
     override fun onDestroy() {
@@ -132,7 +132,18 @@ class JumpActivity : ThemedActivity() {
         view.game = game
         refreshBest()
         view.invalidate()
-        resumeTick()
+        if (startGateOpen) resumeTick()
+    }
+
+    /** 闸门开合。跳一跳同样是实时下落，闸门关着不能跑。 */
+    override fun onStartGateChanged(started: Boolean) {
+        if (!this::game.isInitialized) return
+        if (started) {
+            if (!game.dead) resumeTick()
+        } else {
+            running = false
+            ticker.removeCallbacks(tick)
+        }
     }
 
     private fun resumeTick() {

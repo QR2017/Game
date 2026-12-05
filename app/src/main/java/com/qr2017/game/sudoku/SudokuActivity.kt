@@ -173,8 +173,27 @@ class SudokuActivity : ThemedActivity() {
         sp.edit().putInt("level", levelIndex).apply()
     }
 
+    /**
+     * 闸门开合。数独没有 AI、没有下落，唯一受影响的就是计时器 ——
+     * 但计时是成绩，所以还是要在按下开始那一刻才起算。
+     */
+    override fun onStartGateChanged(started: Boolean) {
+        if (!this::game.isInitialized) return
+        if (started) {
+            elapsed = 0L
+            startAt = SystemClock.elapsedRealtime()
+            running = true
+            handler.removeCallbacks(tick)
+            handler.post(tick)
+        } else {
+            running = false
+            handler.removeCallbacks(tick)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        if (!startGateOpen) return
         if (!solved && !running) {
             // 从后台回来接着计时，把离开的那段补上
             startAt = SystemClock.elapsedRealtime() - elapsed
@@ -351,8 +370,9 @@ class SudokuActivity : ThemedActivity() {
 
         elapsed = 0L
         startAt = SystemClock.elapsedRealtime()
-        running = true
-        handler.post(tick)
+        // 闸门关着就先别计时：数独的用时是成绩，不能让"看规则"的时间算进去
+        running = startGateOpen
+        if (running) handler.post(tick)
         refreshStats()
     }
 

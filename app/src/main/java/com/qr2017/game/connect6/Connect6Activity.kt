@@ -217,7 +217,21 @@ class Connect6Activity : ThemedActivity() {
         maybeAiTurn()
     }
 
+    /**
+     * 玩家按下「开始」。
+     *
+     * 这一层遮罩本身已经挡住了落子（它盖在盘面上且 isClickable），
+     * 唯一还需要接的是「开局本来就轮到 AI」的情况 —— 比如玩家选了后手，
+     * 不在这里推一把，AI 会一直等到玩家先动。
+     */
+    override fun onStartGateChanged(started: Boolean) {
+        if (!started) return
+        if (!this::game.isInitialized) return
+        maybeAiTurn()
+    }
+
     private fun maybeAiTurn() {
+        if (!startGateOpen) return
         if (twoPlayer || finished || game.isOver) return
         if (game.turn == aiSide) aiTurn()
     }

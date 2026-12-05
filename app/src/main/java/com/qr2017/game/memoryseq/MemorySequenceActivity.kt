@@ -184,6 +184,17 @@ class MemorySequenceActivity : ThemedActivity() {
         handler.postDelayed(ticker, 320L)
     }
 
+    /** 闸门开合。记忆序列一进页面就开始播放，必须先挡住，否则玩家看不清开头。 */
+    override fun onStartGateChanged(started: Boolean) {
+        if (!this::game.isInitialized) return
+        if (started) {
+            if (!playing) beginShow()
+        } else {
+            playing = false
+            handler.removeCallbacks(ticker)
+        }
+    }
+
     private fun refreshLabels() {
         if (!this::game.isInitialized) return
         tvLen.text = "长度 ${game.sequence.size}"

@@ -130,7 +130,7 @@ class SpaceActivity : ThemedActivity() {
     override fun onResume() {
         super.onResume()
         if (!this::game.isInitialized) return
-        if (!game.gameOver && !game.won) resumeTick()
+        if (startGateOpen && !game.gameOver && !game.won) resumeTick()
     }
 
     override fun onDestroy() {
@@ -167,7 +167,22 @@ class SpaceActivity : ThemedActivity() {
         view.game = game
         refreshBest()
         view.invalidate()
-        resumeTick()
+        // 闸门关着就别起跑
+        if (startGateOpen) resumeTick()
+    }
+
+    /**
+     * 闸门开合。太空射击是**真·实时**的：一进来 `resumeTick()` 就跑，
+     * 只靠遮罩挡不住 —— 玩家还没按开始，敌机已经在下降了。
+     */
+    override fun onStartGateChanged(started: Boolean) {
+        if (!this::game.isInitialized) return
+        if (started) {
+            if (!game.gameOver && !game.won) resumeTick()
+        } else {
+            running = false
+            ticker.removeCallbacks(tick)
+        }
     }
 
     private fun resumeTick() {

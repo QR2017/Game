@@ -155,7 +155,7 @@ class BreakoutActivity : ThemedActivity() {
     override fun onResume() {
         super.onResume()
         if (!this::game.isInitialized) return
-        if (!game.gameOver && !game.won) resumeTick()
+        if (startGateOpen && !game.gameOver && !game.won) resumeTick()
     }
 
     override fun onDestroy() {
@@ -194,7 +194,22 @@ class BreakoutActivity : ThemedActivity() {
         view.game = game
         refreshLabels()
         view.invalidate()
-        resumeTick()
+        // 闸门关着就别起跑：让"按下开始之前不动"这件事由一处决定
+        if (startGateOpen) resumeTick()
+    }
+
+    /**
+     * 闸门开合。打砖块是**真·实时**的：一进来 `resumeTick()` 就跑，
+     * 只靠遮罩挡不住 —— 玩家还没按开始，球已经在飞、敌机已经在下降。
+     */
+    override fun onStartGateChanged(started: Boolean) {
+        if (!this::game.isInitialized) return
+        if (started) {
+            if (!game.gameOver && !game.won) resumeTick()
+        } else {
+            running = false
+            ticker.removeCallbacks(tick)
+        }
     }
 
     private fun resumeTick() {

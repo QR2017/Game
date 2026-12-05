@@ -245,6 +245,16 @@ class TetrisActivity : ThemedActivity() {
         nextView.piece = game.next
     }
 
+    /** 闸门开合。方块开局也是暂停态，和贪吃蛇同理。 */
+    override fun onStartGateChanged(started: Boolean) {
+        if (started) {
+            if (!game.over) startRun()
+        } else {
+            running = false
+            ticker.removeCallbacks(tick)
+        }
+    }
+
     private fun startRun() {
         paused = false
         btnPause.text = "暂停"
@@ -254,7 +264,19 @@ class TetrisActivity : ThemedActivity() {
         }
     }
 
+    private fun doMove(dx: Int) {
+        if (!startGateOpen) return
+        if (paused) return
+        val ok = if (dx < 0) game.moveLeft() else if (dx > 0) game.moveRight() else game.moveDown()
+        if (ok && dx == 0) {
+            // 手动下移给一点分，跟官方一致（鼓励主动操作）
+            refreshLabels()
+        }
+        view.invalidate()
+    }
+
     private fun togglePause() {
+        if (!startGateOpen) return
         if (game.over) return
         if (paused) {
             // 还没开始过就记一下开局时间，排行榜要用
@@ -268,18 +290,8 @@ class TetrisActivity : ThemedActivity() {
         }
     }
 
-    private fun doMove(dx: Int) {
-        if (paused) return
-        val ok = if (dx < 0) game.moveLeft() else if (dx > 0) game.moveRight() else game.moveDown()
-        if (ok && dx == 0) {
-            // 手动下移给一点分，跟官方一致（鼓励主动操作）
-            refreshLabels()
-        }
-        view.invalidate()
-    }
-
     private fun doRotate() {
-        if (paused) return
+        if (!startGateOpen || paused) return
         if (game.rotate(Spin.CW)) {
             fx.buzz(8)
             view.invalidate()
@@ -287,7 +299,7 @@ class TetrisActivity : ThemedActivity() {
     }
 
     private fun doHardDrop() {
-        if (paused) return
+        if (!startGateOpen || paused) return
         game.hardDrop()
         fx.beep(Fx.Kind.SCORE)
         fx.buzz(18)

@@ -240,6 +240,8 @@ class StarBattleActivity : ThemedActivity() {
     }
 
     private fun startTimerIfNeeded() {
+        // 闸门关着不计时：星战（Star Battle）的用时是成绩
+        if (!startGateOpen) return
         if (running || solved) return
         running = true
         ticker.postDelayed(tick, 1000)
@@ -248,6 +250,19 @@ class StarBattleActivity : ThemedActivity() {
     private fun stopTimer() {
         running = false
         ticker.removeCallbacks(tick)
+    }
+
+    /** 闸门开合。星战没有 AI、没有下落，唯一受影响的就是计时器。 */
+    override fun onStartGateChanged(started: Boolean) {
+        if (!this::game.isInitialized) return
+        if (started) {
+            // 从按下开始那一刻重新计时，别把"看规则"的时间算进成绩
+            seconds = 0
+            tvTime.text = fmt(0)
+            startTimerIfNeeded()
+        } else {
+            stopTimer()
+        }
     }
 
     private fun fmt(s: Int): String = s.toString().padStart(3, '0')
