@@ -96,6 +96,13 @@ class LanLoopbackTest {
             moveLatch.countDown()
         }
 
+        /** 换先后手时收到的新座位。房主自己换座也会回调，所以两侧都要记。 */
+        val seatChanges = CopyOnWriteArrayList<Int>()
+
+        override fun onSeatChanged(seat: Int) {
+            seatChanges.add(seat)
+        }
+
         override fun onPeerLeft(reason: String) {
             peerLeft.add(reason)
         }
@@ -257,4 +264,109 @@ class LanLoopbackTest {
             }
         )
     }
+
+    // -------------------------------------------------------- 先后手
+
+    /**
+     * 房主选「我后手」时，座位必须真的反过来。
+     *
+     * 原来房主写死坐 0（先手），客人永远后手 —— 用户报的「联机没法换先后手」
+     * 就是这里。协议字段本来就有（`WELCOME <seat>`），只是主机永远发 1。
+     */
+    @Test
+    fun `房主选后手时客人坐先手`() {
+        val hostPeer = Peer()
+        val hostAdapter = GomokuLanAdapter()
+        val host = LanHost(hostAdapter, hostPeer.post, hostPeer.events, initialSeat = 1)
+        closers.add { host.close(); hostPeer.shutdown() }
+        host.start()
+
+        val cliPeer = Peer()
+        val cliAdapter = GomokuLanAdapter()
+        val client = LanClient("127.0.0.1", cliAdapter, cliPeer.post, cliPeer.events)
+        closers.add { client.close(); cliPeer.shutdown() }
+        client.start()
+
+        assertTrue(
+            "没连上。主机=${hostPeer.events.errors} 客机=${cliPeer.events.errors}",
+            await(cliPeer.events.readyLatch)
+        )
+        assertEquals("房主选后手 → 客人应当是先手", 0, cliPeer.events.readySeat)
+
+        // 轮到谁必须跟着座位走：客人是先手，客人先落子应该能成功
+        cliPeer.onMain { client.sendMove("7,7") }
+        assertTrue(
+            "客人（先手）落子失败。错误=${cliPeer.events.errors}",
+            waitUntil { hostAdapter.game.at(7, 7) == Gomoku.BLACK }
+        )
+
+        // 房主此时是后手，轮到他 —— 主机这边落子应当成功
+        hostPeer.onMain { host.sendMove("7,8") }
+        assertTrue(
+            "房主（后手）第二步落子失败。错误=${hostPeer.events.errors}",
+            waitUntil { cliAdapter.game.at(7, 8) == Gomoku.WHITE }
+        )
+        assertEquals("两边局面分叉了", hostAdapter.game.serialize(), cliAdapter.game.serialize())
+    }
+
+    /**
+     * 开局前换先后手：对面必须收到新座位并重新对齐。
+     *
+     * 只改主机自己的 `mySeat` 而不通知对面，对面会一直按旧座位判
+     * 「轮到我了吗」—— 表现是「对面走完了，我这还显示等对方」。
+     */
+    @Test
+    fun `开局前换先后手对面会收到新座位`() {
+        val hostPeer = Peer()
+        val host = LanHost(GomokuLanAdapter(), hostPeer.post, hostPeer.events)
+        closers.add { host.close(); hostPeer.shutdown() }
+        host.start()
+
+        val cliPeer = Peer()
+        val cliAdapter = GomokuLanAdapter()
+        val client = LanClient("127.0.0.1", cliAdapter, cliPeer.post, cliPeer.events)
+        closers.add { client.close(); cliPeer.shutdown() }
+        client.start()
+        assertTrue("没连上", await(cliPeer.events.readyLatch))
+        assertEquals("默认客人后手", 1, cliPeer.events.readySeat)
+
+        // 房主让出先手
+        hostPeer.onMain { host.setSeat(1) }
+        assertTrue(
+            "对面没收到换座通知。seatChanges=${cliPeer.events.seatChanges}",
+            waitUntil { cliPeer.events.seatChanges.contains(0) }
+        )
+        assertEquals("房主自己也要收到回调", 1, hostPeer.events.seatChanges.lastOrNull() ?: -1)
+
+        // 换完之后客人（现在是先手）落子必须能成功
+        cliPeer.onMain { client.sendMove("8,8") }
+        assertTrue(
+            "换座后客人落子被拒。错误=${cliPeer.events.errors}",
+            waitUntil { cliAdapter.game.at(8, 8) == Gomoku.BLACK }
+        )
+    }
+
+    /** 走了子就不许换先后手 —— 否则局面和"该谁走"会立刻对不上。 */
+    @Test
+    fun `走子之后不许换先后手`() {
+        val hostPeer = Peer()
+        val host = LanHost(GomokuLanAdapter(), hostPeer.post, hostPeer.events)
+        closers.add { host.close(); hostPeer.shutdown() }
+        host.start()
+
+        val cliPeer = Peer()
+        val client = LanClient("127.0.0.1", GomokuLanAdapter(), cliPeer.post, cliPeer.events)
+        closers.add { client.close(); cliPeer.shutdown() }
+        client.start()
+        assertTrue("没连上", await(cliPeer.events.readyLatch))
+
+        hostPeer.onMain { host.sendMove("7,7") }
+        assertTrue("主机第一步没走成", waitUntil { host.playedMoves() == 1 })
+
+        var ok = true
+        hostPeer.onMain { ok = host.setSeat(1) }
+        assertTrue("一步走完之后不该允许换座", !ok)
+        assertEquals("座位不该变", 0, host.mySeatNow())
+    }
+
 }

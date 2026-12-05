@@ -168,9 +168,19 @@ class LanClient(
     private fun handle(m: LanProto.Msg) {
         when (m) {
             is LanProto.Msg.Welcome -> {
+                // 握手只发生一次；之后再收到 WELCOME 就是**房主换了先后手**。
+                //
+                // 两者必须分开处理：onReady 会挂上整个对局页，
+                // 对局中再走一遍等于重进房间。换座只要重绑棋盘 + 刷新标签。
+                val wasSeated = seat >= 0
                 seat = m.seat
-                listener.onDiag("握手完成，座位 ${m.seat}")
-                listener.onReady(m.seat)
+                if (wasSeated) {
+                    listener.onDiag("房主换了先后手，座位 ${m.seat}")
+                    listener.onSeatChanged(m.seat)
+                } else {
+                    listener.onDiag("握手完成，座位 ${m.seat}")
+                    listener.onReady(m.seat)
+                }
             }
 
             is LanProto.Msg.Sync -> {

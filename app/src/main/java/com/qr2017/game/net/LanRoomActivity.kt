@@ -64,12 +64,16 @@ class LanRoomActivity : ThemedActivity() {
     /** 我的座位：0 先手，1 后手。握手前是 -1。 */
     private var seat = -1
 
+    /** 开房时选的先后手（房主自己坐哪边）。开局前可换。 */
+    private var hostSeat = 0
+
     /** 房间里实际在玩的棋类（以主机为准）。可能与我进房时选的不同。 */
     private var activeBoard: LanBoard = board
 
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
     private lateinit var gameBtn: TextView
+    private lateinit var seatBtn: TextView
     private lateinit var passBtn: TextView
     private lateinit var panel: LinearLayout
     private lateinit var boardBox: FrameLayout
@@ -114,6 +118,10 @@ class LanRoomActivity : ThemedActivity() {
         // 对局中换会把已走的着法套到另一套规则上，两边必然分叉。
         gameBtn = btn("换棋类") { askChangeGame() }.apply { visibility = View.GONE }
         head.addView(gameBtn)
+        // 换先后手：房主开局前能让出去。座位决定整盘要不要转 180°，
+        // 所以换完必须重绑棋盘，不能只改个变量。
+        seatBtn = btn("换先后") { toggleSeat() }.apply { visibility = View.GONE }
+        head.addView(seatBtn)
         // 虚手：只有围棋有。没有这个按钮的话，两边都无处可下时就是死局。
         passBtn = btn("虚手") { submit(activeBoard.passToken() ?: return@btn) }
             .apply { visibility = View.GONE }
@@ -207,7 +215,26 @@ class LanRoomActivity : ThemedActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
 
-        panel.addView(bigBtn("开房间（我先手）") { startHost() })
+        // 先后手由房主自己定。默认先手（和以前一样），但可以让出去 ——
+        // 有的棋先手明显吃亏，强制主机先手等于强制开房的人吃亏。
+        panel.addView(TextView(this).apply {
+            text = "我坐哪边"
+            setTextColor(Palette.p("#6E6C7A"))
+            textSize = 12f
+            gravity = Gravity.START
+            setPadding(0, dp(14), 0, dp(6))
+        })
+        val seatRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        seatRow.addView(chip("我先手", hostSeat == 0) { hostSeat = 0; showChoose() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginEnd = dp(6) })
+        seatRow.addView(chip("我后手", hostSeat == 1) { hostSeat = 1; showChoose() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        panel.addView(seatRow)
+
+        panel.addView(bigBtn("开房间（我${if (hostSeat == 0) "先手" else "后手"}）") {
+            startHost()
+        })
         panel.addView(bigBtn("加入房间") { showJoin() })
 
         val ips = LanDiscovery.localAddresses()
@@ -223,7 +250,7 @@ class LanRoomActivity : ThemedActivity() {
 
     private fun startHost() {
         phase = Phase.HOST_WAIT
-        seat = 0
+        seat = hostSeat
         activeBoard = board
         status.text = "等待对手…"
         panel.removeAllViews()
@@ -249,7 +276,7 @@ class LanRoomActivity : ThemedActivity() {
         val a = board.newAdapter()
         a.reset()
         currentAdapter = a
-        session = LanHost(a, post, listener).also { it.start() }
+        session = LanHost(a, post, listener, hostSeat).also { it.start() }
     }
 
     private fun showJoin() {
@@ -356,6 +383,36 @@ class LanRoomActivity : ThemedActivity() {
         gameBtn.alpha = if (host != null && host.playedMoves() == 0) 1f else 0.4f
         // 虚手只在有 passToken 的游戏里出现，否则按钮点下去什么也不会发生
         passBtn.visibility = if (activeBoard.passToken() != null) View.VISIBLE else View.GONE
+        // 换先后同样只有房主能点，且必须一步未走
+        seatBtn.visibility = if (host != null) View.VISIBLE else View.GONE
+        seatBtn.alpha = if (host != null && host.playedMoves() == 0) 1f else 0.4f
+    }
+
+    /**
+     * 换先后手（房主用）。
+     *
+     * 只在开局前允许：走了子再换，等于把「已经下了三步的局面」塞给对面那一边，
+     * 双方对这个局面的"谁该走"会立刻不一致。
+     */
+    private fun toggleSeat() {
+        val host = session as? LanHost ?: return
+        if (host.playedMoves() > 0) {
+            AlertDialog.Builder(this)
+                .setTitle("已经走子了")
+                .setMessage("对局中不能换先后手。先点「重开」清掉局面，再换。")
+                .setPositiveButton("知道了", null)
+                .show()
+            return
+        }
+        val next = 1 - host.mySeatNow()
+        host.setSeat(next)
+        // 自己这边的座位马上跟着变，不必等回调
+        seat = next
+        activeBoard.clearLast(boardView)
+        mountBoard(activeBoard, keepOverlay = true)
+        refreshPlayLabels()
+        refreshGameButton()
+        onDiag("你改为${if (next == 0) "先手" else "后手"}")
     }
 
     private fun askChangeGame() {
@@ -544,6 +601,22 @@ class LanRoomActivity : ThemedActivity() {
             refreshPlayLabels()
             refreshGameButton()
             onDiag("棋类已切换为${next.displayName}")
+        }
+
+        /**
+         * 房主换了先后手（客机这边收到新的 WELCOME）。
+         *
+         * **必须重绑棋盘**：座位决定整盘要不要转 180°，也决定"轮到你"怎么算。
+         * 只改变量不重绑的话，后手那方会看到棋盘是正的、而且一直显示"等对方"。
+         */
+        override fun onSeatChanged(seat: Int) {
+            this@LanRoomActivity.seat = seat
+            if (phase == Phase.PLAY) {
+                mountBoard(activeBoard, keepOverlay = true)
+                refreshPlayLabels()
+                refreshGameButton()
+            }
+            onDiag("房主换了先后手，你现在是${if (seat == 0) "先手" else "后手"}")
         }
 
         override fun onPeerLeft(reason: String) {

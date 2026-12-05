@@ -13,7 +13,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * 局域网对局的**主机**（开房间的那一头）。自己永远坐 0 号位（先手）。
+ * 局域网对局的**主机**（开房间的那一头）。
+ *
+ * 座位由开房时选定（[mySeat] 0 = 先手，1 = 后手），默认先手。
+ * 这一层只管"我坐哪边"，对面自动是另一边 —— 谁先走由**具体棋类的规则**决定，
+ * 不是由"谁是主机"决定。
  *
  * ## 线程模型（这块是这类代码最容易出错的地方）
  *
@@ -35,8 +39,25 @@ import java.util.concurrent.TimeUnit
 class LanHost(
     adapter: LanGameAdapter,
     private val post: (Runnable) -> Unit,
-    private val listener: LanSession.Listener
+    private val listener: LanSession.Listener,
+    /**
+     * 我坐哪边：0 = 先手，1 = 后手。
+     *
+     * 默认 0 保持旧行为（主机先手）。开房时可以让出来 ——
+     * 有些棋先手方明显吃亏（比如圣托里尼），强制主机先手等于强制主机吃亏。
+     */
+    initialSeat: Int = 0
 ) : LanSession {
+
+    /**
+     * 我坐哪边。开局前可以换（[setSeat]），所以不能是 `val`。
+     * 广播线程和写线程都会读它，换座发生在主线程 —— 必须 volatile。
+     */
+    @Volatile
+    private var mySeat: Int = if (initialSeat == 1) 1 else 0
+
+    /** 对面坐哪边。永远和我相反。 */
+    private val peerSeat: Int get() = 1 - mySeat
 
     /**
      * 当前规则层。**房间内可以换**，所以不能是 `val`。
@@ -259,7 +280,7 @@ class LanHost(
                 // 还让“调用方持有的引用”和“会话内部持有的引用”变成两个对象
                 // （CI run 47363212567 的 `客户端局面没跟上` 就是这么来的）。
                 if (m.gameId != adapter.gameId) send(LanProto.Msg.Game(adapter.gameId))
-                send(LanProto.Msg.Welcome(1))
+                send(LanProto.Msg.Welcome(peerSeat))
                 // 客机进来时才需要第一副牌（暗棋这类靠洗牌铺子的棋）。
                 // 已经有 openToken 就沿用 —— 客人中途掉线重连时，
                 // 必须回到同一副牌上，不能重掷。
@@ -269,7 +290,7 @@ class LanHost(
                 val full = fullTokens()
                 send(LanProto.Msg.Sync(full))
                 listener.onDiag("已回应握手，对手应该进来了")
-                listener.onReady(0)
+                listener.onReady(mySeat)
                 listener.onSync(full)
             }
 
@@ -281,7 +302,8 @@ class LanHost(
                 // 自己这边），这时同一个座位要连走两步 —— `tokens.size % 2`
                 // 会把合法的第二手判成「还没轮到你」，玩家看到的是「轮到我但下不了」。
                 // 现在交给 adapter 如实回答。
-                if (adapter.isMyTurn(0)) {
+                // 对面发来的着法 → 此刻**不该**轮到我。轮到我就说明他抢跑了
+                if (adapter.isMyTurn(mySeat)) {
                     send(LanProto.Msg.Err("还没轮到你"))
                     return
                 }
@@ -298,7 +320,7 @@ class LanHost(
                 }
                 tokens.add(m.token)
                 send(LanProto.Msg.Move(m.token))
-                listener.onMove(m.token, 1)
+                listener.onMove(m.token, peerSeat)
             }
 
             is LanProto.Msg.Ping -> send(LanProto.Msg.Pong)
@@ -320,7 +342,7 @@ class LanHost(
             return
         }
         // 同上：问规则层，别数奇偶
-        if (!adapter.isMyTurn(0)) {
+        if (!adapter.isMyTurn(mySeat)) {
             listener.onError("还没轮到你")
             return
         }
@@ -330,7 +352,7 @@ class LanHost(
         }
         tokens.add(token)
         send(LanProto.Msg.Move(token))
-        listener.onMove(token, 0)
+        listener.onMove(token, mySeat)
     }
 
     /** 重开一局：清历史并让双方都从空局开始。 */
@@ -362,6 +384,28 @@ class LanHost(
         listener.onGameChanged(next.gameId)
         return true
     }
+
+    /**
+     * 换先后手。**只能在开局前换**（一步未走）。
+     *
+     * 换座本身只是改 `mySeat`／对面座位，但对方必须知道 ——
+     * 否则它会一直按旧座位判"轮到我了吗"，表现是"对面走完了，我这还显示等对方"。
+     * 重发一次 `WELCOME` 就是最省事的通知：协议里本来就有这个字段，
+     * 不用加消息类型，也不用升版本。
+     */
+    fun setSeat(seat: Int): Boolean {
+        if (tokens.isNotEmpty()) return false
+        val next = if (seat == 1) 1 else 0
+        if (next == mySeat) return true
+        mySeat = next
+        // 对面已经连上才需要通知；没连上时它握手阶段自然会拿到新座位
+        if (peerReady) send(LanProto.Msg.Welcome(peerSeat))
+        listener.onSeatChanged(mySeat)
+        return true
+    }
+
+    /** 我坐哪边。给界面显示用。 */
+    fun mySeatNow(): Int = mySeat
 
     /** 现在下的是什么游戏。给界面显示用。 */
     fun currentGameId(): String = adapter.gameId
