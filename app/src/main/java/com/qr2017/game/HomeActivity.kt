@@ -2,14 +2,17 @@ package com.qr2017.game
 
 import com.qr2017.game.core.Palette
 import com.qr2017.game.core.Rules
+import com.qr2017.game.core.Search
 import com.qr2017.game.core.ThemedActivity
 
-import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -31,6 +34,16 @@ class HomeActivity : ThemedActivity() {
         const val TAB_GAMES = 0
         const val TAB_RANK = 1
         const val TAB_ME = 2
+
+        /**
+         * 联机入口的 tab。
+         *
+         * 0.2.22 从「游戏页顶上的一条横幅」搬到导航栏，和「游戏」「排行榜」并列。
+         * 用户的原话是「联机按钮应该和游戏排行榜在一起」——
+         * 它不是游戏，是另一种对手，占着游戏列表最上面那一大块，
+         * 每次进游戏页都先看到它，反而挡着找游戏。
+         */
+        const val TAB_LAN = 3
 
         /**
          * 折叠时最多显示几档。
@@ -71,6 +84,14 @@ class HomeActivity : ThemedActivity() {
     private lateinit var body: LinearLayout
     private lateinit var navRow: LinearLayout
     private val navItems = ArrayList<LinearLayout>()
+
+    /**
+     * 每个导航项对应的 tab 号。
+     *
+     * **不能拿 navItems 的下标当 tab 号**：0.2.22 把「联机」插在第二位，
+     * 它的 tab 号是 3 而不是 1，用下标比对会出现「点了联机但高亮还在游戏上」。
+     */
+    private val navTabs = ArrayList<Int>()
     private val navIcons = ArrayList<TextView>()
     private val navLabels = ArrayList<TextView>()
 
@@ -113,6 +134,7 @@ class HomeActivity : ThemedActivity() {
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
         addNav("🎮", "游戏", TAB_GAMES)
+        addNav("📶", "联机", TAB_LAN)
         addNav("🏆", "排行榜", TAB_RANK)
         addNav("👤", "我的", TAB_ME)
         root.addView(navRow)
@@ -179,6 +201,7 @@ class HomeActivity : ThemedActivity() {
         navItems.add(col)
         navIcons.add(i)
         navLabels.add(t)
+        navTabs.add(index)
     }
 
     private fun show(index: Int) {
@@ -188,7 +211,7 @@ class HomeActivity : ThemedActivity() {
         // 于是选中时只有 11sp 的小字在变色，用户报「排行榜没有选中效果」。
         // 现在改用「背景药丸 + 标签加粗」做选中态，跟图标是什么无关。
         for ((i, col) in navItems.withIndex()) {
-            val on = i == index
+            val on = navTabs[i] == index
             val color = if (on) Palette.accent else Palette.p("#6E6C7A")
             navIcons[i].setTextColor(color)
             navLabels[i].setTextColor(color)
@@ -204,6 +227,10 @@ class HomeActivity : ThemedActivity() {
                 tvTitle.text = "小游戏"
                 renderGames()
             }
+            TAB_LAN -> {
+                tvTitle.text = "局域网对战"
+                renderLan()
+            }
             TAB_RANK -> {
                 tvTitle.text = "排行榜"
                 renderRank()
@@ -216,6 +243,24 @@ class HomeActivity : ThemedActivity() {
     }
 
     private lateinit var tvTitle: TextView
+
+    /**
+     * 搜索框里的字。
+     *
+     * 存成字段而不是只读 EditText：切 tab、展开分类都会把整个 body 拆掉重建，
+     * 不存下来的话"搜到一半切去排行榜再回来"搜索词就没了，
+     * 而用户回来时通常还想接着看刚才那批结果。
+     */
+    private var query = ""
+
+    /**
+     * 搜索结果要往里塞的容器。
+     *
+     * **不能每次输入都重建整个 body** —— 那样正在打字的 EditText 会被自己删掉，
+     * 输入法直接失去焦点，打一个字就得重新点一次输入框。
+     * 所以搜索框建一次，只重建它下面这块结果区。
+     */
+    private lateinit var hitBox: LinearLayout
 
     // ---------- 游戏列表 ----------
 
@@ -236,36 +281,140 @@ class HomeActivity : ThemedActivity() {
         // 现在准确的卖点是：不登录、没有广告、只有同一 Wi-Fi 内互发数据。
         body.addView(sub("不用登录 · 没有广告 · 装完就能玩"))
 
-        // ---- 局域网对战（固定横幅） ----
+        // ---- 搜索框 ----
         //
-        // 0.2.13 第一版把它当成普通游戏塞进「对弈」分类末尾 —— 实际根本看不见：
-        // 那个分类有 14 个游戏、默认只露前 2 个，得先展开再滑到底才找得到。
-        // 用户的原话是「没看到有房间入口」。
+        // 0.2.22 用户提的：「游戏页最上面还得加个搜索，现在游戏太多了，不好找」。
+        // 53 个游戏分四类、默认每类只露 2 个，找一个具体游戏要么记住分类、
+        // 要么一路展开滑到底，都不如直接打字。
         //
-        // 所以它不参与分类，单独做一条横幅放在最上面。它也确实不是"一个游戏"：
-        // 是另一种对手，跟「跟 AI 下」不是一个层级的东西，混在棋类列表里本来就不对。
-        body.addView(lanBanner(), topMargin(dp(12)))
+        // 搜索框**只建一次**（切 tab 时才重建），输入时只重刷下面那块结果区，
+        // 否则每敲一个字都会把自己删掉重建，输入法焦点会飞。
+        // 先把结果容器建好（此时还没挂上去），再建搜索框 ——
+        // 搜索框里 setText(query) 会触发一次监听，那时 hitBox 得是"这一轮的"，
+        // 否则会往上一轮那个已经拆掉的容器里画。
+        hitBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(searchField(), topMargin(dp(12)))
+        body.addView(hitBox)
+
+        renderHits()
+    }
+
+    /** 搜索输入框。清空按钮常驻在右边，省得为删两个字去长按输入框。 */
+    private fun searchField(): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Palette.p("#232229"))
+            setPadding(dp(14), dp(2), dp(8), dp(2))
+        }
+        box.addView(TextView(this).apply {
+            text = "🔍"
+            textSize = 14f
+            setPadding(0, 0, dp(8), 0)
+        })
+        val input = EditText(this).apply {
+            hint = "搜游戏名"
+            setHintTextColor(Palette.p("#6E6C7A"))
+            setTextColor(Palette.p("#F2F1F5"))
+            textSize = 15f
+            // 单行 + 不要下划线，视觉上就是个普通输入框，不是表单
+            setSingleLine(true)
+            background = null
+            setPadding(0, dp(12), 0, dp(12))
+            setText(query)
+            // 光标挪到末尾，否则切回来时选中位置在开头
+            setSelection(text.length)
+        }
+        box.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // ✕ **常驻**，只切 visibility。
+        //
+        // 原来写成 `if (query.isNotEmpty())` 才加进去，但那个判断只在建框时算一次 ——
+        // 输入过程中框本身不重建（故意的，否则焦点会飞），于是 ✕ 永远不会出现。
+        val clear = TextView(this).apply {
+            text = "✕"
+            setTextColor(Palette.p("#9A98A6"))
+            textSize = 14f
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            isClickable = true
+            visibility = if (query.isEmpty()) View.GONE else View.VISIBLE
+            setOnClickListener {
+                query = ""
+                input.setText("")
+                visibility = View.GONE
+                renderHits()
+            }
+        }
+        box.addView(clear)
+        // 一个监听器干两件事：记下搜索词重刷结果 + 切换 ✕ 的显隐
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                query = s?.toString().orEmpty()
+                clear.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+                if (::hitBox.isInitialized) renderHits()
+            }
+        })
+        return box
+    }
+
+    /**
+     * 按当前 [query] 重画结果区。
+     *
+     * 空查询 → 回到正常的「置顶 / 最近常玩 / 分类」三段结构；
+     * 有查询 → 只留命中项，不分段、不折叠（搜出来还折叠就没意义了）。
+     */
+    private fun renderHits() {
+        hitBox.removeAllViews()
+        val q = query.trim()
+        if (q.isEmpty()) {
+            renderBrowse()
+            return
+        }
+        val hits = Search.hits(Games.all, q)
+        if (hits.isEmpty()) {
+            hitBox.addView(TextView(this).apply {
+                text = "没找到跟「$q」有关的游戏"
+                setTextColor(Palette.p("#6E6C7A"))
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(0, dp(36), 0, 0)
+            })
+            return
+        }
+        hitBox.addView(TextView(this).apply {
+            text = "${hits.size} 个结果"
+            setTextColor(Palette.p("#5A5866"))
+            textSize = 11f
+            setPadding(0, dp(14), 0, 0)
+        })
+        addGameCards(hits)
+    }
+
+    /** 搜索框为空时的正常首页：置顶 + 最近常玩 + 分类。 */
+    private fun renderBrowse() {
 
         // ---- 置顶 ----
         val pinnedGames = Games.all.filter { prefs.isPinned(it.id) && it.ready }
         if (pinnedGames.isNotEmpty()) {
-            body.addView(sectionTitle("置顶"), topMargin(dp(14)))
+            hitBox.addView(sectionTitle("置顶"), topMargin(dp(14)))
             addGameCards(pinnedGames)
         }
 
         // ---- 最近常玩 ----
         val recentGames = prefs.recent
             .mapNotNull { Games.byId(it) }
-            .filter { it.ready && !prefs.isPinned(it.id) }
+            // 联机已经独立成一个 tab，再出现在「最近常玩」里等于两处入口
+            .filter { it.ready && it.id != Games.ID_LAN && !prefs.isPinned(it.id) }
             .take(4)
         if (recentGames.isNotEmpty()) {
-            body.addView(sectionTitle("最近常玩"), topMargin(dp(14)))
+            hitBox.addView(sectionTitle("最近常玩"), topMargin(dp(14)))
             addGameCards(recentGames)
         }
 
         // ---- 分类 ----
         for (cat in Games.Cat.entries) {
-            // 联机入口已在最上面单独立了横幅，这里再列一次就重复了
+            // 联机已经有自己的 tab，这里再列一次就是两处入口
             val list = Games.all.filter { it.cat == cat && it.id != Games.ID_LAN }
             if (list.isEmpty()) continue
 
@@ -288,12 +437,12 @@ class HomeActivity : ThemedActivity() {
                 setTextColor(Palette.p("#5A5866"))
                 textSize = 11f
             })
-            body.addView(header)
+            hitBox.addView(header)
 
             val shown = if (open) list else list.take(CAT_PREVIEW)
             addGameCards(shown)
             if (!open && list.size > CAT_PREVIEW) {
-                body.addView(TextView(this).apply {
+                hitBox.addView(TextView(this).apply {
                     text = "还有 ${list.size - CAT_PREVIEW} 个 · 点分组展开"
                     setTextColor(Palette.p("#5A5866"))
                     textSize = 11f
@@ -333,7 +482,7 @@ class HomeActivity : ThemedActivity() {
     private fun addGameCards(list: List<Games.Info>) {
         val cols = gameColumns()
         if (cols <= 1) {
-            for (g in list) body.addView(gameCard(g), topMargin(dp(8)))
+            for (g in list) hitBox.addView(gameCard(g), topMargin(dp(8)))
             return
         }
         var i = 0
@@ -354,7 +503,7 @@ class HomeActivity : ThemedActivity() {
                     )
                 }
             }
-            body.addView(row, topMargin(dp(8)))
+            hitBox.addView(row, topMargin(dp(8)))
             i += cols
         }
     }
@@ -364,10 +513,11 @@ class HomeActivity : ThemedActivity() {
 
     private fun toggleCat(cat: Games.Cat) {
         if (!collapsedCats.add(cat)) collapsedCats.remove(cat)
-        val y = (body.parent as? ScrollView)?.scrollY ?: 0
-        body.removeAllViews()
-        renderGames()
-        (body.parent as? ScrollView)?.post { (body.parent as? ScrollView)?.scrollTo(0, y) }
+        val scr = body.parent as? ScrollView
+        val y = scr?.scrollY ?: 0
+        // 只重刷结果区，不重建搜索框 —— 重建会把输入法焦点弄丢
+        renderHits()
+        scr?.post { scr.scrollTo(0, y) }
     }
 
     private fun gameCard(g: Games.Info): View {
@@ -728,7 +878,7 @@ class HomeActivity : ThemedActivity() {
 
         body.addView(sectionTitle("关于"), topMargin(dp(22)))
         body.addView(TextView(this).apply {
-            text = "小游戏合集 · ${Games.all.size} 个都在一个应用里\n不联网、不收集任何数据，没有广告。"
+            text = "小游戏合集 · ${Games.all.size} 个都在一个应用里\n不用登录、不收集任何数据，没有广告。\n联机只是同一 Wi-Fi 内两台手机互发。"
             setTextColor(Palette.p("#6E6C7A"))
             textSize = 12f
             setLineSpacing(dp(4).toFloat(), 1f)
@@ -801,17 +951,6 @@ class HomeActivity : ThemedActivity() {
 
     private fun bestText(v: Int, unit: String) = "$v $unit"
 
-    /** 相对时间。显示"今天/昨天/N 天前"，比一个时间戳有意义得多。 */
-    private fun agoText(at: Long): String {
-        val diff = System.currentTimeMillis() - at
-        val day = diff / (24 * 3600 * 1000)
-        return when {
-            day <= 0 -> "今天"
-            day == 1L -> "昨天"
-            day < 30 -> "$day 天前"
-            else -> "${day / 30} 个月前"
-        }
-    }
 
     private fun sectionTitle(t: String): TextView = TextView(this).apply {
         text = t
@@ -822,50 +961,73 @@ class HomeActivity : ThemedActivity() {
     }
 
     /**
-     * 局域网对战入口横幅。
+     * 联机页。
      *
-     * 为什么单独做一条而不是复用 [gameCard]：
-     * 卡片的信息结构是「图标 / 名字 / 一行描述 / 右侧成绩」，联机入口没有成绩，
-     * 硬套会在右边留一块空。而且这条要的是"一眼看见"，配色和高度都得跟普通卡不同。
+     * 0.2.22 之前这是游戏列表顶上的一条横幅。用户说「联机按钮应该和游戏排行榜在一起」——
+     * 它确实不是游戏（没有成绩、没有 AI、要两个人），混在游戏列表里
+     * 既挡着找游戏，又看不出它是个独立功能。现在给它自己一个 tab，和排行榜并列。
      */
-    private fun lanBanner(): View {
-        val g = Games.byId(Games.ID_LAN) ?: return View(this)
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+    private fun renderLan() {
+        val g = Games.byId(Games.ID_LAN) ?: return
+
+        body.addView(sub("两台手机连同一个 Wi-Fi · 不登录 · 不上传"))
+
+        // 主入口：一整块大按钮，比普通卡片高，因为这里是这一页唯一要做的事
+        body.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setBackgroundColor(Palette.p("#2A2440"))
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(20), dp(22), dp(20), dp(22))
             isClickable = true
             setOnClickListener {
-                prefs.touchRecent(g.id)
+                // 不记 touchRecent：联机不是游戏，混进「最近常玩」会跟上面那个 tab 打架
                 g.open?.invoke(this@HomeActivity)
             }
             addView(TextView(this@HomeActivity).apply {
-                text = g.emoji
-                textSize = 22f
+                text = "📶  开房 / 加入"
+                setTextColor(Palette.p("#F2F1F5"))
+                textSize = 20f
+                typeface = Typeface.DEFAULT_BOLD
             })
-            addView(LinearLayout(this@HomeActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), 0, 0, 0)
-                addView(TextView(this@HomeActivity).apply {
-                    text = g.name
-                    setTextColor(Palette.p("#F2F1F5"))
-                    textSize = 16f
-                    typeface = Typeface.DEFAULT_BOLD
-                })
-                addView(TextView(this@HomeActivity).apply {
-                    text = "同一个 Wi-Fi · 两人对战"
-                    setTextColor(Palette.p("#9A98A6"))
-                    textSize = 12f
-                    setPadding(0, dp(2), 0, 0)
-                })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(TextView(this@HomeActivity).apply {
-                text = "进 ›"
-                setTextColor(Palette.p("#EDC22E"))
-                textSize = 14f
+                text = "一台开房间，一台加入 · 一台手机也能试"
+                setTextColor(Palette.p("#9A98A6"))
+                textSize = 12f
+                setPadding(0, dp(6), 0, 0)
+            })
+        }, topMargin(dp(16)))
+
+        body.addView(sectionTitle("怎么连"), topMargin(dp(22)))
+        for (t in listOf(
+            "① 两台手机连**同一个 Wi-Fi**（访客网络会隔离设备，连不通）",
+            "② 一台点「开房间」，屏幕会显示这台的 IP",
+            "③ 另一台点「加入房间」，从列表里选；搜不到就手输那个 IP",
+            "④ 两人在房间里都能换棋类 —— 房主在第一步之前换，两边同步切"
+        )) {
+            body.addView(TextView(this).apply {
+                text = t.replace("**", "")
+                setTextColor(Palette.p("#9A98A6"))
+                textSize = 13f
+                setLineSpacing(dp(3).toFloat(), 1f)
+                setPadding(0, dp(8), 0, 0)
             })
         }
+
+        body.addView(sectionTitle("能玩什么"), topMargin(dp(22)))
+        val names = com.qr2017.game.net.LanBoards.all.joinToString("、") { it.displayName }
+        body.addView(TextView(this).apply {
+            text = "共 ${com.qr2017.game.net.LanBoards.all.size} 种：$names"
+            setTextColor(Palette.p("#9A98A6"))
+            textSize = 13f
+            setLineSpacing(dp(4).toFloat(), 1f)
+        })
+
+        body.addView(TextView(this).apply {
+            text = "联机局不记成绩。棋盘只显示你这一侧 —— 后手会自动转过来。"
+            setTextColor(Palette.p("#5A5866"))
+            textSize = 12f
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(0, dp(20), 0, 0)
+        })
     }
 
     private fun sub(t: String): TextView = TextView(this).apply {
@@ -874,10 +1036,6 @@ class HomeActivity : ThemedActivity() {
         textSize = 12f
     }
 
-    /** 横向间距。用 View 撑开而不是 margin —— margin 在 weight 布局里会被均分掉。 */
-    private fun hgap(v: Int) = View(this).apply {
-        layoutParams = LinearLayout.LayoutParams(v, 1)
-    }
 
     private fun topMargin(v: Int) = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
