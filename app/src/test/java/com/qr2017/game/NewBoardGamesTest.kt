@@ -473,6 +473,73 @@ class NewBoardGamesTest {
         assertNull("P0 无路，AI 该返回 null", g.aiMove(2, Santorini.P0))
     }
 
+    /**
+     * 0.2.22 的崩溃防线：任何合法高度算出来的台阶下标都不能越界。
+     *
+     * 真机表现是「圣托里尼突然退回游戏页」—— 进程被
+     * ArrayIndexOutOfBoundsException 打死，系统重新拉起 App。
+     * 当时 View 里 `for (t in 0 until h)` + `if (t >= DOME)` 而 TIER 只有 3 档，
+     * 4 层的穹顶格子读到 TIER[3] 就崩。穹顶在正常对局里必然出现（AI 会主动封顶堵人），
+     * 所以这不是罕见 corner case，是每局迟早会踩到的。
+     */
+    @Test
+    fun `圣托里尼任何高度都画得出台阶`() {
+        val g = Santorini()
+        for (h in 0..Santorini.DOME) {
+            val slots = Santorini.tierSlots(h)
+            for (t in slots) {
+                assertTrue(
+                    "高度 $h 的台阶下标 $t 越界（调色板只有 ${Santorini.STONE_TIERS} 档）",
+                    t in 0 until Santorini.STONE_TIERS
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `圣托里尼台阶档数等于穹顶前的高度数`() {
+        // 1/2/3 层各一档颜色，4 层是穹顶单独一种画法
+        assertEquals(3, Santorini.STONE_TIERS)
+        val g = Santorini()
+        assertEquals("平地不画台阶", 0, Santorini.tierSlots(0).count())
+        assertEquals(1, Santorini.tierSlots(1).count())
+        assertEquals(3, Santorini.tierSlots(3).count())
+        // 穹顶那格台阶只画到底，不会多画
+        assertEquals(3, Santorini.tierSlots(Santorini.DOME).count())
+    }
+
+    @Test
+    fun `圣托里尼穹顶判定`() {
+        val g = Santorini()
+        assertFalse(Santorini.isDome(0))
+        assertFalse(Santorini.isDome(Santorini.WIN_LEVEL))
+        assertTrue(Santorini.isDome(Santorini.DOME))
+    }
+
+    /**
+     * 真打一整局，每走一手都验一次「当前所有格子的台阶都能画」。
+     *
+     * 上面那条只测了 0..4 五个静态值；这条是把真实对局跑一遍 ——
+     * 只要哪一手造出了绘制层算不出来的高度，这里就红。
+     */
+    @Test
+    fun `圣托里尼整局中每一步都画得出台阶`() {
+        val g = Santorini()
+        var guard = 0
+        while (!g.isOver && guard++ < 400) {
+            val mv = g.aiMove(2, g.turn) ?: break
+            assertTrue("AI 给的手必须合法", g.play(mv[0], mv[1], mv[2]))
+            for (i in 0 until Santorini.CELLS) {
+                val h = g.height[i]
+                assertTrue("高度 $h 超范围", h in 0..Santorini.DOME)
+                for (t in Santorini.tierSlots(h)) {
+                    assertTrue("第 $i 格高度 $h 画到第 $t 档 → 越界", t < Santorini.STONE_TIERS)
+                }
+            }
+        }
+        assertTrue("这一局应该真的下完了", g.isOver || guard >= 400)
+    }
+
     /** 别人的回合不许插手。 */
     @Test
     fun `圣托里尼 AI 不该替对手出手`() {

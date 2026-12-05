@@ -39,6 +39,22 @@ class Santorini(
         /** 高度上限：0..3 可站，4 是穹顶。 */
         const val DOME = 4
 
+        /**
+         * 穹顶之前有几档"台阶"颜色。
+         *
+         * 高度 0 是平地（不画），1/2/3 各是一档台阶，4 是穹顶（单独一种画法）。
+         * 所以台阶档数 = [DOME] - 1。
+         *
+         * **这个常量存在的唯一理由是让测试能断言它与绘制层的调色板长度一致。**
+         * 0.2.22 的崩溃就是这么来的：View 里 `TIER` 只有 3 个元素，
+         * 但循环的边界判断写成了 `t >= DOME`（4），于是 height=4 时读到 `TIER[3]`，
+         * `ArrayIndexOutOfBoundsException`，整个进程被杀 ——
+         * 玩家看到的是「棋盘突然退回游戏页」。
+         *
+         * 穹顶在正常对局里**必然出现**：AI 会把威胁格封成穹顶来堵对手登顶。
+         */
+        const val STONE_TIERS = DOME - 1
+
         /** 站到这一层即胜。 */
         const val WIN_LEVEL = 3
 
@@ -62,6 +78,26 @@ class Santorini(
             idx(1, 1), idx(3, 3),   // P0 的两个工人
             idx(1, 3), idx(3, 1)    // P1 的两个工人
         )
+
+        /**
+         * 高度 [h] 的格子该画哪几档台阶。
+         *
+         * 返回的每个下标都保证落在 `0 until STONE_TIERS` 里，
+         * 绘制层拿去索引调色板**不可能越界**。
+         *
+         * 这个函数是为了修 0.2.22 那个崩溃才提到规则层的：当时逻辑写在 View 里，
+         * 上界写成 `h`、判断写成 `t >= DOME`（DOME=4，而调色板只有 3 档），
+         * 4 层的穹顶格子就会读到 `TIER[3]` → `ArrayIndexOutOfBoundsException` → 进程崩溃。
+         * 写在规则层的好处是 JVM 单测能直接断言它，不需要实例化 View。
+         *
+         * **必须是 companion 成员**：它是纯函数，不依赖任何局面状态。
+         * 0.2.23 第一版写成实例方法，View 里按 `Santorini.tierSlots(h)` 调用，
+         * CI 直接 `Unresolved reference` —— 编译器帮我们抓住了。
+         */
+        fun tierSlots(h: Int): IntRange = 0 until minOf(h, STONE_TIERS)
+
+        /** 这一格是不是穹顶（封顶，谁也不能再站上去）。 */
+        fun isDome(h: Int) = h >= DOME
 
         fun idx(r: Int, c: Int) = r * SIZE + c
     }

@@ -68,6 +68,25 @@ class SantoriniView(context: Context) : View(context) {
     private var ox = 0f
     private var oy = 0f
 
+    /**
+     * 台阶调色板。**构造时算一次**，不在 onDraw 里新建。
+     *
+     * onDraw 每次触摸都会跑，原来 TIER 是个 `get()` 属性，每画一格就 new 一次 IntArray
+     * —— 5×5 棋盘等于每一帧几十次分配。切主题会重建 Activity，所以不用担心 Palette 变了这里还留着旧色。
+     *
+     * **长度由 [Santorini.STONE_TIERS] 决定**，不是写死的 3：
+     * 0.2.22 的崩溃正是"调色板 3 档、循环按 DOME=4 走"两边不一致造成的。
+     * 源数组多了会截断、少了会重复最后一档，无论哪种，下标都不会越界。
+     */
+    private val tiers: IntArray = run {
+        val src = intArrayOf(
+            Palette.i(0xFF4A5A8A.toInt()),
+            Palette.i(0xFF6C82BC.toInt()),
+            Palette.i(0xFF98AFE0.toInt())
+        )
+        IntArray(Santorini.STONE_TIERS) { i -> src[minOf(i, src.size - 1)] }
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec).let {
@@ -155,23 +174,36 @@ class SantoriniView(context: Context) : View(context) {
     private fun drawTiers(canvas: Canvas, r: Int, c: Int, h: Int) {
         val x = sx(c)
         val y = sy(r)
-        for (t in 0 until h) {
-            if (t >= Santorini.DOME) {
-                // 穹顶：实心亮块
-                val inset = cell * 0.2f
-                rect.set(x + inset, y + inset, x + cell - inset, y + cell - inset)
-                fill.color = DOME
-                canvas.drawRoundRect(rect, cell * 0.07f, cell * 0.07f, fill)
-                break
-            }
+
+        // ⚠️ 上界来自 [Santorini.tierSlots]，**不要在 View 里自己算**。
+        //
+        // 0.2.22 这里写成 `for (t in 0 until h)` + `if (t >= Santorini.DOME)`，
+        // 而 DOME 是 4、TIER 只有 3 个元素：某格被造到 4 层（穹顶）时
+        // t 会走到 3，`3 >= 4` 为假，于是去读 `TIER[3]` → 数组越界，
+        // 进程当场崩溃，玩家看到的就是「圣托里尼突然退回游戏页」。
+        //
+        // 穹顶**不是异常状态**，是正常对局里必然出现的局面（AI 会把威胁格
+        // 封成穹顶来堵登顶）。所以这条路径不是"罕见 corner case"。
+        //
+        // 现在边界由规则层 [Santorini.tierSlots] 给出，而且有单测断言
+        // 「每个返回值都 < TIER.size」—— 这类错误在跑测试时就红了，不用等真机崩。
+        for (t in Santorini.tierSlots(h)) {
             // 三层错开一点，看起来才有高度
             val inset = cell * 0.06f * t
             rect.set(x + inset, y + inset, x + cell - inset, y + cell - inset)
-            fill.color = TIER[t]
+            fill.color = tiers[t]
             canvas.drawRoundRect(rect, cell * 0.05f, cell * 0.05f, fill)
             stroke.color = TIER_EDGE
             stroke.strokeWidth = maxOf(cell * 0.012f, 1f)
             canvas.drawRoundRect(rect, cell * 0.05f, cell * 0.05f, stroke)
+        }
+
+        // 穹顶：实心亮块，盖在最高一档台阶上
+        if (Santorini.isDome(h)) {
+            val inset = cell * 0.2f
+            rect.set(x + inset, y + inset, x + cell - inset, y + cell - inset)
+            fill.color = DOME
+            canvas.drawRoundRect(rect, cell * 0.07f, cell * 0.07f, fill)
         }
     }
 
@@ -200,11 +232,6 @@ class SantoriniView(context: Context) : View(context) {
         val BG: Int get() = Palette.i(0xFF14131A.toInt())
         val CELL_A: Int get() = Palette.i(0xFF2A2C3E.toInt())
         val CELL_B: Int get() = Palette.i(0xFF232535.toInt())
-        val TIER: IntArray get() = intArrayOf(
-            Palette.i(0xFF4A5A8A.toInt()),
-            Palette.i(0xFF6C82BC.toInt()),
-            Palette.i(0xFF98AFE0.toInt())
-        )
         val TIER_EDGE = 0x33000000
         val DOME = 0xFFF0F3FA.toInt()
         val PAWN_0 = 0xFF4FC3F7.toInt()
