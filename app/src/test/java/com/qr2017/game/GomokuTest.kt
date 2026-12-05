@@ -15,6 +15,21 @@ import org.junit.Test
  */
 class GomokuTest {
 
+    /**
+     * 直接往盘上摆一颗黑子，**不走 place**。
+     *
+     * 禁手测试需要"同色多子"的任意局面，而 [Gomoku.place] 严格黑白交替 ——
+     * 用它摆不出来，硬摆还会触发禁手判定互锁。
+     * `board` 是公开可变数组，测试里直接写是最干净的做法。
+     */
+    private fun Gomoku.blackAt(r: Int, c: Int) {
+        board[r * size + c] = Gomoku.BLACK
+    }
+
+    private fun Gomoku.whiteAt(r: Int, c: Int) {
+        board[r * size + c] = Gomoku.WHITE
+    }
+
     @Test
     fun `black moves first and alternates`() {
         val g = Gomoku()
@@ -228,4 +243,123 @@ class GomokuTest {
         cells[2] = '1'
         assertFalse(g.deserialize("15|1|0|0|1|2|" + String(cells)))
     }
+
+    // ------------------------------------------------------------ 禁手
+
+    /**
+     * 黑棋三三：两条活三交叉在同一手。
+     *
+     * **默认关闭**时这一手是合法的（休闲规则），打开后必须被拒。
+     */
+    /** 第 7 行 5,6 与第 7 列 5,6 都摆好黑子 → 落 (7,7) 同时成两条活三。 */
+    private fun threeThree(): Gomoku = Gomoku().apply {
+        blackAt(7, 5)
+        blackAt(7, 6)
+        blackAt(5, 7)
+        blackAt(6, 7)
+    }
+
+    /**
+     * 默认关闭时三三是**能下**的 —— 休闲规则不该拦玩家。
+     *
+     * 注意 [Gomoku.forbiddenAt] 本身只负责"算"，不看开关；
+     * 开关只在 [Gomoku.place] 里生效。所以这里测 place，不是测 forbiddenAt。
+     */
+    @Test
+    fun `三三禁手默认关闭时能下`() {
+        val g = threeThree()
+        assertFalse("默认应当关闭", g.forbidBlack)
+        assertEquals("算得出是三三", Gomoku.FORBID_THREE_THREE, g.forbiddenAt(7, 7))
+        assertTrue("关着就该下得去", g.place(7, 7))
+        assertEquals(Gomoku.BLACK, g.at(7, 7))
+    }
+
+    @Test
+    fun `打开后三三被拒绝且局面不变`() {
+        val g = threeThree()
+        g.forbidBlack = true
+        assertEquals(Gomoku.FORBID_THREE_THREE, g.forbiddenAt(7, 7))
+        assertFalse("三三应当下不了", g.place(7, 7))
+        // 被拒之后局面不能变
+        assertEquals(Gomoku.EMPTY, g.at(7, 7))
+        assertEquals("轮次不能变", Gomoku.BLACK, g.turn)
+    }
+
+    @Test
+    fun `四四禁手`() {
+        val g = Gomoku()
+        // 第 6 行 2,3,4；第 5 列 3,4,5 → 落 (6,5) 两个四
+        g.blackAt(6, 2)
+        g.blackAt(6, 3)
+        g.blackAt(6, 4)
+        g.blackAt(3, 5)
+        g.blackAt(4, 5)
+        g.blackAt(5, 5)
+        g.forbidBlack = true
+        assertEquals(Gomoku.FORBID_FOUR_FOUR, g.forbiddenAt(6, 5))
+    }
+
+    @Test
+    fun `长连禁手`() {
+        val g = Gomoku()
+        for (c in 2..6) g.blackAt(7, c)
+        g.forbidBlack = true
+        // 落 7 会连成六个
+        assertEquals(Gomoku.FORBID_OVERLINE, g.forbiddenAt(7, 7))
+    }
+
+    @Test
+    fun `成五优先于一切禁手`() {
+        val g = Gomoku()
+        // 第 7 行 3,4,5,6 → 落 7 直接成五；同时第 7 列 5,6 让这手也算三三
+        for (c in 3..6) g.blackAt(7, c)
+        g.blackAt(5, 7)
+        g.blackAt(6, 7)
+        g.forbidBlack = true
+        assertEquals("能成五就不是禁手", Gomoku.FORBID_NONE, g.forbiddenAt(7, 7))
+        assertTrue(g.place(7, 7))
+        assertEquals(Gomoku.BLACK, g.winner)
+    }
+
+    @Test
+    fun `活四只算一个四不误判成四四`() {
+        val g = Gomoku()
+        // 第 7 行 4,5,6 → 落 3 是活四（1 和 7 都空），只有一条线
+        g.blackAt(7, 4)
+        g.blackAt(7, 5)
+        g.blackAt(7, 6)
+        g.forbidBlack = true
+        assertEquals(
+            "单一活四不是四四",
+            Gomoku.FORBID_NONE, g.forbiddenAt(7, 3)
+        )
+    }
+
+    /**
+     * 白棋永远没有禁手。
+     *
+     * 禁手存在的前提是黑先手占便宜，所以要限黑。白棋长连反而是赢 ——
+     * 如果这里也判禁手，白方会在本该赢的一手被判负。
+     */
+    @Test
+    fun `白棋长连算赢不算禁手`() {
+        val g = Gomoku(rng = seed())
+        // 白：第 7 行 2..6 五颗，落 7 就是六连（长连）
+        for (c in 2..6) g.whiteAt(7, c)
+        // 黑：随便摆几颗，够让 turn 轮到白即可（这里直接改 turn 不行，用别的方式）
+        for (c in 0..4) g.blackAt(0, c)
+        // 轮到白：黑 5 白 5，deserialize 要求 nb>=nw 且差不超过 1 → 5,5 合法
+        val cells = CharArray(225) { '0' }
+        for (c in 2..6) cells[7 * 15 + c] = '2'
+        for (c in 0..4) cells[0 * 15 + c] = '1'
+        assertTrue("局面应能载入", g.deserialize("15|2|0|0|5|5|" + String(cells)))
+
+        g.forbidBlack = true   // 开着禁手
+        // 白落 (7,7) 成六连 → 白棋长连算赢，必须下得去
+        assertTrue("白棋长连不该被禁手拦住", g.place(7, 7))
+        assertEquals("白棋六连直接赢", Gomoku.WHITE, g.winner)
+    }
+
+    private fun seed() = kotlin.random.Random(7)
+
 }

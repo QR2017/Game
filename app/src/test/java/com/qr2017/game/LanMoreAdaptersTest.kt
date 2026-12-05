@@ -63,14 +63,15 @@ class LanMoreAdaptersTest {
         "dots" -> DotsLanAdapter()
         "mancala" -> MancalaLanAdapter()
         "checkers" -> CheckersLanAdapter()
+        "banqi" -> com.qr2017.game.banqi.BanqiLanAdapter()
         else -> throw IllegalArgumentException(id)
     }
 
     // ---------- 目录 ----------
 
     @Test
-    fun `十七个游戏都在目录里且能按 id 找回`() {
-        assertEquals("联机游戏数量", 17, LanBoards.all.size)
+    fun `十八个游戏都在目录里且能按 id 找回`() {
+        assertEquals("联机游戏数量", 18, LanBoards.all.size)
         for (b in LanBoards.all) {
             val back = LanBoards.byId(b.gameId)
             assertNotNull("${b.gameId} 找不回来", back)

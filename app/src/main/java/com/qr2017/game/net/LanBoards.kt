@@ -5,6 +5,9 @@ import android.view.View
 import com.qr2017.game.army.Army
 import com.qr2017.game.army.ArmyLanAdapter
 import com.qr2017.game.army.ArmyView
+import com.qr2017.game.banqi.Banqi
+import com.qr2017.game.banqi.BanqiLanAdapter
+import com.qr2017.game.banqi.BanqiView
 import com.qr2017.game.ataxx.Ataxx
 import com.qr2017.game.ataxx.AtaxxLanAdapter
 import com.qr2017.game.ataxx.AtaxxView
@@ -805,6 +808,71 @@ object ArmyBoard : LanBoard {
     }
 }
 
+object BanqiBoard : LanBoard {
+    override val gameId = "banqi"
+    override val displayName = "暗棋"
+
+    /**
+     * 不翻转。
+     *
+     * 暗棋没有"我的半场"—— 32 颗子全是随机扣满的，翻过来一格不差。
+     * 转 180° 只会让人习惯了的方向突然反过来，反而更容易点错。
+     */
+    override val flippable = false
+
+    override fun newAdapter() = BanqiLanAdapter()
+
+    override fun createView(ctx: Context) = BanqiView(ctx)
+
+    override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
+        val v = view as BanqiView
+        val g = (adapter as BanqiLanAdapter).game
+        v.game = g
+        v.flip = false
+        v.interactive = true
+        v.select(-1)
+        v.onTap = { idx ->
+            // 点暗子＝翻；点自己的明子＝选中；已有选中再点目标＝走
+            if (g.isHidden(idx)) {
+                v.select(-1)
+                submit("f$idx")
+            } else {
+                val piece = g.at(idx)
+                val sel = v.selected
+                if (piece != Banqi.EMPTY && Banqi.colorOf(piece) == g.turn) {
+                    if (sel == idx) v.select(-1) else v.select(idx)
+                } else if (sel >= 0) {
+                    v.select(-1)
+                    submit("$sel,$idx")
+                }
+            }
+        }
+    }
+
+    override fun markLast(view: View, adapter: LanGameAdapter, token: String) {
+        if (token.isEmpty()) return
+        val v = view as BanqiView
+        v.select(-1)
+        if (token[0] == 'f') {
+            val i = token.substring(1).toIntOrNull() ?: return
+            v.flash(i)
+            v.markLast(i, i)
+        } else {
+            val p = token.split(',')
+            if (p.size != 2) return
+            val f = p[0].toIntOrNull() ?: return
+            val t = p[1].toIntOrNull() ?: return
+            v.markLast(f, t)
+        }
+    }
+
+    override fun clearLast(view: View) {
+        val v = view as BanqiView
+        v.select(-1)
+        v.clearLast()
+    }
+}
+
 /**
  * 所有可联机对弈的清单。**加游戏只改这里一处**，房间页自动长出来。
  */
@@ -827,7 +895,8 @@ object LanBoards {
         Connect6Board,
         QuoridorBoard,
         SantoriniBoard,
-        ArmyBoard
+        ArmyBoard,
+        BanqiBoard
     )
 
     fun byId(id: String): LanBoard? = all.firstOrNull { it.gameId == id }

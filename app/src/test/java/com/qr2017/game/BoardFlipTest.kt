@@ -86,12 +86,14 @@ class BoardFlipTest {
         assertTrue("go" in symmetric)
         assertTrue("morris" in symmetric)
         assertTrue("dots" in symmetric)
+        // 暗棋 32 颗全随机扣满，没有"我的半场"，翻了只是把习惯方向拧过来
+        assertTrue("banqi" in symmetric)
     }
 
     @Test
     fun `联机目录覆盖全部已知的翻转判断`() {
         // 防止以后加新棋盘时忘了决定它要不要翻转（默认 false 会悄悄按对称处理）。
-        assertEquals(17, LanBoards.all.size)
+        assertEquals(18, LanBoards.all.size)
     }
 
     /**

@@ -51,6 +51,19 @@ class LanHost(
     private val tokens = ArrayList<String>()
 
     /**
+     * 开局行（暗棋这类"靠洗牌铺子"的棋才有）。
+     *
+     * **刻意和 [tokens] 分开存**：它不算一手棋。混进去的话
+     * `playedMoves()` 会变成 1，房间内「换棋类」就永远被拒了 ——
+     * 明明一步没走，却提示"对局中不能换"。
+     */
+    private var openToken: String? = null
+
+    /** 下发给对方的完整着法序列：开局行（如果有）+ 真正的着法。 */
+    private fun fullTokens(): List<String> =
+        if (openToken == null) ArrayList(tokens) else listOf(openToken!!) + tokens
+
+    /**
      * 所有出站写都在这一条线程上做，**主线程只负责排队**。
      *
      * 为什么非这样不可：
@@ -247,10 +260,17 @@ class LanHost(
                 // （CI run 47363212567 的 `客户端局面没跟上` 就是这么来的）。
                 if (m.gameId != adapter.gameId) send(LanProto.Msg.Game(adapter.gameId))
                 send(LanProto.Msg.Welcome(1))
-                send(LanProto.Msg.Sync(tokens))
+                // 客机进来时才需要第一副牌（暗棋这类靠洗牌铺子的棋）。
+                // 已经有 openToken 就沿用 —— 客人中途掉线重连时，
+                // 必须回到同一副牌上，不能重掷。
+                if (openToken == null && tokens.isEmpty()) {
+                    openToken = adapter.freshOpenToken()
+                }
+                val full = fullTokens()
+                send(LanProto.Msg.Sync(full))
                 listener.onDiag("已回应握手，对手应该进来了")
                 listener.onReady(0)
-                listener.onSync(tokens)
+                listener.onSync(full)
             }
 
             is LanProto.Msg.Move -> {
@@ -272,7 +292,7 @@ class LanHost(
                 if (!adapter.play(m.token)) {
                     send(LanProto.Msg.Err("这步不合法"))
                     // 补一条全量，让它从正确局面重来，而不是各自猜
-                    send(LanProto.Msg.Sync(tokens))
+                    send(LanProto.Msg.Sync(fullTokens()))
                     listener.onError("对方走了不合法的一步，已拒绝")
                     return
                 }
@@ -316,8 +336,11 @@ class LanHost(
     /** 重开一局：清历史并让双方都从空局开始。 */
     fun restart() {
         tokens.clear()
-        send(LanProto.Msg.Sync(tokens))
-        listener.onSync(tokens)
+        // 重开要重掷：暗棋每局的摆法都该不一样
+        openToken = adapter.freshOpenToken()
+        val full = fullTokens()
+        send(LanProto.Msg.Sync(full))
+        listener.onSync(full)
     }
 
     /**
@@ -329,9 +352,13 @@ class LanHost(
     fun changeGame(next: LanGameAdapter): Boolean {
         if (tokens.isNotEmpty()) return false
         adapter = next
+        // 换了棋类，上一副牌的种子作废
+        openToken = next.freshOpenToken()
         // 先通知对手，再通知自己界面：对手那边的棋盘要先换过来，
         // 否则它接下来发来的着法还是按旧规则解释的
         send(LanProto.Msg.Game(next.gameId))
+        // 换类后也要把开局行补上，否则客机那边是新 adapter、不知道种子
+        send(LanProto.Msg.Sync(fullTokens()))
         listener.onGameChanged(next.gameId)
         return true
     }

@@ -147,6 +147,7 @@ class LanDiscovery(
             "quoridor" -> "步步围"
             "santorini" -> "圣托里尼"
             "army" -> "陆战棋"
+            "banqi" -> "暗棋"
             else -> id
         }
     }

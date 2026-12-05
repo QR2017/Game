@@ -69,6 +69,10 @@ class GomokuActivity : ThemedActivity() {
     private val firstChips = ArrayList<TextView>()
     private lateinit var firstRow: LinearLayout
 
+    /** 黑棋禁手开关。默认关闭 —— 休闲玩家连出六个不该被判负。 */
+    private var forbid = false
+    private lateinit var forbidChip: TextView
+
     private val sp by lazy { getSharedPreferences("gomoku", Context.MODE_PRIVATE) }
     private val prefs by lazy { Prefs(this) }
     private lateinit var fx: Fx
@@ -86,6 +90,7 @@ class GomokuActivity : ThemedActivity() {
         fx = Fx(this)
         levelIndex = sp.getInt("level", 1).coerceIn(0, levelNames.size - 1)
         playerFirst = sp.getBoolean("first", true)
+        forbid = sp.getBoolean("forbid", false)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -160,6 +165,35 @@ class GomokuActivity : ThemedActivity() {
         }
         root.addView(firstRow)
 
+        // 禁手开关。单独一行而不是塞进难度：它和"对手是谁"无关，
+        // 双人同屏也要能开，所以不能放进会隐藏的 firstRow。
+        val ruleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(14), 0, dp(14), dp(6))
+        }
+        ruleRow.addView(TextView(this).apply {
+            text = "规则："
+            setTextColor(Palette.p("#6E6C7A"))
+            textSize = 12f
+        })
+        forbidChip = chip("禁手") { setForbid(!forbid) }
+        forbidChip.setPadding(dp(12), dp(6), dp(12), dp(6))
+        ruleRow.addView(
+            forbidChip,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = dp(6) }
+        )
+        ruleRow.addView(TextView(this).apply {
+            text = "（黑棋不能三三/四四/长连）"
+            setTextColor(Palette.p("#6E6C7A"))
+            textSize = 11f
+            setPadding(dp(6), 0, 0, 0)
+        })
+        root.addView(ruleRow)
+
         tvMoves = TextView(this).apply {
             setTextColor(Palette.p("#9A98A6"))
             textSize = 13f
@@ -228,6 +262,7 @@ class GomokuActivity : ThemedActivity() {
         val g = Gomoku()
         val saved = sp.getString("board_$levelIndex", null)
         if (saved != null && g.deserialize(saved) && !g.isOver) {
+            g.forbidBlack = forbid
             game = g
             finished = false
             roundAt = System.currentTimeMillis()
@@ -242,6 +277,8 @@ class GomokuActivity : ThemedActivity() {
 
     private fun newGame() {
         game = Gomoku()
+        // **必须在 new 之后** —— 先赋值再 new，那个赋值作用在旧对象上，直接被扔掉
+        game.forbidBlack = forbid
         finished = false
         roundAt = System.currentTimeMillis()
         sp.edit().remove("board_$levelIndex").apply()
@@ -276,7 +313,23 @@ class GomokuActivity : ThemedActivity() {
         if (finished || game.isOver) return
         // 单人模式玩家固定执黑；双人模式两边都能落子，轮到谁就谁点
         if (!twoPlayer && game.turn != playerSide) return
-        if (!game.place(r, c)) return
+        if (!game.place(r, c)) {
+            // **点不动要说清为什么**。禁手是唯一"看着能下却下不去"的情况，
+            // 不说的话玩家会以为程序卡了，反复戳同一格。
+            if (forbid && game.turn == Gomoku.BLACK) {
+                val why = when (game.forbiddenAt(r, c)) {
+                    Gomoku.FORBID_THREE_THREE -> "这里是三三禁手，换个点"
+                    Gomoku.FORBID_FOUR_FOUR -> "这里是四四禁手，换个点"
+                    Gomoku.FORBID_OVERLINE -> "这里会连成六子，长连禁手"
+                    else -> null
+                }
+                if (why != null) {
+                    tvStatus.text = why
+                    fx.buzz(15)
+                }
+            }
+            return
+        }
         view.markLast(r, c)
         fx.buzz(8)
         refreshLabels()
@@ -413,6 +466,17 @@ class GomokuActivity : ThemedActivity() {
         refreshHint()
     }
 
+    private fun setForbid(on: Boolean) {
+        if (on == forbid) return
+        forbid = on
+        sp.edit().putBoolean("forbid", on).apply()
+        // 开关一变就重开：旧局面是按旧规则下的，可能已经有三三/长连，
+        // 继续下会出现"盘上明明有禁手却不判"的不一致
+        newGame()
+        refreshChips()
+        refreshHint()
+    }
+
     private fun setLevel(i: Int) {
         if (i == levelIndex) return
         if (!finished && !game.isOver) {
@@ -459,6 +523,13 @@ class GomokuActivity : ThemedActivity() {
             )
         }
         // 双人同屏两方各执一色，没有「我的先手」可言，整行隐藏
+        // 禁手只管黑棋，双人同屏一样有效，所以恒显示
+        if (this::forbidChip.isInitialized) {
+            forbidChip.setTextColor(Palette.p(if (forbid) "#EDC22E" else "#9A98A6"))
+            forbidChip.setBackgroundColor(
+                if (forbid) Palette.p("#332C2A33") else Color.TRANSPARENT
+            )
+        }
         firstRow.visibility = if (twoPlayer) android.view.View.GONE else android.view.View.VISIBLE
         for ((i, c) in firstChips.withIndex()) {
             val on = (i == 0) == playerFirst

@@ -31,6 +31,7 @@ object Games {
     const val ID_XIANGQI = "xiangqi"
     const val ID_CHESS = "chess"
     const val ID_ARMY = "army"
+    const val ID_BANQI = "banqi"
     const val ID_CONNECT6 = "connect6"
     const val ID_QUORIDOR = "quoridor"
     const val ID_SANTORINI = "santorini"
@@ -521,6 +522,13 @@ object Games {
             boards = AI_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.army.ArmyActivity::class.java))
+        },
+        Info(
+            ID_BANQI, "暗棋", "象棋扣着下，翻一张走一步", "🀄", "步", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.banqi.BanqiActivity::class.java))
         },
         Info(
             ID_CONNECT6, "六子棋", "每回合落两子，先连成六个", "⬡", "子", true, true,

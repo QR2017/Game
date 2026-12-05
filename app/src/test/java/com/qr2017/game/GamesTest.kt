@@ -81,7 +81,8 @@ class GamesTest {
         // 否则首页会把它们混进动脑区，用户找不着
         for (id in listOf(
             Games.ID_JUNGLE, Games.ID_DRAUGHTS, Games.ID_XIANGQI, Games.ID_CHESS,
-            Games.ID_ARMY, Games.ID_CONNECT6, Games.ID_QUORIDOR, Games.ID_SANTORINI
+            Games.ID_ARMY, Games.ID_CONNECT6, Games.ID_QUORIDOR, Games.ID_SANTORINI,
+            Games.ID_BANQI
         )) {
             val g = Games.byId(id)
             assertTrue("$id 没注册", g != null)
@@ -100,7 +101,8 @@ class GamesTest {
     @Test
     fun `新棋类的榜单键互不冲突`() {
         val ids = listOf(
-            Games.ID_CONNECT6, Games.ID_QUORIDOR, Games.ID_SANTORINI, Games.ID_ARMY
+            Games.ID_CONNECT6, Games.ID_QUORIDOR, Games.ID_SANTORINI, Games.ID_ARMY,
+            Games.ID_BANQI
         )
         val keys = ids.flatMap { id -> Games.keysOf(Games.byId(id)!!) }
         assertEquals("榜单键有重复：$keys", keys.size, keys.toSet().size)

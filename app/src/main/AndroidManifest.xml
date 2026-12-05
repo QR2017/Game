@@ -160,6 +160,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
+            android:name=".banqi.BanqiActivity"
+            android:exported="false"
+            android:label="@string/game_banqi"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".connect6.Connect6Activity"
             android:exported="false"
             android:label="@string/game_connect6"

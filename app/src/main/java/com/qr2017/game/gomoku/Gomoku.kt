@@ -7,8 +7,10 @@ import kotlin.random.Random
  * 五子棋规则层 + AI。纯 Kotlin，不碰 Android。
  *
  * 15×15，黑先（玩家执黑），**黑棋先连成五个就赢**。
- * 这里只做"五连"，不做禁手（三三/四四/长连）——
- * 禁手是竞技规则，对休闲玩家只会造成"我明明连了五个为什么不算"。
+ *
+ * 禁手（三三 / 四四 / 长连）做成**开关**，默认关闭。
+ * 原因是它只惩罚黑棋，而且判据反直觉 —— 休闲玩家连出六个却被判负，
+ * 第一反应是软件坏了。想按竞技规则下的人自己打开（[forbidBlack]）。
  *
  * ## AI 三档怎么分
  *
@@ -35,6 +37,26 @@ class Gomoku(
 
         /** 连成几个算赢。 */
         const val WIN = 5
+
+        // ---------------------------------------------------------- 禁手
+        //
+        // 禁手是**只针对黑棋**的竞技规则（黑先手占便宜，所以要限制它）。
+        // 白棋永远没有禁手，长连对白棋反而是赢。
+        //
+        // 为什么默认关闭：休闲玩家连出五个却被判"这是长连，你输了"，
+        // 会觉得软件坏了。所以做成开关，想按竞技规则下的人自己打开。
+
+        /** 不是禁手（可下，或者直接成五）。 */
+        const val FORBID_NONE = 0
+
+        /** 长连：连成六个及以上。 */
+        const val FORBID_OVERLINE = 1
+
+        /** 四四：同时形成两个四。 */
+        const val FORBID_FOUR_FOUR = 2
+
+        /** 三三：同时形成两个活三。 */
+        const val FORBID_THREE_THREE = 3
 
         /** 一次 AI 思考最多展开多少个节点。 */
         private const val NODE_BUDGET = 3_000
@@ -63,6 +85,14 @@ class Gomoku(
     /** 是否和棋（棋盘满了还没人赢）。 */
     var draw = false
         private set
+
+    /**
+     * 黑棋禁手开关。默认关闭。
+     *
+     * **只管黑棋**：禁手存在的前提是黑先手占便宜，白棋长连反而是赢。
+     * 打开后 [place] 会拒绝黑棋的三三 / 四四 / 长连，并保持局面不变。
+     */
+    var forbidBlack = false
 
     val isOver: Boolean get() = winner != 0 || draw
 
@@ -103,6 +133,10 @@ class Gomoku(
         if (r !in 0 until size || c !in 0 until size) return false
         val i = r * size + c
         if (board[i] != EMPTY) return false
+        // 禁手：黑棋下在这里会形成三三/四四/长连就直接拒绝。
+        // **必须在落子之前判** —— 先落下再回滚，中间那一瞬的局面会被
+        // 别的地方看到（AI 递归、联机重放），而且容易出现"改了没还原干净"。
+        if (forbidBlack && turn == BLACK && forbiddenAt(r, c) != FORBID_NONE) return false
 
         board[i] = turn
         if (turn == BLACK) blackMoves++ else whiteMoves++
@@ -164,6 +198,152 @@ class Gomoku(
         return best
     }
 
+    // ---------- 禁手判定 ----------
+    //
+    // 三个判据（只对黑棋），顺序不能换：
+    // 1. **成五优先**：这一手只要连出正好五个，就是赢，哪怕同时也有三三/四四。
+    // 2. 长连（六个及以上）→ 禁手。
+    // 3. 四四 / 三三 → 禁手。
+    //
+    // 「四」和「活三」都必须**包含刚刚落下的这一颗**才算 —— 这是关键：
+    // 不包含它的话，盘上原本就有的两个四会冤枉掉这一手。
+
+    /**
+     * 在 (r,c) 落黑子会不会犯规。返回 [FORBID_NONE] 表示不犯规。
+     *
+     * **临时落子、算完还原**，调用方看到的局面必须和调用前一模一样。
+     */
+    fun forbiddenAt(r: Int, c: Int): Int {
+        if (r !in 0 until size || c !in 0 until size) return FORBID_NONE
+        val i = r * size + c
+        if (board[i] != EMPTY) return FORBID_NONE
+
+        board[i] = BLACK
+        try {
+            // 1. 成五优先 —— 正好五个就是赢，任何禁手都不算数
+            var hasFive = false
+            var hasOverline = false
+            for ((dr, dc) in DIRS) {
+                val run = runThrough(r, c, dr, dc, BLACK)
+                if (run == WIN) hasFive = true
+                if (run > WIN) hasOverline = true
+            }
+            if (hasFive) return FORBID_NONE
+            if (hasOverline) return FORBID_OVERLINE
+
+            // 2. 逐方向数「四」和「活三」
+            var fours = 0
+            var openThrees = 0
+            for ((dr, dc) in DIRS) {
+                val line = lineAt(r, c, dr, dc)
+                val f = countFours(line)
+                if (f > 0) {
+                    fours += f
+                    // 这个方向已经有四了，就不再算作活三（四比三强，不重复计）
+                } else if (hasOpenThree(line)) {
+                    openThrees++
+                }
+            }
+            if (fours >= 2) return FORBID_FOUR_FOUR
+            if (openThrees >= 2) return FORBID_THREE_THREE
+            return FORBID_NONE
+        } finally {
+            board[i] = EMPTY
+        }
+    }
+
+    /** 穿过 (r,c) 沿 (dr,dc) 的连续同色子数（含自己）。 */
+    private fun runThrough(r: Int, c: Int, dr: Int, dc: Int, who: Int): Int {
+        var n = 1
+        var rr = r + dr
+        var cc = c + dc
+        while (at(rr, cc) == who) { n++; rr += dr; cc += dc }
+        rr = r - dr
+        cc = c - dc
+        while (at(rr, cc) == who) { n++; rr -= dr; cc -= dc }
+        return n
+    }
+
+    /**
+     * 取穿过 (r,c) 的一条线，长度 11（中心 ±5），够判定所有相关棋型。
+     *
+     * 编码：黑 1 / 白 2 / 空 0 / **棋盘外记 2**（当作墙，等价于被白子挡住）。
+     */
+    private fun lineAt(r: Int, c: Int, dr: Int, dc: Int): IntArray {
+        val line = IntArray(11)
+        for (k in -5..5) {
+            val v = at(r + dr * k, c + dc * k)
+            line[k + 5] = when (v) {
+                -1 -> WHITE      // 界外当墙
+                else -> v
+            }
+        }
+        return line
+    }
+
+    /**
+     * 这条线上有几处「四」，**且每一处都必须包含中心那一颗**（下标 5）。
+     *
+     * 「四」= 再填一子就能成五。**活四（两头都能成五）只算一个四**，
+     * 所以用「四颗子的集合」去重，而不是数补点个数 ——
+     * 否则一个活四会被数成两个，白白判成四四。
+     */
+    private fun countFours(line: IntArray): Int {
+        val sets = HashSet<String>()
+        for (k in line.indices) {
+            if (line[k] != EMPTY) continue
+            line[k] = BLACK
+            // 所有包含中心、且全为黑的五格窗口
+            for (start in (5 - 4)..5) {
+                if (start < 0 || start + 4 >= line.size) continue
+                var allBlack = true
+                var hasCenter = false
+                for (q in start..start + 4) {
+                    if (q == 5) hasCenter = true
+                    if (line[q] != BLACK) { allBlack = false; break }
+                }
+                if (allBlack && hasCenter) {
+                    // 去掉刚补进去的那个空点，剩下四颗就是这个「四」
+                    val key = (start..start + 4).filter { it != k }.joinToString(",")
+                    sets.add(key)
+                }
+            }
+            line[k] = EMPTY
+        }
+        return sets.size
+    }
+
+    /**
+     * 这条线上有没有「活三」，且这个活三和中心那一颗有关。
+     *
+     * 判据：存在一个空点，填上它就出现**活四**（四个连子两端都空）。
+     * 用「填一子能成活四」来定义活三，正是活三的标准定义。
+     */
+    private fun hasOpenThree(line: IntArray): Boolean {
+        for (k in line.indices) {
+            if (line[k] != EMPTY) continue
+            line[k] = BLACK
+            var ok = false
+            // 找 011110 形态（六格：黑黑黑黑两端空）
+            for (start in 0..line.size - 6) {
+                if (start + 5 >= line.size) continue
+                val leftEmpty = line[start] == EMPTY
+                val rightEmpty = line[start + 5] == EMPTY
+                if (!leftEmpty || !rightEmpty) continue
+                var fourBlack = true
+                var hasCenter = false
+                for (q in start + 1..start + 4) {
+                    if (q == 5) hasCenter = true
+                    if (line[q] != BLACK) { fourBlack = false; break }
+                }
+                if (fourBlack && hasCenter) { ok = true; break }
+            }
+            line[k] = EMPTY
+            if (ok) return true
+        }
+        return false
+    }
+
     /**
      * 候选点：只考虑**已有棋子周围 2 格内**的空点。
      *
@@ -200,8 +380,19 @@ class Gomoku(
      */
     fun aiMove(level: Int, who: Int = turn): Int {
         if (isOver) return -1
-        val cands = candidates()
+        var cands = candidates()
         if (cands.isEmpty()) return -1
+
+        // **AI 也不能下禁手**。不筛的话，AI 会走出 place() 直接拒绝的点，
+        // 表现为「AI 想了半天，什么都没下」。
+        // 注意：成五的点永远不在禁手里（forbiddenAt 里成五优先返回 NONE），
+        // 所以筛完仍然能赢。
+        if (forbidBlack && who == BLACK) {
+            val legal = cands.filter { forbiddenAt(it / size, it % size) == FORBID_NONE }
+            // 极端情况（全盘只剩禁手点）就退回原点，让 place 去拒绝，
+            // 至少不会返回 -1 让界面以为 AI 无路可走
+            if (legal.isNotEmpty()) cands = legal
+        }
 
         // **先杀后堵**：三档都必须会这一手，否则简单档会让人赢得太假。
         // 自己能连五就直接连；对手下一手能连五就堵。
