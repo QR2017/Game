@@ -234,27 +234,13 @@ class Banqi(seed: Int = 1) {
 
         if (isAdjacent(from, to)) {
             if (target == EMPTY) {
-                // 走到空格
-                board[to] = p
-                board[from] = EMPTY
-                hidden[to] = false
-                hidden[from] = false
-                plies++
-                turn = -turn
-                settle()
-                return true
+                return relocate(from, to, p)            // 走到空格
             }
             // 吃紧挨着的子：炮不行，暗子不行，其余按大小
             if (rankOf(p) == CANNON) return false
             if (hidden[to]) return false
             if (!canCapture(p, target)) return false
-            board[to] = p
-            board[from] = EMPTY
-            hidden[from] = false
-            plies++
-            turn = -turn
-            settle()
-            return true
+            return relocate(from, to, p)
         }
 
         // 非相邻：只有炮的隔子吃能到这里
@@ -264,8 +250,24 @@ class Banqi(seed: Int = 1) {
         if (!sameLine(from, to)) return false
         if (betweenCount(from, to) != 1) return false    // 必须恰好一个炮架
         // 炮可以打暗子（打出来是什么就看运气），这是暗棋的乐趣之一
+        return relocate(from, to, p)
+    }
+
+    /**
+     * 落地：`from` 的子搬到 `to`，然后换手。
+     *
+     * **所有走子/吃子都必须走这里**，不要在各分支里自己写这四行。
+     * 曾经炮的远程吃分支漏了 `hidden[to] = false` —— 那一路允许打暗子，
+     * 目标格还带着「扣着」的标记，于是炮弹过去后画出来还是木牌背面，
+     * 玩家看到的现象是「点开炮之后，炮就没了」。
+     *
+     * `hidden[to] = false` 是**不变量**：格子上只要有子且刚被移动过，
+     * 它就是明的。放在这里，就不可能某条分支忘了写。
+     */
+    private fun relocate(from: Int, to: Int, p: Int): Boolean {
         board[to] = p
         board[from] = EMPTY
+        hidden[to] = false
         hidden[from] = false
         plies++
         turn = -turn

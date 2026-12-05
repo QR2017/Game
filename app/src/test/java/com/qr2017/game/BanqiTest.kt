@@ -192,6 +192,70 @@ class BanqiTest {
 
         // 隔一个子 → 能吃
         assertTrue("炮隔一子应该能吃黑卒", g.move(0, 5))
+        // **落点必须是明的**：炮弹过去之后那一格是炮自己，不是扣着的牌。
+        // 少了这一句，`hidden[to]` 漏赋值就会溜过去 —— 玩家看到的是「炮没了」。
+        assertFalse("炮落点不该还是暗牌", g.isHidden(5))
+        assertEquals("落点应当是炮", Banqi.CANNON, Banqi.rankOf(g.at(5)))
+    }
+
+    /**
+     * 炮隔子打**暗棋**：打完之后炮必须画成明的。
+     *
+     * 这是 0.2.28 用户报的 bug 原样：「点开炮之后，炮就没了」。
+     * 根因是炮的远程吃分支允许打暗子，却漏了把落点的暗标记清掉，
+     * 于是棋盘上那一格继续画木牌背面，炮被自己盖住了。
+     */
+    @Test
+    fun `炮隔子打暗棋后自己是明的`() {
+        val g = Banqi(5)
+        val cells = IntArray(Banqi.CELLS) { Banqi.EMPTY }
+        val hid = BooleanArray(Banqi.CELLS)
+        // 第 0 行：0=红炮 3=红兵(炮架) 5=**扣着的**黑子
+        cells[0] = piece(Banqi.RED, Banqi.CANNON)
+        cells[3] = piece(Banqi.RED, Banqi.SOLDIER)
+        cells[5] = piece(Banqi.BLACK, Banqi.CHARIOT)
+        hid[5] = true
+        val st = "1;${Banqi.RED};0;" +
+            cells.joinToString(",") + ";" +
+            hid.joinToString("") { if (it) "1" else "0" }
+        assertTrue(g.deserialize(st))
+        assertTrue("打之前目标确实是暗的", g.isHidden(5))
+
+        assertTrue("炮应该能隔子打暗棋", g.move(0, 5))
+        assertFalse("打完之后炮那格必须是明的", g.isHidden(5))
+        assertEquals("落点是炮", Banqi.CANNON, Banqi.rankOf(g.at(5)))
+        assertEquals("炮是红方的", Banqi.RED, Banqi.colorOf(g.at(5)))
+        assertEquals("原位置应清空", Banqi.EMPTY, g.at(0))
+    }
+
+    /**
+     * 换个角度兜底：不管怎么走，**只要子动过，落点就不能还是暗的**。
+     *
+     * 上面两条是具体场景，这条是全局不变量 —— 以后再加新的走法分支，
+     * 忘了清 `hidden[to]` 这里会直接红。
+     */
+    @Test
+    fun `任何走子落点都不能残留暗标记`() {
+        val g = Banqi(23)
+        g.reset(23)
+        // 先全部翻开，保证盘上每个子都有机会被走
+        for (i in 0 until Banqi.CELLS) g.flip(i)
+        var moved = 0
+        while (!g.isOver && moved < 40) {
+            val acts = g.legalActions(g.turn)
+            if (acts.isEmpty()) break
+            val a = acts.firstOrNull { !g.actionIsFlip(it) } ?: break
+            val f = g.fromOf(a)
+            val t = g.toOf(a)
+            if (g.move(f, t)) {
+                assertFalse("落点 $t 残留暗标记（from=$f）", g.isHidden(t))
+                assertTrue("落点 $t 应该真的有子", g.at(t) != Banqi.EMPTY)
+                moved++
+            } else {
+                break
+            }
+        }
+        assertTrue("应该至少走成过几步", moved > 0)
     }
 
     @Test
