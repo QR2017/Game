@@ -58,19 +58,27 @@ class Army {
         const val RED = 1
         const val BLUE = -1
 
-        // ---- 兵种（取值即军衔，越大越强；地雷/炸弹/军旗单独判） ----
+        // ---- 兵种（取值即军衔，**越大越强**） ----
+        //
+        // 军旗/地雷/炸弹取最小值，因为它们**不参与比大小** ——
+        // clash() 里先行单独判定（撞旗即胜、工兵挖雷、炸弹同归）。
+        // 反过来写会把整盘棋的强弱颠倒：0.2.20 第一次提交就把司令写成了
+        // 4、军长写成了 5，结果「司令打不过军长」，CI 当场抓出来。
         const val FLAG = 1      // 军旗
         const val MINE = 2      // 地雷
         const val BOMB = 3      // 炸弹
-        const val CIC = 4       // 司令
-        const val ARMY = 5      // 军长
-        const val DIV = 6       // 师长
-        const val BRIG = 7      // 旅长
+        const val ENG = 4       // 工兵  ← 最弱，但只有它能挖雷
+        const val PLAT = 5      // 排长
+        const val COMP = 6      // 连长
+        const val BATT = 7      // 营长
         const val REGT = 8      // 团长
-        const val BATT = 9      // 营长
-        const val COMP = 10     // 连长
-        const val PLAT = 11     // 排长
-        const val ENG = 12      // 工兵
+        const val BRIG = 9      // 旅长
+        const val DIV = 10      // 师长
+        const val ARMY = 11     // 军长
+        const val CIC = 12      // 司令  ← 最强
+
+        /** 最大兵种编号。存档上界校验用它，别再用 ENG 当上界。 */
+        const val MAX_TYPE = 12
 
         /** 每方各兵种数量（合计 25）。 */
         val COUNTS = mapOf(
@@ -610,7 +618,7 @@ class Army {
         val nb = IntArray(CELLS)
         for (i in 0 until CELLS) {
             val v = cells[i].toIntOrNull() ?: return false
-            if (typeOf(v) > ENG) return false
+            if (typeOf(v) > MAX_TYPE) return false
             nb[i] = v
         }
         board.fill(0); nb.copyInto(board)
