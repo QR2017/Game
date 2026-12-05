@@ -277,7 +277,9 @@ class LanMoreAdaptersTest {
             "connect6" to "9,9",
             "quoridor" to "p8,4",
             "santorini" to "6,7,12",
-            "army" to "36,37"
+            "army" to "36,37",
+            // 暗棋三种 token：开局行 s<seed> / 翻 f<idx> / 走 from,to
+            "banqi" to "f12"
         )
         assertEquals("sample 数量要和目录一致", LanBoards.all.size, samples.size)
         for (b in LanBoards.all) {
@@ -288,6 +290,11 @@ class LanMoreAdaptersTest {
         // 米字棋三种形态都要过一遍
         for (t in listOf("p5", "m5,6", "c5")) {
             assertFalse("米字棋 token 含空格：$t", t.contains(' '))
+        }
+        // 暗棋三种形态同样要过 —— 其中 s<seed> 是开局行，最容易漏
+        for (t in listOf("s-123456789", "f12", "12,13")) {
+            assertFalse("暗棋 token 含空格：$t", t.contains(' '))
+            assertFalse("暗棋 token 含换行：$t", t.contains('\n'))
         }
     }
 
