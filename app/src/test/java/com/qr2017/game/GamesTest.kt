@@ -1,6 +1,7 @@
 package com.qr2017.game
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -126,19 +127,133 @@ class GamesTest {
     }
 
     @Test
-    fun `rules are short enough to read`() {
-        // 每条一行、整屏能看完。写得像说明书就没人看了。
+    fun `rules are structured in sections`() {
+        // 0.2.23 改成分段式：目标 / 怎么玩 / 怎么算赢 / 小贴士。
         //
-        // 上限不设成一个很紧的数字：棋子类（斗兽棋、象棋）每条都是一条独立规则，
-        // 卡到 5 条就只能删掉“鼠能吃象”这种真正反直觉的条目 ——
-        // 那些恰恰是玩家唯一需要的。只卡单行长度，不卡条数上限那么紧。
+        // 原来的形状是一列平铺短句、每句卡 44 字，那个形状只够写"电报体" ——
+        // 玩家的反馈是"太简陋、看不懂"。问题不在句子不够精炼，
+        // 而在没有结构：目标、操作、胜负、反直觉的点全混成一列。
+        //
+        // 所以这里断言的重点从"够短"变成"分得清层次"。
         for (g in Games.all) {
-            val r = Games.rulesOf(g.id)
-            if (r.isEmpty()) continue
-            assertTrue("${g.id} 的规则条目太少，至少 3 条", r.size >= 3)
-            assertTrue("${g.id} 的规则太多（${r.size} 条），该合并了", r.size <= 10)
-            for (line in r) {
-                assertTrue("${g.id} 有超长规则（${line.length} 字）：$line", line.length <= 44)
+            val book = Games.ruleBook(g.id)
+            if (book.isEmpty()) continue
+
+            assertTrue("${g.id} 说明段落太少（${book.size} 段），至少 3 段", book.size >= 3)
+            assertTrue("${g.id} 说明段落太多（${book.size} 段），该合并了", book.size <= 6)
+
+            // 第一段必须是「目标」：没玩过的人第一眼要知道自己要干什么
+            assertEquals("${g.id} 第一段必须是「目标」", "目标", book[0].title)
+
+            for (sec in book) {
+                assertTrue("${g.id} 有空的段落标题", sec.title.isNotBlank())
+                assertTrue("${g.id} 的「${sec.title}」段没有内容", sec.lines.isNotEmpty())
+                for (line in sec.lines) {
+                    assertTrue("${g.id} 有空行", line.isNotBlank())
+                    // 54 字：弹窗可滚动，但一句超过这个长度就是没断句
+                    assertTrue(
+                        "${g.id} 有超长说明（${line.length} 字）：$line",
+                        line.length <= 54
+                    )
+                    // `**` 必须成对，否则会原样上屏（旧版就是这个 bug）
+                    assertEquals(
+                        "${g.id} 的 ** 加粗标记没配对：$line",
+                        0, countUnpairedBold(line)
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `every playable game explains how to win`() {
+        // 「怎么算赢」是玩家最需要、旧文案最常省略的一段。
+        // 斗兽棋只写了"鼠能吃象"，一个字没提"进对方兽穴即胜" ——
+        // 这类缺失光靠试错推不出来，玩家会以为游戏坏了。
+        //
+        // 唯一豁免是联机：它不是一款棋，是一个"开房 + 选棋"的入口，
+        // 本身没有胜负条件（胜负由房主选的那种棋决定）。
+        // 所以它写的是「准备 / 开房 / 能玩什么」，不能强求「怎么算赢」。
+        for (g in Games.all) {
+            if (g.id == Games.ID_LAN) continue
+            val book = Games.ruleBook(g.id)
+            if (book.isEmpty()) continue
+            val titles = book.map { it.title }
+            assertTrue(
+                "${g.id} 没有「怎么算赢」这一段（现有：$titles）",
+                titles.any { it.contains("算赢") }
+            )
+        }
+    }
+
+    /** 落单的 `**` 有几处。0 表示成对。 */
+    private fun countUnpairedBold(s: String): Int = if (s.count { it == '*' } % 2 == 0) 0 else 1
+
+    // ==================== 加粗解析 ====================
+
+    @Test
+    fun `没有星号时原样返回一段`() {
+        val segs = com.qr2017.game.core.Rules.boldSegments("大子吃小子，同级同归于尽")
+        assertEquals(1, segs.size)
+        assertEquals("大子吃小子，同级同归于尽", segs[0].first)
+        assertFalse("没有星号就不该加粗", segs[0].second)
+    }
+
+    @Test
+    fun `成对的星号被解析成加粗且不残留`() {
+        val segs = com.qr2017.game.core.Rules.boldSegments("**鼠能吃象**，但象不能吃鼠")
+        assertEquals(2, segs.size)
+        assertEquals("鼠能吃象", segs[0].first)
+        assertTrue("反直觉的那句必须加粗", segs[0].second)
+        assertEquals("，但象不能吃鼠", segs[1].first)
+        assertFalse(segs[1].second)
+        // 关键：拼回去不能还有星号 —— 旧版就是带着 ** 上屏的
+        val joined = segs.joinToString("") { it.first }
+        assertFalse("加粗标记不能残留到文字里", joined.contains("*"))
+    }
+
+    @Test
+    fun `一段里多处加粗都能认出来`() {
+        val segs = com.qr2017.game.core.Rules.boldSegments("**甲**和**乙**都要")
+        assertEquals(4, segs.size)
+        assertEquals("甲", segs[0].first)
+        assertTrue(segs[0].second)
+        assertEquals("和", segs[1].first)
+        assertFalse(segs[1].second)
+        assertEquals("乙", segs[2].first)
+        assertTrue(segs[2].second)
+        assertEquals("都要", segs[3].first)
+        assertFalse(segs[3].second)
+    }
+
+    @Test
+    fun `落单的星号不会吞掉后半句`() {
+        // 宁可少加粗一处，也不能让玩家看不到内容
+        val segs = com.qr2017.game.core.Rules.boldSegments("**地雷只有工兵能挖，其他子碰雷同归")
+        val joined = segs.joinToString("") { it.first }
+        assertTrue("后半句必须还在", joined.contains("其他子碰雷同归"))
+        assertFalse("不能因为格式错就吞内容", joined.isEmpty())
+    }
+
+    @Test
+    fun `规则文案里的加粗都能被解析干净`() {
+        // 这是最实际的一条：所有真实文案拼回文字后都不该残留星号。
+        // 落单的星号虽然不会崩，但会原样上屏 —— 用户看到的就是 `**xxx`。
+        for (g in Games.all) {
+            for (sec in Games.ruleBook(g.id)) {
+                for (line in sec.lines) {
+                    val joined = com.qr2017.game.core.Rules.boldSegments(line)
+                        .joinToString("") { it.first }
+                    assertFalse(
+                        "${g.id} 的文案渲染后仍残留星号：$line",
+                        joined.contains("*")
+                    )
+                    // 拼回去不能丢字（除了被吃掉的 4 个星号）
+                    assertEquals(
+                        "${g.id} 的文案解析后丢了内容：$line",
+                        line.replace("**", ""), joined
+                    )
+                }
             }
         }
     }
