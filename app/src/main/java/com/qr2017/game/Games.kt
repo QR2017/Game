@@ -965,7 +965,7 @@ object Games {
             host.startActivity(Intent(host, com.qr2017.game.quoridor.QuoridorActivity::class.java))
         },
         Info(
-            ID_SANTORINI, "圣托里尼", "走一步造一层，先登顶者胜", "🏛️", "回合", true, true,
+            ID_SANTORINI, "圣托里尼", "棋盘上造楼，先登顶者胜", "🏛️", "回合", true, true,
             cat = Cat.BOARD,
             boards = AI_BOARDS
         ) { host ->
