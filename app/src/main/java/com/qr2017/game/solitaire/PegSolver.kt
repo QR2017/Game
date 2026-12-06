@@ -83,17 +83,26 @@ object PegSolver {
     fun solve(pegs: BooleanArray, maxNodes: Int = MAX_NODES): List<Move>? {
         // 走法靠递归回溯收集，不另存状态栈 —— 每一步都能从位运算反推回去。
         val path = ArrayList<Move>()
-        val dead = HashSet<Long>()
+        // ⚠️ 记的是**所有访问过的局面**，不只是死局。
+        //
+        // 第一版只把"一步都走不了"的局面记进 `dead`，结果开局就解不出来：
+        // 33 孔可达局面总共才 2.3 万个，但**同一个局面会经由不同的走法顺序
+        // 被反复展开** —— 只记死局时，上一层的"冤枉路"每条都要重走一遍，
+        // 节点数随深度指数增长，2M 的预算在找到解之前就烧光了（实测
+        // 200 万节点、0 步、只记下 666 个死局）。
+        // 改成访问即记：DFS 对某个局面的展开是穷尽的（返回 false 就意味着
+        // 从它出发确实无解），所以"见过"等价于"这个子问题已有答案"。
+        // 修完实测 10844 个节点、31 步、约 0.1 秒。
+        val seen = HashSet<Long>()
         val nodes = intArrayOf(0)
-        return if (dfs(bitsOf(pegs), path, dead, nodes, maxNodes)) path.toList() else null
+        return if (dfs(bitsOf(pegs), path, seen, nodes, maxNodes)) path.toList() else null
     }
 
-    private fun dfs(bits: Long, path: ArrayList<Move>, dead: HashSet<Long>, nodes: IntArray, maxNodes: Int): Boolean {
+    private fun dfs(bits: Long, path: ArrayList<Move>, seen: HashSet<Long>, nodes: IntArray, maxNodes: Int): Boolean {
         if (java.lang.Long.bitCount(bits) == 1) return true
-        if (dead.contains(bits)) return false
+        if (!seen.add(bits)) return false
         if (++nodes[0] > maxNodes) return false
 
-        var any = false
         for (t in TRIPLES) {
             val f = t[0]
             val m = t[1]
@@ -103,15 +112,14 @@ object PegSolver {
             if ((bits shr m) and 1L == 0L) continue
             if ((bits shr to) and 1L != 0L) continue
 
-            any = true
             val nb = (bits and (1L shl f).inv() and (1L shl m).inv()) or (1L shl to)
             path.add(Move(HOLES[f], HOLES[to]))
-            if (dfs(nb, path, dead, nodes, maxNodes)) return true
+            if (dfs(nb, path, seen, nodes, maxNodes)) return true
             path.removeAt(path.size - 1)
         }
 
-        // 一步都走不了（且还剩多枚）= 死局。记下来，别的路再走到这儿就不用重算。
-        if (!any) dead.add(bits)
+        // 走到这儿 = 从本局面出发没有解。不用另外标记：
+        // 上面已经把它加进 `seen` 了，再来就命中第一行的早退。
         return false
     }
 
