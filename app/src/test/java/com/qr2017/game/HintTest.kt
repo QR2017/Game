@@ -298,12 +298,23 @@ class HintTest {
 
     @Test
     fun `提示的格子一定是空格`() {
-        // 提示要是给了一个已经填了数的格子，玩家点了什么也不会变，等于没提示
+        // 提示要是给了一个已经填了数的格子，玩家点了什么也不会变，等于没提示。
+        //
+        // ⚠️ 早先这条测试先手动填两格再要提示，结果 assertNotNull 就红了。
+        // 那不是功能坏了：填进去的数可能让这局**根本无解**，此时 hint() 返回
+        // null 正是对的。而且 hint() 是先 grid.copyOf() 再只往空格里填，
+        // 已填格的值恒等于原值，结构上就不可能指到非空格。
+        //
+        // 所以改成从空盘一路走：每一步都断言「提示落在空格上」，
+        // 既检验不变量，又要求这条提示链真的能走到通关。
         val g = Skyscraper(4, 5)
-        g.setAt(0, 4)
-        g.setAt(1, 3)
-        val h = g.hint()
-        assertNotNull(h)
-        assertEquals("提示指向了非空格", Skyscraper.EMPTY, g.grid[h!!.idx])
+        var guard = 0
+        while (true) {
+            val h = g.hint() ?: break
+            assertEquals("提示指向了非空格", Skyscraper.EMPTY, g.grid[h.idx])
+            g.setAt(h.idx, h.value)
+            if (++guard > 40) throw AssertionError("提示链走不完，疑似原地打转")
+        }
+        assertTrue("照着提示走到底却没通关", g.isWon())
     }
 }

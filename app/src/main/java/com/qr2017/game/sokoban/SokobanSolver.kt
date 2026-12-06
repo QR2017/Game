@@ -105,7 +105,9 @@ object SokobanSolver {
         var nodes = 0
         while (queue.isNotEmpty()) {
             if (++nodes > MAX_NODES) return null
-            val cur = queue.poll()
+            // poll() 在 Kotlin 眼里是可空类型（Java 平台类型），
+            // 循环条件已保证非空，这里显式收窄，省掉 5 条可空调用警告
+            val cur = queue.poll() ?: break
             val b0 = cur[0]
             val b1 = cur[1]
             val player = cur[2].toInt()
