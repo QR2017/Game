@@ -32,6 +32,16 @@ class KlotskiView(context: Context) : View(context) {
     /** 解开回调。 */
     var onSolved: (() -> Unit)? = null
 
+    /**
+     * 提示：要挪哪一块、往哪挪。`hintId < 0` 表示没有提示。
+     *
+     * 只画「下一步」而不是把整条 117 步的路都标出来 ——
+     * 一次给太多，玩家只会照着抄，那就不是提示而是代打了。
+     */
+    var hintId: Int = -1
+    var hintDr: Int = 0
+    var hintDc: Int = 0
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -123,6 +133,27 @@ class KlotskiView(context: Context) : View(context) {
             text.color = LABEL
             val cy = rect.centerY() - (text.descent() + text.ascent()) / 2f
             canvas.drawText(labelOf(p), rect.centerX(), cy, text)
+        }
+
+        // 提示：把该挪的那块框出来，再在它要去的方向画一个箭头。
+        // 画在最后 = 盖在所有棋子上，不会被别的棋子挡住。
+        if (hintId >= 0) {
+            val p = g.piece(hintId)
+            if (p != null) {
+                val left = originX + p.c * cell + gap
+                val top = originY + p.r * cell + gap
+                rect.set(left, top, left + p.w * cell - gap * 2, top + p.h * cell - gap * 2)
+                stroke.color = HINT_RING
+                stroke.strokeWidth = cell * 0.09f
+                canvas.drawRoundRect(rect, radius, radius, stroke)
+
+                // 箭头从棋子中心指向目标格中心
+                val fromX = rect.centerX()
+                val fromY = rect.centerY()
+                val toX = fromX + hintDc * cell
+                val toY = fromY + hintDr * cell
+                canvas.drawLine(fromX, fromY, toX, toY, stroke)
+            }
         }
     }
 
@@ -253,5 +284,8 @@ class KlotskiView(context: Context) : View(context) {
         /** 棋子描边。用半透明白，任何底色上都能浮起来，不需要为每种棋配一个边色。 */
         const val EDGE = 0x40FFFFFF
         val EXIT: Int get() = Palette.i(0xFFEDC22E.toInt())
+
+        /** 提示框和箭头的颜色。避开曹操的红和黄，免得看成一体的。 */
+        val HINT_RING: Int get() = Palette.i(0xFF00C2D1.toInt())
     }
 }

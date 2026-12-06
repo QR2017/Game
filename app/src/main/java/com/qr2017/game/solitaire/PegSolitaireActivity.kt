@@ -17,6 +17,7 @@ import com.qr2017.game.core.Prefs
 import com.qr2017.game.core.ThemedActivity
 import com.qr2017.game.core.Rules
 import com.qr2017.game.Games
+import java.util.concurrent.Executors
 
 /**
  * 独立钻石。
@@ -38,12 +39,40 @@ class PegSolitaireActivity : ThemedActivity() {
     private lateinit var tvLeft: TextView
     private lateinit var tvBest: TextView
     private lateinit var tvTime: TextView
+    private lateinit var tvHint: TextView
+    private lateinit var tvHintBtn: TextView
 
     private val sp by lazy { getSharedPreferences("pegsolitaire", Context.MODE_PRIVATE) }
     private val prefs by lazy { Prefs(this) }
     private lateinit var fx: Fx
 
     private var solved = false
+
+    /**
+     * 提示状态。
+     *
+     * 独立钻石每局必有 31 步（32 枚吃到 1 枚），所以「步数」没有信息量，
+     * 成绩比的是用时。提示会让用时失去可比性，所以用了提示的局不计成绩 ——
+     * 和「作弊」无关，是为了让「最快 42 秒」这个数字还站得住。
+     */
+    private var hintOn = false
+    private var hintsUsed = 0
+
+    /** 计算代号，防止过期的后台结果盖掉新提示。 */
+    private var hintGen = 0
+
+    /**
+     * 提示专用单线程。
+     *
+     * 点得快或者连续悔棋时会连发几次求解，每次都开 Thread 就是几个 DFS
+     * 抢同一个核（容器只有 1 核），既慢又费内存。排队 + 合并最省。
+     */
+    private val hintExec = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "peg-hint").apply { isDaemon = true }
+    }
+
+    private var hintBusy = false
+    private var hintPending = false
 
     /** 本局开始时刻（`SystemClock.elapsedRealtime`，不受系统时间调整影响）。 */
     private var startAt = 0L
@@ -91,6 +120,22 @@ class PegSolitaireActivity : ThemedActivity() {
         row2.addView(tvBest)
         root.addView(row2)
 
+        // ---------- 提示 ----------
+        val toolRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, dp(4))
+        }
+        tvHint = TextView(this).apply {
+            setTextColor(Palette.p("#00C2D1"))
+            textSize = 13f
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        toolRow.addView(tvHint, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        tvHintBtn = hintBtn()
+        toolRow.addView(tvHintBtn)
+        root.addView(toolRow)
+
         view = PegSolitaireView(this)
         view.onTap = { idx -> onTap(idx) }
         root.addView(
@@ -119,6 +164,9 @@ class PegSolitaireActivity : ThemedActivity() {
     override fun onDestroy() {
         super.onDestroy()
         if (::fx.isInitialized) fx.release()
+        // 关掉提示线程池，否则 Activity 销毁后线程还活着，
+        // 而且它捕获了 this，等于把整个 Activity 拖在内存里不放
+        hintExec.shutdownNow()
     }
 
     override fun onPause() {
@@ -166,6 +214,13 @@ class PegSolitaireActivity : ThemedActivity() {
 
     private fun newGame() {
         solved = false
+        // 新开局：旧提示指的是上一局的孔位，必须清掉
+        hintGen++
+        hintOn = false
+        hintsUsed = 0
+        clearHint()
+        // 按钮文字跟着复位，否则还挂着上一局的「收起」
+        if (::tvHintBtn.isInitialized) tvHintBtn.text = "提示"
         game = PegSolitaire()
         startAt = SystemClock.elapsedRealtime()
         view.selected = -1
@@ -221,6 +276,8 @@ class PegSolitaireActivity : ThemedActivity() {
     }
 
     private fun afterMove() {
+        // 提示开着就跟着走一步重算一步；否则清掉（旧提示在新盘面上是错的）
+        if (hintOn && !game.isSolved()) computeHint() else clearHint()
         if (game.isSolved()) {
             onSolved()
             return
@@ -244,9 +301,12 @@ class PegSolitaireActivity : ThemedActivity() {
         val secs = elapsedSec().coerceAtLeast(1)
         sp.edit().remove("board").remove("spent").apply()
 
-        val rank = prefs.addRecord(
+        // 用过提示就不计时排名：这个榜比的是「你自己多想得快」，
+        // 跟着提示走出来的 40 秒不是同一个东西。
+        val clean = hintsUsed == 0
+        val rank = if (clean) prefs.addRecord(
             Games.key(GAME_ID, Games.PEG_BOARDS[0]), secs, startAt, lowerIsBetter = true
-        )
+        ) else 0
         refreshLabels()
 
         val title = if (game.isPerfect()) "完美！" else "吃到最后了"
@@ -255,7 +315,12 @@ class PegSolitaireActivity : ThemedActivity() {
             .setTitle(title)
             .setMessage(
                 "${game.moves} 步，用时 $secs 秒$extra" +
-                    if (rank == 1) "\n（新纪录！）" else if (rank > 0) "\n（第 $rank 名）" else ""
+                    when {
+                        !clean -> "\n（用过 ${hintsUsed} 次提示，这局不计成绩）"
+                        rank == 1 -> "\n（新纪录！）"
+                        rank > 0 -> "\n（第 $rank 名）"
+                        else -> ""
+                    }
             )
             .setCancelable(false)
             .setNegativeButton("退出") { _, _ -> finish() }
@@ -272,6 +337,91 @@ class PegSolitaireActivity : ThemedActivity() {
         view.selected = -1
         view.invalidate()
         refreshLabels()
+        if (hintOn) computeHint() else clearHint()
+    }
+
+    // ---------- 提示 ----------
+
+    private fun hintBtn(): TextView = TextView(this).apply {
+        text = "提示"
+        setTextColor(Palette.p("#EDC22E"))
+        textSize = 14f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setPadding(dp(12), dp(4), dp(12), dp(4))
+        isClickable = true
+        setOnClickListener {
+            if (hintOn) {
+                hintOn = false
+                text = "提示"
+                clearHint()
+            } else {
+                hintOn = true
+                text = "收起"
+                computeHint()
+            }
+        }
+    }
+
+    private fun clearHint() {
+        view.hintFrom = -1
+        view.hintTo = -1
+        view.invalidate()
+        // 一定要清文案。第一版写的是 `if (hintOn) tvHint.text = ""`，
+        // 而关提示时是先把 hintOn 置 false 再调这里 —— 于是文字留在屏幕上，
+        // 按钮已经变回「提示」，底下却还挂着「跳右 · 还差 20 步」。
+        tvHint.text = ""
+    }
+
+    /**
+     * 后台算下一步。
+     *
+     * 开局 33 枚的搜索约 3 万节点、0.1 秒，理论上主线程也扛得住，
+     * 但**手机上会慢几倍**，而且残局有时要翻更多节点。一律扔后台，
+     * 不给自己留「偶尔卡一下」的口子。
+     */
+    private fun computeHint() {
+        if (solved || game.isSolved()) { clearHint(); return }
+
+        // 已经有一个搜索在跑：只记一笔，等它回来再按新盘面算
+        if (hintBusy) {
+            hintPending = true
+            return
+        }
+        hintBusy = true
+        hintPending = false
+        val gen = ++hintGen
+
+        // 拍快照：`pegs` 是可变数组，后台读的同时玩家可能已经走了一步
+        val snap = game.pegs.copyOf()
+        tvHint.text = "算着呢…"
+        view.hintFrom = -1
+        view.hintTo = -1
+        view.invalidate()
+
+        hintExec.execute {
+            val path = PegSolver.solve(snap)
+            view.post {
+                hintBusy = false
+                if (gen == hintGen && hintOn) {
+                    val first = path?.firstOrNull()
+                    if (first == null) {
+                        clearHint()
+                        tvHint.text = if (path == null) "这局走死了" else "已经吃完了"
+                    } else {
+                        hintsUsed++
+                        view.hintFrom = first.from
+                        view.hintTo = first.to
+                        view.invalidate()
+                        tvHint.text = "跳${PegSolver.dirName(first.from, first.to)} · 还差 ${path.size} 步"
+                    }
+                }
+                // 排队的那次请求补上，按最新盘面重算
+                if (hintPending && hintOn && !solved) {
+                    hintPending = false
+                    computeHint()
+                }
+            }
+        }
     }
 
     private fun confirmReset() {

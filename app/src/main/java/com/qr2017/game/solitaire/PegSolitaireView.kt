@@ -35,6 +35,15 @@ class PegSolitaireView(ctx: Context) : View(ctx) {
 
     var interactive = true
 
+    /**
+     * 提示：要动的起点和落点。-1 表示没有提示。
+     *
+     * 和 [selected] 分开：selected 是玩家自己点的，提示是算出来的，
+     * 两者可能同时存在（玩家选中 A，提示要动 B），颜色必须能区分。
+     */
+    var hintFrom: Int = -1
+    var hintTo: Int = -1
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -125,6 +134,28 @@ class PegSolitaireView(ctx: Context) : View(ctx) {
         // 最后一手的起点和终点
         if (g.lastFrom >= 0) drawMark(canvas, g.lastFrom, LAST_FROM)
         if (g.lastTo >= 0) drawMark(canvas, g.lastTo, LAST_TO)
+
+        // 提示：起点画实心圈、落点画呼吸圈，和「最后一手」的红绿方框区分开
+        if (hintFrom >= 0 && hintFrom < PegSolitaire.SIZE * PegSolitaire.SIZE) {
+            drawHintRing(canvas, hintFrom, HINT_FROM)
+        }
+        if (hintTo >= 0 && hintTo < PegSolitaire.SIZE * PegSolitaire.SIZE) {
+            drawHintRing(canvas, hintTo, HINT_TO)
+        }
+    }
+
+    /**
+     * 提示用的圈。
+     *
+     * 画在棋子**外沿**而不是中心：棋子本身是木褐色实心圆，
+     * 圈画在里面会被完全盖住 —— 那就等于没提示。
+     */
+    private fun drawHintRing(canvas: Canvas, idx: Int, color: Int) {
+        val r = idx / PegSolitaire.SIZE
+        val c = idx % PegSolitaire.SIZE
+        stroke.color = color
+        stroke.strokeWidth = max(2.5f, cell * 0.07f)
+        canvas.drawCircle(cx(c), cy(r), cell * 0.46f, stroke)
     }
 
     private fun drawMark(canvas: Canvas, idx: Int, color: Int) {
@@ -167,5 +198,14 @@ class PegSolitaireView(ctx: Context) : View(ctx) {
         /** 最后一手：起点红、终点绿。 */
         val LAST_FROM: Int get() = Palette.i(0xFFE23B3B.toInt())
         val LAST_TO: Int get() = Palette.i(0xFF4CAF50.toInt())
+
+        /**
+         * 提示色：起点橙、落点青。
+         *
+         * 特意避开「最后一手」的红绿 —— 两套标记同时出现在盘上时，
+         * 玩家得能一眼分清「我刚走的」和「提示让我走的」。
+         */
+        val HINT_FROM: Int get() = Palette.i(0xFFFF8C1A.toInt())
+        val HINT_TO: Int get() = Palette.i(0xFF00C2D1.toInt())
     }
 }
