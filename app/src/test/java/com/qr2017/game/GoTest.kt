@@ -322,4 +322,54 @@ class GoTest {
         g.play(6, 6)
         assertEquals(4, g.liberties(6, 6))
     }
+
+    // ---------- 19 路标准盘 ----------
+
+    @Test
+    fun `19 路棋盘尺寸与贴目正确`() {
+        val g = Go(19)
+        assertEquals(361, g.board.size)
+        // 天元（10,10 为 0-based）在中央，四口气
+        g.play(9, 9)
+        assertEquals(4, g.liberties(9, 9))
+        // 角上仍是两气 —— 尺寸变大不该改变角落的气数
+        val h = Go(19)
+        h.play(0, 0)
+        assertEquals(2, h.liberties(0, 0))
+        // 9 路贴 5.5，13 路以上贴 6.5
+        assertEquals(5.5, Go.komi(9), 0.001)
+        assertEquals(6.5, Go.komi(13), 0.001)
+        assertEquals(6.5, Go.komi(19), 0.001)
+    }
+
+    /** 19 路的存档长度是 361，读进 9 路盘必须被拒（反之亦然）。 */
+    @Test
+    fun `19 路与 9 路存档互不兼容`() {
+        val big = Go(19)
+        big.play(9, 9)
+        val saved = big.serialize()
+
+        assertTrue("19 路应能读回自己的存档", Go(19).deserialize(saved))
+        assertFalse("9 路不该读进 361 格的存档", Go(9).deserialize(saved))
+        assertFalse("13 路不该读进 361 格的存档", Go(13).deserialize(saved))
+    }
+
+    /**
+     * 19 路盘上 AI 必须**秒回**。
+     *
+     * `aiMove` 对每个合法点做一次 `evaluatePoint`，19 路有 361 个点 ——
+     * 若哪天真加了「每个点再模拟一遍提子」的重逻辑，这一条会先红。
+     */
+    @Test
+    fun `19 路 AI 思考不超时`() {
+        val g = Go(19)
+        for (lv in 0..2) {
+            val t = System.currentTimeMillis()
+            val p = g.aiMove(lv, Go.BLACK)
+            val cost = System.currentTimeMillis() - t
+            assertTrue("19 路 lv$lv 应给出落点，实际 $p", p >= 0)
+            assertTrue("19 路 lv$lv 思考 ${cost}ms 过久", cost < 2000)
+            assertTrue("落点必须在盘内，实际 $p", p in 0 until 361)
+        }
+    }
 }

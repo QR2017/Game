@@ -35,6 +35,22 @@ class Connect4Activity : ThemedActivity() {
         const val TWO_PLAYER = 3
     }
 
+    /** 棋盘尺寸。**顺序必须与 `Games.CONNECT4_BOARDS` 的尺寸分组一致**。 */
+    private class Size(val cols: Int, val rows: Int, val name: String)
+
+    private val sizes = listOf(
+        Size(7, 6, "7×6"),
+        Size(8, 7, "8×7"),
+        Size(9, 7, "9×7")
+    )
+
+    /** 每个尺寸下有几个 AI 档（与 `CONNECT4_BOARDS` 的每组长度一致）。 */
+    private val aiBoardCount = 3
+
+    private var boardIndex = 0
+
+    private val size get() = sizes[boardIndex.coerceIn(0, sizes.size - 1)]
+
     private val levelNames = listOf("简单", "普通", "困难", "双人")
 
     private val twoPlayer get() = levelIndex == TWO_PLAYER
@@ -53,6 +69,8 @@ class Connect4Activity : ThemedActivity() {
     private val chips = ArrayList<TextView>()
     private val firstChips = ArrayList<TextView>()
     private lateinit var firstRow: LinearLayout
+    private val sizeChips = ArrayList<TextView>()
+    private lateinit var sizeRow: LinearLayout
 
     private val sp by lazy { getSharedPreferences("connect4", Context.MODE_PRIVATE) }
     private val prefs by lazy { Prefs(this) }
@@ -70,6 +88,7 @@ class Connect4Activity : ThemedActivity() {
         super.onCreate(savedInstanceState)
         fx = Fx(this)
         levelIndex = sp.getInt("level", 1).coerceIn(0, levelNames.size - 1)
+        boardIndex = sp.getInt("board", 0).coerceIn(0, sizes.size - 1)
         playerFirst = sp.getBoolean("first", true)
 
         val root = LinearLayout(this).apply {
@@ -95,6 +114,33 @@ class Connect4Activity : ThemedActivity() {
         // 玩到一半想查「这条规则到底怎么算」是最常见的时候。
         head.addView(textBtn("?") { com.qr2017.game.core.Rules.show(this, GAME_ID) })
         root.addView(head)
+
+        // 棋盘尺寸：四子棋的胜负空间跟盘面大小强相关，7×6 先手优势很大，
+        // 8×7 / 9×7 才会出现更多变化。尺寸和难度是两个独立维度，
+        // 所以榜单按「尺寸 × 难度」分组（见 Games.CONNECT4_BOARDS）。
+        sizeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(14), 0, dp(14), dp(4))
+        }
+        sizeRow.addView(TextView(this).apply {
+            text = "盘面："
+            setTextColor(Palette.p("#6E6C7A"))
+            textSize = 12f
+        })
+        for ((i, sz) in sizes.withIndex()) {
+            val c = chip(sz.name) { setBoard(i) }
+            c.setPadding(dp(12), dp(6), dp(12), dp(6))
+            sizeChips.add(c)
+            sizeRow.addView(
+                c,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { leftMargin = dp(4); rightMargin = dp(4) }
+            )
+        }
+        root.addView(sizeRow)
 
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -187,10 +233,11 @@ class Connect4Activity : ThemedActivity() {
         super.onPause()
         if (!this::game.isInitialized) return
         if (!finished && !game.isOver) {
-            sp.edit().putString("board_$levelIndex", game.serialize()).apply()
-            sp.edit().putInt("last_r", view.lastR).putInt("last_c", view.lastC).apply()
+            sp.edit().putString(saveKey(), game.serialize()).apply()
+            sp.edit().putInt("last_r_$boardIndex", view.lastR)
+                .putInt("last_c_$boardIndex", view.lastC).apply()
         } else {
-            sp.edit().remove("board_$levelIndex").apply()
+            sp.edit().remove(saveKey()).apply()
         }
     }
 
@@ -203,14 +250,14 @@ class Connect4Activity : ThemedActivity() {
     // ---------- 局面 ----------
 
     private fun restoreOrNew() {
-        val g = Connect4()
-        val saved = sp.getString("board_$levelIndex", null)
+        val g = Connect4(size.cols, size.rows)
+        val saved = sp.getString(saveKey(), null)
         if (saved != null && g.deserialize(saved) && !g.isOver) {
             game = g
             finished = false
             roundAt = System.currentTimeMillis()
             view.game = game
-            view.markLast(sp.getInt("last_r", -1), sp.getInt("last_c", -1))
+            view.markLast(sp.getInt("last_r_$boardIndex", -1), sp.getInt("last_c_$boardIndex", -1))
             refreshLabels()
             maybeAiTurn()
         } else {
@@ -219,10 +266,10 @@ class Connect4Activity : ThemedActivity() {
     }
 
     private fun newGame() {
-        game = Connect4()
+        game = Connect4(size.cols, size.rows)
         finished = false
         roundAt = System.currentTimeMillis()
-        sp.edit().remove("board_$levelIndex").apply()
+        sp.edit().remove(saveKey()).apply()
         view.game = game
         view.clearLast()
         view.interactive = true
@@ -309,7 +356,7 @@ class Connect4Activity : ThemedActivity() {
 
         finished = true
         view.invalidate()
-        sp.edit().remove("board_$levelIndex").apply()
+        sp.edit().remove(saveKey()).apply()
 
         // 双人模式：两个真人下完的棋，成绩记谁头上都说不清 —— 只报结果不记分
         if (twoPlayer) {
@@ -389,8 +436,9 @@ class Connect4Activity : ThemedActivity() {
         if (first == playerFirst) return
         playerFirst = first
         sp.edit().putBoolean("first", first).apply()
-        // 各档存档都是按旧阵营存的，一并清掉，免得读到「我的子被对方拿着」
-        for (i in levelNames.indices) sp.edit().remove("board_$i").apply()
+        // 所有（尺寸 × 难度）的存档都是按旧阵营存的，一并清掉，
+        // 免得读到「我的子被对方拿着」
+        clearAllSaves()
         newGame()
         refreshChips()
         refreshHint()
@@ -399,10 +447,23 @@ class Connect4Activity : ThemedActivity() {
     private fun setLevel(i: Int) {
         if (i == levelIndex) return
         if (!finished && !game.isOver) {
-            sp.edit().putString("board_$levelIndex", game.serialize()).apply()
+            sp.edit().putString(saveKey(), game.serialize()).apply()
         }
         levelIndex = i
         sp.edit().putInt("level", i).apply()
+        refreshHint()
+        restoreOrNew()
+        refreshChips()
+    }
+
+    /** 换盘面尺寸：盘不一样大，旧局面无法沿用，直接开新局。 */
+    private fun setBoard(i: Int) {
+        if (i == boardIndex) return
+        if (!finished && !game.isOver) {
+            sp.edit().putString(saveKey(), game.serialize()).apply()
+        }
+        boardIndex = i
+        sp.edit().putInt("board", i).apply()
         refreshHint()
         restoreOrNew()
         refreshChips()
@@ -414,24 +475,39 @@ class Connect4Activity : ThemedActivity() {
      * 双人模式里"你执红先行"是错的 —— 两个人各执一色，谁先走是规则不是身份。
      */
     private fun refreshHint() {
+        val board = size.name
         tvHint.text = if (twoPlayer) {
-            "两人轮流 · 红先黄后 · 点一列落子，连成四个即胜"
+            "$board · 两人轮流 · 红先黄后 · 点一列落子，连成四个即胜"
         } else if (playerFirst) {
-            "你执红先行 · 点一列落子，连成四个即胜"
+            "$board · 你执红先行 · 点一列落子，连成四个即胜"
         } else {
-            "你执黄后行 · 点一列落子，连成四个即胜"
+            "$board · 你执黄后行 · 点一列落子，连成四个即胜"
         }
+    }
+
+    /** 当前局面的存档键：尺寸和难度都不能少，否则换盘会读到上一张盘。 */
+    private fun saveKey(): String = "board_${boardIndex}_$levelIndex"
+
+    private fun clearAllSaves() {
+        val e = sp.edit()
+        for (b in sizes.indices) {
+            for (l in levelNames.indices) e.remove("board_${b}_$l")
+        }
+        e.apply()
     }
 
     /**
      * 成绩存储键。
      *
      * 双人模式没有榜，但存档路径仍会走到这里 ——
-     * 给它一个独立的键，而不是让 `AI_BOARDS[3]` 越界崩溃。
+     * 给它一个独立的键，而不是让 `CONNECT4_BOARDS` 越界崩溃。
      */
     private fun boardKey(): String =
         if (twoPlayer) "$GAME_ID/2p"
-        else com.qr2017.game.Games.key(GAME_ID, com.qr2017.game.Games.AI_BOARDS[levelIndex])
+        else com.qr2017.game.Games.key(
+            GAME_ID,
+            com.qr2017.game.Games.CONNECT4_BOARDS[boardIndex * aiBoardCount + levelIndex]
+        )
 
     private fun refreshChips() {
         for ((i, c) in chips.withIndex()) {
@@ -439,6 +515,11 @@ class Connect4Activity : ThemedActivity() {
             c.setBackgroundColor(
                 if (i == levelIndex) Palette.p("#332C2A33") else Color.TRANSPARENT
             )
+        }
+        for ((i, c) in sizeChips.withIndex()) {
+            val on = i == boardIndex
+            c.setTextColor(Palette.p(if (on) "#EDC22E" else "#9A98A6"))
+            c.setBackgroundColor(if (on) Palette.p("#332C2A33") else Color.TRANSPARENT)
         }
         // 双人同屏两方各执一色，没有「我的先手」可言，整行隐藏
         firstRow.visibility = if (twoPlayer) android.view.View.GONE else android.view.View.VISIBLE

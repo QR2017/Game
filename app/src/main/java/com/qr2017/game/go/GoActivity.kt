@@ -22,7 +22,7 @@ import com.qr2017.game.core.Fx
 import com.qr2017.game.core.Prefs
 
 /**
- * 迷你围棋。9 路 / 13 路两档 + 双人同屏。
+ * 迷你围棋。9 路 / 13 路 / 19 路三档 + 双人同屏。
  *
  * **先手/后手可选**：玩家执黑可选先手（黑先）或后手（让 AI 执黑）。
  * 执白时贴目归玩家 —— 这在计分里已经算好，界面只要如实显示。
@@ -34,10 +34,10 @@ class GoActivity : ThemedActivity() {
 
     private companion object {
         const val GAME_ID = "go"
-        const val TWO_PLAYER = 2
+        const val TWO_PLAYER = 3
     }
 
-    private val levelNames = listOf("9 路", "13 路", "双人")
+    private val levelNames = listOf("9 路", "13 路", "19 路", "双人")
     private val twoPlayer get() = levelIndex == TWO_PLAYER
 
     private var levelIndex = 0
@@ -64,7 +64,15 @@ class GoActivity : ThemedActivity() {
     private var roundAt = System.currentTimeMillis()
     private var finished = false
 
-    private val size get() = if (levelIndex == 1) 13 else 9
+    /**
+     * 档位→盘面。**双人同屏固定 9 路**：两个人轮着下 19 路一盘要很久，
+     * 同屏对战的价值是随手来一盘。
+     */
+    private val size get() = when (levelIndex) {
+        1 -> 13
+        2 -> 19
+        else -> 9
+    }
     private val playerSide get() = if (playerFirst) Go.BLACK else Go.WHITE
     private val aiSide get() = Go.other(playerSide)
 
@@ -418,6 +426,13 @@ class GoActivity : ThemedActivity() {
         }
     }
 
+    /**
+     * 局面存档键。
+     *
+     * 旧版本只有三档（9 / 13 / 双人），`board_2` 存的是 9 路双人局；
+     * 现在 `board_2` 改为 19 路 —— `Go.deserialize` 会校验 `p[7].length == size*size`，
+     * 旧 81 格局面读不进 361 格的新盘，会自然落到 `newGame()`，不会错位。
+     */
     private fun boardKey(): String =
         if (twoPlayer) "$GAME_ID/2p"
         else com.qr2017.game.Games.key(GAME_ID, com.qr2017.game.Games.GO_BOARDS[levelIndex])

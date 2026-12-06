@@ -119,6 +119,11 @@ class GoView(context: Context) : View(context) {
             3 to 3, 3 to 9, 9 to 3, 9 to 9, 6 to 6,
             3 to 6, 6 to 3, 6 to 9, 9 to 6
         )
+        // 19 路是标准盘，九颗星（三三、三九、三十五…）。
+        // 不能落到 else 分支 —— 那个只画天元一颗，19 路盘看着像没星位。
+        19 -> listOf(
+            3 to 3, 3 to 9, 3 to 15, 9 to 3, 9 to 9, 9 to 15, 15 to 3, 15 to 9, 15 to 15
+        )
         else -> listOf(n / 2 to n / 2)
     }
 

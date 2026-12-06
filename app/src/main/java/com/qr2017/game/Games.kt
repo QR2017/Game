@@ -190,10 +190,25 @@ object Games {
         Board("2", "困难")
     )
 
-    /** 迷你围棋两档盘面，顺序必须和 GoActivity 的 9 路/13 路一致。 */
+    /**
+     * 四子棋的「盘面尺寸 × 难度」榜单。
+     *
+     * **不能直接复用 `AI_BOARDS`**：同一难度下 7×6 和 9×7 的步数完全不可比 ——
+     * 7×6 先手几乎必胜且步数短，混在一个榜里等于让 7×6 永远霸榜。
+     * 分组顺序是「尺寸优先、难度次之」，与 `Connect4Activity` 的
+     * `sizes[boardIndex] / levelIndex` 一一对应（索引 = boardIndex * 3 + levelIndex）。
+     */
+    val CONNECT4_BOARDS: List<Board> = listOf(
+        Board("7x6/0", "7×6 简单"), Board("7x6/1", "7×6 普通"), Board("7x6/2", "7×6 困难"),
+        Board("8x7/0", "8×7 简单"), Board("8x7/1", "8×7 普通"), Board("8x7/2", "8×7 困难"),
+        Board("9x7/0", "9×7 简单"), Board("9x7/1", "9×7 普通"), Board("9x7/2", "9×7 困难")
+    )
+
+    /** 迷你围棋三档盘面，顺序必须和 GoActivity 的 9 路/13 路/19 路一致。 */
     val GO_BOARDS: List<Board> = listOf(
         Board("9", "9 路"),
-        Board("13", "13 路")
+        Board("13", "13 路"),
+        Board("19", "19 路")
     )
 
     /** 点格棋三档盘面，顺序必须和 DotsActivity.sizes 一致（双人用最后一档的尺寸，不占榜）。 */
@@ -465,9 +480,9 @@ object Games {
             host.startActivity(Intent(host, com.qr2017.game.othello.OthelloActivity::class.java))
         },
         Info(
-            ID_CONNECT4, "四子棋", "轮流落子，先连成四个", "🔴", "步", true, true,
+            ID_CONNECT4, "四子棋", "三种盘面 × 三档 AI，先连成四个", "🔴", "步", true, true,
             cat = Cat.BOARD,
-            boards = AI_BOARDS
+            boards = CONNECT4_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.connect4.Connect4Activity::class.java))
         },
@@ -740,7 +755,7 @@ object Games {
             host.startActivity(Intent(host, com.qr2017.game.dots.DotsActivity::class.java))
         },
         Info(
-            ID_GO, "迷你围棋", "9 路 / 13 路，提子围地", "⚫", "提", false, true,
+            ID_GO, "迷你围棋", "9 / 13 / 19 路，提子围地", "⚫", "提", false, true,
             cat = Cat.BOARD,
             boards = GO_BOARDS
         ) { host ->

@@ -243,4 +243,77 @@ class Connect4Test {
         assertTrue("空盘第一步应是合法列，实际 $c", c in 0 until g.cols)
         assertTrue("困难档空盘思考 ${cost}ms，节点预算失效", cost < 3000)
     }
+
+    // ---------- 可选盘面尺寸（7×6 / 8×7 / 9×7） ----------
+
+    /**
+     * 换盘面之后**一切按新盘算**：格子数、落子边界、连四判定都不能沿用 7×6 的常量。
+     *
+     * 这里最容易漏的是 `countRun` —— 它扫窗口时若写死 7 列宽，
+     * 8×7 盘上横向第四颗会算不到，赢了却判不出。
+     */
+    @Test
+    fun `8x7 盘面重力与连四按新尺寸工作`() {
+        val g = Connect4(8, 7)
+        assertEquals(8, g.cols)
+        assertEquals(7, g.rows)
+        assertEquals(56, g.board.size)
+
+        // 越界列必须被拒
+        assertFalse("第 8 列不存在", g.place(8))
+        assertFalse("负列不存在", g.place(-1))
+
+        // 横向连四：8 列宽，第 4..7 列也算一条线（写死 7 列时这条会漏）。
+        // 必须红黄交替落子，否则红先落满 4..7 四个位置不可能 —— 黄棋要另外找列堆。
+        for (c in 4..7) {
+            assertTrue("红应在第 $c 列落子", g.place(c))
+            if (c < 7) assertTrue("黄应在第 0 列落子", g.place(0))
+        }
+        assertTrue("8×7 盘第 4~7 列应连成四", g.isOver)
+        assertEquals(Connect4.RED, g.winner)
+    }
+
+    /**
+     * 同一套落子序列在 7×6 上出现连四、在 9×7 上不应误判 ——
+     * 反过来验证连四判定确实跟着 `cols` 走，而不是碰巧命中。
+     */
+    @Test
+    fun `9x7 盘面连四判定跟随列数`() {
+        val g = Connect4(9, 7)
+        assertEquals(63, g.board.size)
+        // 红 0..3，黄散在别处，红在第 4 手连成四
+        g.place(0); g.place(8)
+        g.place(1); g.place(8)
+        g.place(2); g.place(8)
+        g.place(3)
+        assertTrue("9×7 盘 0~3 列应连成四", g.isOver)
+        assertEquals(Connect4.RED, g.winner)
+    }
+
+    /** 每种盘面都要能正常存档 / 读档，且读了别的尺寸的存档必须被拒。 */
+    @Test
+    fun `不同尺寸的存档互不兼容`() {
+        val small = Connect4(7, 6)
+        small.place(3)
+        val saved = small.serialize()
+
+        assertTrue("同尺寸应能读回", Connect4(7, 6).deserialize(saved))
+        assertFalse("8×7 不该读进 7×6 的存档", Connect4(8, 7).deserialize(saved))
+        assertFalse("9×7 不该读进 7×6 的存档", Connect4(9, 7).deserialize(saved))
+    }
+
+    /** 每种尺寸下 AI 都必须给出合法着法，不能因为盘变大就越界或超时。 */
+    @Test
+    fun `每种盘面的 AI 都返回合法列`() {
+        for ((cols, rows) in listOf(7 to 6, 8 to 7, 9 to 7)) {
+            for (lv in 0..2) {
+                val g = Connect4(cols, rows)
+                val t = System.currentTimeMillis()
+                val c = g.aiMove(lv, Connect4.RED)
+                val cost = System.currentTimeMillis() - t
+                assertTrue("${cols}×$rows lv$lv 返回越界列 $c", c in 0 until g.cols)
+                assertTrue("${cols}×$rows lv$lv 思考 ${cost}ms 太久", cost < 3000)
+            }
+        }
+    }
 }
