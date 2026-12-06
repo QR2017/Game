@@ -24,12 +24,14 @@ import com.qr2017.game.core.Prefs
  *
  * ## 为什么「困难」档要专门写一句提示
  *
- * 困难档是穷举 minimax，也就是**数学上不可战胜** —— 玩家最好的结果是和棋。
- * 不说清楚的话，成年人下十盘全和，第一反应是「这游戏卡住了吧」。
- * 所以「最好」那一行在困难档换成一句「困难档不可战胜，和棋即是最好结果」。
+ * 困难档算尽了这个规则下的**全部**走法（表里 116074 个局面，见 [TicTacToeTable]）。
+ * 这套规则的准确结论是：**先手必胜，杀距 13 手**（逆向传播与迭代求值两个独立算法互验）。
+ * 所以不能说「不可战胜」—— 那对后手是错的；也不说「和棋就是最好结果」——
+ * 现在根本不会和棋，是 60 手兜底才判和。
+ * 那一行照实写：「困难档算尽全部走法 · 先手必胜」。
  *
- * 成绩记**赢棋时自己走了几手**（越少越好）。输棋不记，和棋也不记 ——
- * 和棋记进去会把榜单填满无意义的 5 手。
+ * 成绩记**赢棋时自己落过几手**（越少越好，用 [TicTacToe.placedCount]，
+ * 不能用盘上子数 —— 滑动规则下它永远 ≤ 3）。输棋不记，和棋也不记。
  */
 class TicTacToeActivity : ThemedActivity() {
 
@@ -180,6 +182,24 @@ class TicTacToeActivity : ThemedActivity() {
         restoreOrNew()
         refreshChips()
         refreshHint()
+
+        // 困难档的表要从空盘铺 11 万多局面（首次约几百毫秒）。
+        // 不能等玩家下完第一手才在 UI 线程上建 —— 那是肉眼可见的一卡。
+        // 后台先热好，到时只是查表。
+        if (!twoPlayer) prewarmTable()
+    }
+
+    private fun prewarmTable() {
+        val t = Thread {
+            try {
+                TicTacToeTable.ready()
+            } catch (e: Throwable) {
+                // 热不起来就退回普通档，不崩
+            }
+        }
+        t.isDaemon = true
+        t.priority = Thread.MIN_PRIORITY
+        t.start()
     }
 
     override fun onPause() {
@@ -313,7 +333,7 @@ class TicTacToeActivity : ThemedActivity() {
 
         if (w == playerSide) {
             fx.beep(Fx.Kind.SCORE)
-            val steps = game.countOf(playerSide)
+            val steps = game.placedCount(playerSide)
             val rank = prefs.addRecord(boardKey(), steps, roundAt, lowerIsBetter = true)
             refreshLabels()
             AlertDialog.Builder(this)
@@ -339,15 +359,15 @@ class TicTacToeActivity : ThemedActivity() {
         return true
     }
 
-    /** 和棋：九格下满谁也没连成。单独一条，因为文案要说清「困难档和棋已经很好」。 */
+    /** 判和：60 手内谁也没连成（双方加起来最多 6 子，不会真的下满）。 */
     private fun settleDraw(): Boolean {
         if (game.winner != 0 || !game.draw) return false
         fx.beep(Fx.Kind.OVER)
         AlertDialog.Builder(this)
             .setTitle("和棋")
             .setMessage(
-                if (levelIndex == 2) "九格下满，谁也没连成。困难档不会输，和棋就是最好结果。"
-                else "九格下满，谁也没连成。再来一局？"
+                if (levelIndex == 2) "六十手都没连成。困难档当先手不会输 —— 这说明你守得不错。"
+                else "六十手都没连成。再来一局？"
             )
             .setCancelable(false)
             .setNegativeButton("退出") { _, _ -> finish() }
@@ -366,7 +386,7 @@ class TicTacToeActivity : ThemedActivity() {
                 else -> "轮到圈"
             }
             tvMoves.text =
-                "叉 ${game.countOf(TicTacToe.X)} 手 · 圈 ${game.countOf(TicTacToe.O)} 手"
+                "叉 ${game.placedCount(TicTacToe.X)} 手 · 圈 ${game.placedCount(TicTacToe.O)} 手"
             tvBest.text = "双人同屏 · 不计成绩"
             return
         }
@@ -378,10 +398,10 @@ class TicTacToeActivity : ThemedActivity() {
             else -> "AI 思考中…"
         }
         tvMoves.text =
-            "你 ${game.countOf(playerSide)} 手 · AI ${game.countOf(aiSide)} 手"
-        // 困难档不显示「最好」，改成一句实话 —— 那一栏永远是空的会让人以为没存上
+            "你 ${game.placedCount(playerSide)} 手 · AI ${game.placedCount(aiSide)} 手"
+        // 困难档不显示「最好」——它算得完所有路，那个数字不是玩家的成绩
         tvBest.text = if (levelIndex == 2) {
-            "困难档穷举最优，不可战胜 · 和棋即最好"
+            "困难档算尽全部走法 · 先手必胜"
         } else {
             val best = prefs.best(boardKey(), lowerIsBetter = true)
             "最好 ${if (best <= 0) "—" else "$best 手"}"
@@ -428,11 +448,11 @@ class TicTacToeActivity : ThemedActivity() {
 
     private fun refreshHint() {
         tvHint.text = if (twoPlayer) {
-            "两人轮流 · 叉先圈后 · 横竖斜连成三个即胜"
+            "两人轮流 · 叉先圈后 · 每人最多 3 子 · 落第 4 子挤掉最早的"
         } else if (playerFirst) {
-            "你执叉先行 · 横竖斜连成三个即胜"
+            "你执叉先行 · 每人最多 3 子 · 连成三个即胜"
         } else {
-            "你执圈后行 · 横竖斜连成三个即胜"
+            "你执圈后行 · 每人最多 3 子 · 连成三个即胜"
         }
     }
 

@@ -5,7 +5,6 @@ import com.qr2017.game.core.Palette
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.min
@@ -37,7 +36,7 @@ class TicTacToeView(context: Context) : View(context) {
     private val xiPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val oPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rect = RectF()
+    private val ghostPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private var cell = 0f
     private var originX = 0f
@@ -98,6 +97,20 @@ class TicTacToeView(context: Context) : View(context) {
             }
         }
 
+        // 刚被挤掉的那颗子：画一个淡影再打一道斜杠。
+        // 不画的话玩家只会觉得「我的子莫名其妙不见了」——
+        // 数据对 ≠ 玩家看得见（暗棋那次的同一个教训）。
+        val vi = g.vanished
+        if (vi in 0 until TicTacToe.CELLS) {
+            ghostPaint.color = if (Palette.dark) 0x44FFFFFF else 0x33000000
+            ghostPaint.strokeWidth = cell * 0.055f
+            ghostPaint.strokeCap = Paint.Cap.ROUND
+            val gx = cx(vi % TicTacToe.SIZE)
+            val gy = cy(vi / TicTacToe.SIZE)
+            val h = cell * 0.22f
+            canvas.drawLine(gx - h, gy + h, gx + h, gy - h, ghostPaint)
+        }
+
         // 最后一手：右下角一个小点。井字棋只有九个位置，
         // 不标一下很容易忘了刚下哪儿（尤其是 AI 替你走完以后）。
         val li = lastIndex
@@ -110,13 +123,8 @@ class TicTacToeView(context: Context) : View(context) {
             )
         }
 
-        // 赢的那条线：把三格底色压亮 + 一条粗线，比只改棋子颜色清楚得多
+        // 赢的那条线：连一条粗线穿三子，比只改棋子颜色清楚得多
         g.winCells?.let { w ->
-            rect.set(
-                originX + (w[0] % 3) * cell - cell * 0.5f + cell * 0.5f,
-                originY + (w[0] / 3) * cell - cell * 0.5f + cell * 0.5f,
-                0f, 0f
-            )
             val a = w[0]
             val b = w[2]
             linePaint.color = WIN_LINE

@@ -7,6 +7,7 @@ import com.qr2017.game.tictactoe.TicTacToe
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,16 +40,86 @@ class NewFourGamesTest {
         }
     }
 
+    /**
+     * 60 手兜底判和。
+     *
+     * ⚠ 这条棋谱是**机器搜出来的**（双方都避开直接连三），不能用脑子编 ——
+     * 手写序列几乎必然在中途就成线，测试会变成「永远等不到判和」。
+     */
     @Test
-    fun `井字棋下满没连成是和棋`() {
+    fun `井字棋六十手内没连成是和棋`() {
         val g = TicTacToe()
-        // X O X / X O O / O X X —— 一条都没连成
-        val seq = listOf(0, 1, 2, 4, 3, 5, 7, 6, 8)
-        for (i in seq) {
-            assertTrue("第 $i 手应能落", g.place(i / 3, i % 3))
+        val seq = listOf(
+            6, 7, 0, 4, 8, 3, 2, 6, 7, 5, 4, 0, 3, 2, 6, 7, 8, 4, 0, 5,
+            1, 6, 7, 3, 2, 8, 4, 1, 0, 7, 5, 3, 8, 6, 1, 2, 0, 7, 5, 8,
+            3, 1, 6, 2, 7, 4, 0, 8, 1, 3, 5, 7, 4, 0, 2, 8, 3, 1, 6, 7
+        )
+        for ((k, i) in seq.withIndex()) {
+            assertTrue("第 ${k + 1} 手（格 $i）应能落", g.place(i / 3, i % 3))
+            if (g.winner != 0) {
+                throw AssertionError("第 ${k + 1} 手就成线了，棋谱不该这样")
+            }
         }
-        assertTrue("九格下满", g.draw)
+        assertEquals("应走满 60 手", 60, g.moves)
+        assertTrue("应判和", g.draw)
         assertEquals("没人赢", 0, g.winner)
+        assertEquals("X 三子", 3, g.countOf(TicTacToe.X))
+        assertEquals("O 三子", 3, g.countOf(TicTacToe.O))
+    }
+
+    /**
+     * 每方最多 3 颗子：落第 4 颗时，自己**最早**那颗必须消失。
+     *
+     * 这条是本次改规则的核心 —— 旧版九格下满必和、永远赢不了，
+     * 就是因为它不允许「子离场」。
+     */
+    @Test
+    fun `井字棋第四子会挤掉自己最早那颗`() {
+        val g = TicTacToe()
+        g.place(0, 0)   // X 落 0
+        g.place(1, 0)   // O 落 3
+        g.place(0, 1)   // X 落 1
+        g.place(1, 1)   // O 落 4
+        g.place(1, 2)   // X 落 5
+        g.place(2, 2)   // O 落 8
+        assertEquals("X 已有三子", 3, g.countOf(TicTacToe.X))
+
+        assertTrue("第四子应能落", g.place(2, 0))       // X 落 6
+        assertEquals("被挤掉的应是 X 最早的 0", 0, g.vanished)
+        assertEquals("0 格必须空", TicTacToe.EMPTY, g.board[0])
+        assertEquals("盘上仍只有三子", 3, g.countOf(TicTacToe.X))
+        assertEquals("新子落在 6", TicTacToe.X, g.board[6])
+        assertEquals("1 和 5 都还在", TicTacToe.X, g.board[1])
+        assertEquals("1 和 5 都还在", TicTacToe.X, g.board[5])
+        assertEquals("这手没连成", 0, g.winner)
+    }
+
+    /**
+     * 顺序硬规则：**先挤掉最早的子，再判胜**。
+     *
+     * 构造让两种顺序给出不同答案：
+     * X 盘上是 0、1、5（队列 [0,1,5]），再落 2 ——
+     *   · 先挤后判：0 离场，剩 1、2、5，没连成；
+     *   · 先判后挤：会看到 0、1、2 连成一条，误判 X 赢。
+     *
+     * 实测这条顺序差着 4 手杀距（先判后挤是先手 9 手杀，先挤后判是 13 手），
+     * 写反了不会崩，只会让先手更强 —— 所以必须显式钉住。
+     */
+    @Test
+    fun `井字棋先挤后判-被挤的子不参与判胜`() {
+        val g = TicTacToe()
+        g.place(0, 0)   // X 落 0
+        g.place(1, 0)   // O 落 3
+        g.place(0, 1)   // X 落 1
+        g.place(1, 1)   // O 落 4
+        g.place(1, 2)   // X 落 5
+        g.place(2, 2)   // O 落 8
+
+        assertTrue("第四子应能落", g.place(0, 2))       // X 落 2，挤掉 0
+        assertEquals("0 必须先离场", 0, g.vanished)
+        assertEquals("0 已离场，就不该判赢", 0, g.winner)
+        assertFalse("也不该终局", g.isOver)
+        assertNull("没有赢线", g.winCells)
     }
 
     @Test
@@ -60,32 +131,40 @@ class NewFourGamesTest {
     }
 
     /**
-     * 困难档**永不输**：把它当成完美棋手，跑一局"玩家随便下"的对抗。
+     * 困难档**算得完**：当它执先手时，随机玩家一局都赢不了。
      *
-     * 这里不是测它能不能赢，而是测**在最坏情况下也不会输** ——
-     * 那才是"穷举最优"的可证伪形式。玩家随机走 200 局，AI 一次都不能输。
+     * 为什么把「不输」改成「执先手必胜」：
+     * 这套规则下**先手必胜**（杀距 13 手，两个独立算法互验过）。
+     * 所以「AI 执后手也不输」在数学上做不到 —— 玩家走对了就该赢。
+     * 能站得住脚的断言是：AI 执先（X）时对随机对手**全胜**。
+     *
+     * 这个测试同时兜住三件事：①求解表建得出来；②查表选点合法；
+     * ③AI 真能抓住随机玩家的每一个错。
      */
     @Test
-    fun `井字棋困难档不会被随机玩家击败`() {
+    fun `井字棋困难档执先手必胜`() {
+        assertTrue("求解表应能建起来", com.qr2017.game.tictactoe.TicTacToeTable.ready())
+        assertEquals("空盘先手应为必胜", 1, com.qr2017.game.tictactoe.TicTacToeTable.valueOfEmptyBoard())
+
         val rng = kotlin.random.Random(20261205)
-        repeat(200) {
+        repeat(30) { round ->
             val g = TicTacToe(rng)
             var guard = 0
-            while (!g.isOver && guard < 12) {
+            while (!g.isOver && guard < 60) {
                 guard++
                 if (g.turn == TicTacToe.X) {
-                    // 玩家（X）随机下
+                    val m = g.aiMove(2, TicTacToe.X)
+                    assertTrue("AI 选点必须合法（第 $round 局）", m in 0 until 9)
+                    g.place(m / 3, m % 3)
+                } else {
+                    // 玩家（O）随便下
                     val empty = (0 until 9).filter { g.board[it] == TicTacToe.EMPTY }
                     if (empty.isEmpty()) break
                     val i = empty[rng.nextInt(empty.size)]
                     g.place(i / 3, i % 3)
-                } else {
-                    val m = g.aiMove(2, TicTacToe.O)
-                    if (m < 0) break
-                    g.place(m / 3, m % 3)
                 }
             }
-            assertTrue("困难档输给了随机玩家（第 $it 局）", g.winner != TicTacToe.X)
+            assertEquals("AI 执先手应赢下每一局（第 $round 局）", TicTacToe.X, g.winner)
         }
     }
 
@@ -125,10 +204,24 @@ class NewFourGamesTest {
     }
 
     @Test
-    fun `井字棋读档拒绝子数不合法`() {
+    fun `井字棋读档拒绝不合法局面`() {
         val g = TicTacToe()
-        // X 有 3 个、O 有 0 个 —— 不可能的局面
-        assertFalse(g.deserialize("2|0|0|3|111000000"))
+        // 段数不对（旧格式）
+        assertFalse("段数不对要拒绝", g.deserialize("2|0|0|3|111000000"))
+        // 盘上 X 有 3 颗，但 px 说只落过 1 手 —— 不可能
+        assertFalse(
+            "子数与落子数对不上要拒绝",
+            g.deserialize("2|0|0|3|1|2|012|345|112112000")
+        )
+        // 轮次与手数奇偶不符：走 3 手该轮到 O(2)
+        assertFalse(
+            "轮次奇偶不对要拒绝",
+            g.deserialize("1|0|0|3|2|1|01.|3..|112112000")
+        )
+        // 正常局面要能读
+        val ok = TicTacToe()
+        ok.place(0, 0); ok.place(1, 1)
+        assertTrue("合法的要能读", TicTacToe().deserialize(ok.serialize()))
     }
 
     // ---------------------------------------------------------------- 六角棋
