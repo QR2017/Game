@@ -106,7 +106,7 @@ class GuessNumberActivity : ThemedActivity() {
         }
         input = EditText(this).apply {
             setTextColor(Palette.p("#F2F1F5"))
-            setHintTextColor(Palette.p("#9A98A6"))
+            setHintTextColor(Palette.p("#A8A6B4"))
             textSize = 20f
             typeface = Typeface.MONOSPACE
             inputType = InputType.TYPE_CLASS_NUMBER
@@ -144,7 +144,7 @@ class GuessNumberActivity : ThemedActivity() {
         // 颜色也从 #6E6C7A 提到 #9A98A6：前者在这个深底上只有 3.54:1，小字看不清。
         root.addView(TextView(this).apply {
             text = "A＝数字和位置都对 · B＝数字对但位置不对"
-            setTextColor(Palette.p("#9A98A6"))
+            setTextColor(Palette.p("#A8A6B4"))
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(6))
@@ -225,7 +225,7 @@ class GuessNumberActivity : ThemedActivity() {
         if (game.guesses.isEmpty()) {
             historyBox.addView(TextView(this).apply {
                 text = "还没有猜过"
-                setTextColor(Palette.p("#9A98A6"))
+                setTextColor(Palette.p("#A8A6B4"))
                 textSize = 13f
                 gravity = Gravity.CENTER
                 setPadding(0, dp(18), 0, 0)
@@ -236,7 +236,7 @@ class GuessNumberActivity : ThemedActivity() {
             val win = g.a == game.digits
             historyBox.addView(TextView(this).apply {
                 text = "${i + 1}.  ${g.text}      ${g.a}A ${g.b}B"
-                setTextColor(Palette.p(if (win) "#4CAF50" else "#F2F1F5"))
+                setTextColor(Palette.p(if (win) "#5CBD5F" else "#F2F1F5"))
                 textSize = 16f
                 typeface = Typeface.MONOSPACE
                 setPadding(dp(8), dp(7), dp(8), dp(7))
@@ -345,7 +345,7 @@ class GuessNumberActivity : ThemedActivity() {
 
     private fun textBtn(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
-        setTextColor(Palette.p("#9A98A6"))
+        setTextColor(Palette.p("#A8A6B4"))
         textSize = 14f
         setPadding(dp(8), dp(6), dp(8), dp(6))
         isClickable = true
