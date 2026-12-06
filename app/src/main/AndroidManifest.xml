@@ -292,7 +292,8 @@
             android:label="@string/game_futoshiki" />
         <activity
             android:name=".guessnumber.GuessNumberActivity"
-            android:label="@string/game_guessnumber" />
+            android:label="@string/game_guessnumber"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".whackamole.WhackAMoleActivity"
             android:label="@string/game_whackamole" />

@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -44,6 +45,7 @@ class GuessNumberActivity : ThemedActivity() {
     private lateinit var game: GuessNumber
     private lateinit var input: EditText
     private lateinit var historyBox: LinearLayout
+    private lateinit var scroll: ScrollView
     private lateinit var tvCount: TextView
     private lateinit var tvBest: TextView
     private val chips = ArrayList<TextView>()
@@ -104,7 +106,7 @@ class GuessNumberActivity : ThemedActivity() {
         }
         input = EditText(this).apply {
             setTextColor(Palette.p("#F2F1F5"))
-            setHintTextColor(Palette.p("#6E6C7A"))
+            setHintTextColor(Palette.p("#9A98A6"))
             textSize = 20f
             typeface = Typeface.MONOSPACE
             inputType = InputType.TYPE_CLASS_NUMBER
@@ -133,20 +135,31 @@ class GuessNumberActivity : ThemedActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(6), 0, 0)
         }
-        val scroll = ScrollView(this).apply { addView(historyBox) }
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-
+        // 这行提示必须放在**可滚动区之外、输入框下方**（2026-12-06 用户报「下面的提示根本看不见」）。
+        //
+        // 原来它挂在整页最底部：键盘一弹出，LinearLayout 先把固定高度的子 view 依次摆完，
+        // 唯一能伸缩的历史区被压到极小，最后那个固定高度的提示就被挤出窗口 —— 而猜数字时
+        // 键盘几乎常开，等于这行字从来没被看见过。放这里之后，被压缩的只有历史区。
+        //
+        // 颜色也从 #6E6C7A 提到 #9A98A6：前者在这个深底上只有 3.54:1，小字看不清。
         root.addView(TextView(this).apply {
             text = "A＝数字和位置都对 · B＝数字对但位置不对"
-            setTextColor(Palette.p("#6E6C7A"))
-            textSize = 12f
+            setTextColor(Palette.p("#9A98A6"))
+            textSize = 13f
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, 0, 0, dp(6))
         })
 
+        scroll = ScrollView(this).apply { addView(historyBox) }
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // 键盘弹出时不再加导航栏留白：键盘已经挡住了那片区域，
+        // 再叠一层 padding 会把「A/B 说明」这一行往中间顶。
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(dp(14), dp(12) + bars.top, dp(14), dp(14) + bars.bottom)
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val bottomInset = if (ime.bottom > 0) 0 else bars.bottom
+            v.setPadding(dp(14), dp(12) + bars.top, dp(14), dp(14) + bottomInset)
             insets
         }
         setContentView(root)
@@ -212,7 +225,7 @@ class GuessNumberActivity : ThemedActivity() {
         if (game.guesses.isEmpty()) {
             historyBox.addView(TextView(this).apply {
                 text = "还没有猜过"
-                setTextColor(Palette.p("#6E6C7A"))
+                setTextColor(Palette.p("#9A98A6"))
                 textSize = 13f
                 gravity = Gravity.CENTER
                 setPadding(0, dp(18), 0, 0)
@@ -233,6 +246,9 @@ class GuessNumberActivity : ThemedActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(5) })
         }
+        // 新猜的一行在最下面，滚动区又常常只剩几条的高度 —— 不自动滚到底，
+        // 玩家会以为「按了猜没反应」。
+        if (::scroll.isInitialized) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun submit() {
