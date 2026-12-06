@@ -77,6 +77,7 @@ class SlitherlinkActivity : ThemedActivity() {
         head.addView(tvMoves, weight(true))
         head.addView(textBtn("悔棋") { undo() })
         head.addView(textBtn("清空") { confirmClear() })
+        head.addView(textBtn("换题") { confirmNew() })
         head.addView(textBtn("?") { Rules.show(this, GAME_ID) })
         root.addView(head)
 
@@ -260,6 +261,20 @@ class SlitherlinkActivity : ThemedActivity() {
             .setCancelable(false)
             .setNegativeButton("退出") { _, _ -> finish() }
             .setPositiveButton("下一题") { _, _ -> nextPuzzle() }
+            .show()
+    }
+
+    /** 换一道新题。已经下过手就先问一句。 */
+    private fun confirmNew() {
+        if (game.moves == 0) {
+            nextPuzzle()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("换一道题？")
+            .setMessage("当前这局的 ${game.moves} 步会清空。")
+            .setNegativeButton("再想想", null)
+            .setPositiveButton("换题") { _, _ -> nextPuzzle() }
             .show()
     }
 

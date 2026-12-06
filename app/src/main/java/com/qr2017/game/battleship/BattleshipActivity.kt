@@ -73,6 +73,7 @@ class BattleshipActivity : ThemedActivity() {
         head.addView(textBtn("提示") { doHint() })
         head.addView(textBtn("撤销") { doUndo() })
         head.addView(textBtn("清空") { game.clearAll(); refresh() })
+        head.addView(textBtn("重开") { confirmNew() })
         head.addView(textBtn("?") { com.qr2017.game.core.Rules.show(this, GAME_ID) })
         root.addView(head)
 
@@ -151,6 +152,20 @@ class BattleshipActivity : ThemedActivity() {
             }
         }
         newGame()
+    }
+
+    /** 换一道新题。已经下过手就先问一句。 */
+    private fun confirmNew() {
+        if (game.moves == 0) {
+            newGame()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("换一道题？")
+            .setMessage("当前这局的 ${game.moves} 步会清空。")
+            .setNegativeButton("再想想", null)
+            .setPositiveButton("重开") { _, _ -> newGame() }
+            .show()
     }
 
     private fun newGame() {

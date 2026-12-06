@@ -103,6 +103,7 @@ class GoActivity : ThemedActivity() {
         head.addView(tvStatus, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(textBtn("虚手") { doPass() })
         head.addView(textBtn("认输") { confirmResign() })
+        head.addView(textBtn("重开") { confirmNew() })
         head.addView(textBtn("?") { com.qr2017.game.core.Rules.show(this, GAME_ID) })
         root.addView(head)
 
@@ -231,6 +232,25 @@ class GoActivity : ThemedActivity() {
             refreshLabels()
             maybeAiTurn()
         } else newGame()
+    }
+
+    /**
+     * 重开一局。
+     *
+     * 「认输」也能走到新局，但那条路要先判自己输 —— 想中途换个开局不该被迫认输。
+     * 已经落过子就先问一句。
+     */
+    private fun confirmNew() {
+        if (game.moves == 0) {
+            newGame()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("重开一局？")
+            .setMessage("当前这局的 ${game.moves} 手会清空。")
+            .setNegativeButton("再想想", null)
+            .setPositiveButton("重开") { _, _ -> newGame() }
+            .show()
     }
 
     private fun newGame() {

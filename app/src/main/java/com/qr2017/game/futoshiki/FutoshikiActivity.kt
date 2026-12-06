@@ -71,6 +71,7 @@ class FutoshikiActivity : ThemedActivity() {
         head.addView(tvMoves, weight(true))
         head.addView(textBtn("撤销") { doUndo() })
         head.addView(textBtn("清空") { game.clearAll(); refresh() })
+        head.addView(textBtn("换题") { confirmNew() })
         head.addView(textBtn("?") { com.qr2017.game.core.Rules.show(this, GAME_ID) })
         root.addView(head)
 
@@ -149,6 +150,23 @@ class FutoshikiActivity : ThemedActivity() {
             }
         }
         newGame()
+    }
+
+    /**
+     * 换一道新题。已经下过手就先问一句 ——
+     * 「清空」是清掉填的数字、题还是这道；「换题」是整道换掉，两者别混。
+     */
+    private fun confirmNew() {
+        if (game.moves == 0) {
+            newGame()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("换一道题？")
+            .setMessage("当前这局的 ${game.moves} 步会清空。")
+            .setNegativeButton("再想想", null)
+            .setPositiveButton("换题") { _, _ -> newGame() }
+            .show()
     }
 
     private fun newGame() {
