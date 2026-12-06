@@ -2,6 +2,7 @@ package com.qr2017.game.army
 
 import com.qr2017.game.core.Palette
 import com.qr2017.game.core.ThemedActivity
+import com.qr2017.game.core.WrapRow
 
 import android.content.Context
 import android.graphics.Typeface
@@ -11,7 +12,6 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -56,8 +56,7 @@ class ArmyActivity : ThemedActivity() {
     private lateinit var tvBest: TextView
     private lateinit var tvHint: TextView
     private lateinit var actionBtn: TextView
-    private lateinit var setupRow: LinearLayout
-    private lateinit var setupScroll: HorizontalScrollView
+    private lateinit var setupRow: WrapRow
     private val chips = ArrayList<TextView>()
     private val firstChips = ArrayList<TextView>()
     private lateinit var firstRow: LinearLayout
@@ -167,16 +166,23 @@ class ArmyActivity : ThemedActivity() {
         )
 
         // 布阵抽屉：摆子时显示"手上还剩什么"
-        setupScroll = HorizontalScrollView(this).apply {
+        //
+        // 原来是 HorizontalScrollView + 一排，12 个兵种横向滚 —— 竖屏要滑，
+        // 横屏被挤进只有 42% 宽的左栏只能露一截，而下面明明有空。
+        // 改成自动换行：全部选项一眼看得到。
+        setupRow = WrapRow(this).apply {
             visibility = android.view.View.GONE
+            gapX = dp(6)
+            gapY = dp(6)
             setPadding(dp(10), dp(4), dp(10), dp(4))
         }
-        setupRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        setupScroll.addView(setupRow)
-        root.addView(setupScroll)
+        root.addView(
+            setupRow,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
 
         actionBtn = TextView(this).apply {
             gravity = Gravity.CENTER
@@ -296,7 +302,7 @@ class ArmyActivity : ThemedActivity() {
     /** 重建布阵抽屉：手上还剩哪些子。 */
     private fun refreshSetup() {
         val inSetup = game.inSetup && !twoPlayer
-        setupScroll.visibility = if (inSetup) android.view.View.VISIBLE else android.view.View.GONE
+        setupRow.visibility = if (inSetup) android.view.View.VISIBLE else android.view.View.GONE
         actionBtn.visibility = if (inSetup) android.view.View.VISIBLE else android.view.View.GONE
         if (!inSetup) return
 
@@ -330,9 +336,9 @@ class ArmyActivity : ThemedActivity() {
                 }
             }
             setupRow.addView(
-                tv, LinearLayout.LayoutParams(
+                tv, ViewGroup.MarginLayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { rightMargin = dp(6) }
+                )
             )
         }
 
