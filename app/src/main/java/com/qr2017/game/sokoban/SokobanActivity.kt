@@ -18,6 +18,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.core.Fx
 import com.qr2017.game.core.Prefs
+import com.qr2017.game.core.HintRunner
 
 /**
  * 推箱子。
@@ -45,6 +46,12 @@ class SokobanActivity : ThemedActivity() {
     private var roundAt = System.currentTimeMillis()
     /** 死局提示只弹一次，否则每走一步都弹。 */
     private var deadlockWarned = false
+    private lateinit var tvHint: TextView
+    private lateinit var tvHintBtn: TextView
+    private var hintOn = false
+    private var hintsUsed = 0
+    /** 提示要后台算（BFS 最多几十万状态），走共享调度器，单线程排队 + 结果代号。 */
+    private val hintRunner = HintRunner<SokobanSolver.Step>("sokoban-hint")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,6 +88,43 @@ class SokobanActivity : ThemedActivity() {
         nav.addView(navBtn("撤销") { undo() }, weightWithGap())
         nav.addView(navBtn("下一关 ›") { switchLevel(1) }, weightWithGap())
         root.addView(nav)
+
+        // ---------- 提示 ----------
+        //
+        // 放在导航下面、棋盘上面：提示文字要挨着棋盘看，
+        // 塞在顶栏会被「步数 / 重来 / 关卡」挤掉。
+        val hintRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(6))
+        }
+        tvHint = TextView(this).apply {
+            setTextColor(Palette.p("#00C2D1"))
+            textSize = 13f
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        hintRow.addView(tvHint, weight())
+        tvHintBtn = TextView(this).apply {
+            text = "提示"
+            setTextColor(Palette.p("#EDC22E"))
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            isClickable = true
+            setOnClickListener {
+                if (hintOn) {
+                    hintOn = false
+                    text = "提示"
+                    clearHint()
+                } else {
+                    hintOn = true
+                    text = "收起"
+                    computeHint()
+                }
+            }
+        }
+        hintRow.addView(tvHintBtn)
+        root.addView(hintRow)
 
         // ---------- 棋盘 ----------
         view = SokobanView(this)
@@ -122,6 +166,8 @@ class SokobanActivity : ThemedActivity() {
     override fun onDestroy() {
         super.onDestroy()
         fx.release()
+        // 线程里捕获了 this，不关就泄漏 Activity
+        hintRunner.shutdown()
     }
 
     override fun onPause() {
@@ -140,12 +186,15 @@ class SokobanActivity : ThemedActivity() {
         deadlockWarned = false
         tvMoves.text = "步数 ${game.moves}"
         view.invalidate()
+        if (hintOn) computeHint() else clearHint()
     }
 
     // ---------- 逻辑 ----------
 
     private fun onStep() {
         tvMoves.text = "步数 ${game.moves}"
+        // 提示开着就跟着重算：上一步走完，上一条提示就过期了
+        if (hintOn) computeHint() else clearHint()
         // 箱子进目标点给个正反馈，别等全推完才有回应
         if (game.boxesOnGoal() > 0) fx.buzz(10)
 
@@ -170,7 +219,11 @@ class SokobanActivity : ThemedActivity() {
         sp.edit().remove("board_$levelIndex").apply()
 
         // 每关一个榜：第 1 关 10 步和第 12 关 19 步不是一回事
-        val rank = if (game.moves > 0)
+        // **用了提示就不上排行榜**：这个榜比的是「自己想出来要几步」，
+        // 跟着提示一条条走出来的步数混进去，榜就没有意义了。
+        // 不是惩罚，是分清「你推出来的」和「提示带你推出来的」。
+        val clean = hintsUsed == 0
+        val rank = if (game.moves > 0 && clean)
             prefs.addRecord(
                 "$GAME_ID/$levelIndex", game.moves, roundAt, lowerIsBetter = true
             ) else 0
@@ -178,7 +231,11 @@ class SokobanActivity : ThemedActivity() {
         val isLast = levelIndex >= SokobanLevels.total - 1
         val msg = buildString {
             append("用了 ${game.moves} 步")
-            if (rank == 1) append("\n新纪录！") else if (rank > 0) append("\n第 $rank 名")
+            when {
+                !clean -> append("\n（用过 ${hintsUsed} 次提示，这局不计成绩）")
+                rank == 1 -> append("\n新纪录！")
+                rank > 0 -> append("\n第 $rank 名")
+            }
         }
         AlertDialog.Builder(this)
             .setTitle("通关")
@@ -222,6 +279,13 @@ class SokobanActivity : ThemedActivity() {
     private fun loadLevel() {
         solved = false
         deadlockWarned = false
+        // 换关/重来都是另一局，提示状态归零 ——
+        // 否则上一关的 hintsUsed 会带过来，没用提示也不计成绩
+        hintOn = false
+        hintsUsed = 0
+        hintRunner.invalidate()
+        clearHint()
+        if (::tvHintBtn.isInitialized) tvHintBtn.text = "提示"
         roundAt = System.currentTimeMillis()
         val lv = SokobanLevels.of(levelIndex)
         game = Sokoban(lv.map)
@@ -240,6 +304,52 @@ class SokobanActivity : ThemedActivity() {
         val best = prefs.best("$GAME_ID/$levelIndex", lowerIsBetter = true)
         val bestText = if (best == Int.MAX_VALUE || best <= 0) "—" else "$best"
         tvLevel.text = "${lv.name} · 最好 $bestText"
+    }
+
+    // ---------- 提示 ----------
+
+    /** 只清图形和文案，不做判断（0.2.39 华容道踩过「先置 false 再清，文字残留」）。 */
+    private fun clearHint() {
+        view.hintDir = -1
+        view.hintPush = false
+        view.invalidate()
+        if (::tvHint.isInitialized) tvHint.text = ""
+    }
+
+    /**
+     * 后台算下一步。
+     *
+     * **快照必须在主线程拍**：`snapshot()` 会读 `boxes`（可变 HashSet），
+     * 后台线程边遍历边被玩家改就会抛并发修改异常。
+     */
+    private fun computeHint() {
+        if (solved) { clearHint(); return }
+
+        val snap = game.snapshot()
+        tvHint.text = "算着呢…"
+        view.hintDir = -1
+        view.invalidate()
+
+        hintRunner.request({ SokobanSolver.nextStep(snap) }) { step ->
+            if (!hintOn || solved) { clearHint(); return@request }
+            if (step == null) {
+                clearHint()
+                // 三种「算不出来」要说清是哪一种，否则玩家以为提示坏了
+                tvHint.text = if (game.isSolved()) {
+                    "已经通了"
+                } else if (game.isDeadlocked()) {
+                    "推死了，重来一关吧"
+                } else {
+                    "这步想不出来，试试撤销几步"
+                }
+            } else {
+                hintsUsed++
+                view.hintDir = step.dir
+                view.hintPush = step.pushing
+                view.invalidate()
+                tvHint.text = step.text
+            }
+        }
     }
 
     // ---------- 小控件 ----------

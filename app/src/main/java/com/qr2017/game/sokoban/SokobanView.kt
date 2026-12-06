@@ -32,9 +32,31 @@ class SokobanView(context: Context) : View(context) {
     /** 某一关通关。 */
     var onSolved: (() -> Unit)? = null
 
+    /**
+     * 提示的方向（[SokobanSolver.UP] 等）；-1 表示没有提示。
+     *
+     * 推箱子只提示**下一步**，不画整条路线 —— 画出全路线，
+     * 玩家只要照着划就行，那就不是解题了。
+     */
+    var hintDir: Int = -1
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
+
+    /** 提示那一步会不会推动箱子。推和走画法要能分开：推是重点，走只是铺垫。 */
+    var hintPush: Boolean = false
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rect = RectF()
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     private var cell = 0f
     private var originX = 0f
@@ -122,6 +144,53 @@ class SokobanView(context: Context) : View(context) {
                 }
             }
         }
+
+        drawHint(canvas)
+    }
+
+    /**
+     * 画提示箭头。
+     *
+     * 画在**玩家所在格**上，指尖指向要走的那个方向：
+     *   - 走一步（不推箱子）用细线 + 淡色，是铺垫；
+     *   - 推一步用粗线 + 亮色，那才是真正要紧的一步。
+     *
+     * 分别画法不是为了好看 —— 推箱子最怕的就是「该推的时候在走」，
+     * 玩家看提示第一眼就要知道这步是不是在推箱子。
+     */
+    private fun drawHint(canvas: Canvas) {
+        val g = game ?: return
+        val d = hintDir
+        if (d !in 0..3) return
+        val pi = g.player
+        if (pi !in 0 until g.rows * g.cols) return
+
+        val cx = originX + (pi % g.cols + 0.5f) * cell
+        val cy = originY + (pi / g.cols + 0.5f) * cell
+        val dx = when (d) { SokobanSolver.LEFT -> -1f; SokobanSolver.RIGHT -> 1f; else -> 0f }
+        val dy = when (d) { SokobanSolver.UP -> -1f; SokobanSolver.DOWN -> 1f; else -> 0f }
+
+        val len = cell * 0.42f
+        val tipX = cx + dx * len
+        val tipY = cy + dy * len
+
+        line.color = if (hintPush) HINT_PUSH else HINT_WALK
+        line.strokeWidth = if (hintPush) cell * 0.14f else cell * 0.07f
+        line.strokeCap = Paint.Cap.ROUND
+        canvas.drawLine(cx, cy, tipX, tipY, line)
+
+        // 箭尖：沿方向两侧各张 45°
+        val head = if (hintPush) cell * 0.26f else cell * 0.18f
+        val path = android.graphics.Path()
+        path.moveTo(tipX, tipY)
+        // 垂直于方向的单位向量
+        val px = -dy
+        val py = dx
+        path.lineTo(tipX - dx * head + px * head * 0.6f, tipY - dy * head + py * head * 0.6f)
+        path.lineTo(tipX - dx * head - px * head * 0.6f, tipY - dy * head - py * head * 0.6f)
+        path.close()
+        fill.color = if (hintPush) HINT_PUSH else HINT_WALK
+        canvas.drawPath(path, fill)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -169,5 +238,11 @@ class SokobanView(context: Context) : View(context) {
         val BOX_DONE: Int get() = Palette.i(0xFF4CAF50.toInt())
         const val BOX_LINE = 0x55000000
         val PLAYER: Int get() = Palette.i(0xFF7EC8E3.toInt())
+
+        /** 提示：这一步会推箱子 —— 青，同 0.2.39 华容道（浅色版已在 Palette.LIGHT 登记）。 */
+        val HINT_PUSH: Int get() = Palette.p("#00C2D1")
+
+        /** 提示：只是走过去（铺垫步），用橙提示「先站好位置」。 */
+        val HINT_WALK: Int get() = Palette.p("#FF8C1A")
     }
 }

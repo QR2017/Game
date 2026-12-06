@@ -20,6 +20,15 @@ package com.qr2017.game.skyscraper
 class Skyscraper(val n: Int, seed: Int) {
 
     companion object {
+        /**
+         * 提示搜索的节点预算。
+         *
+         * 拉丁方回溯虽然剪枝很凶，但**玩家填错一个数字**就可能让整棵树变成
+         * 「搜到穷尽也找不到解」。没有上限就是无限等，提示线程卡死，
+         * 玩家看到的「算着呢…」永不消失。宁可说「搜不动」，不能卡住。
+         */
+        const val HINT_BUDGET = 1_000_000
+
         const val EMPTY = 0
     }
 
@@ -317,6 +326,118 @@ class Skyscraper(val n: Int, seed: Int) {
 
     /** 悬停提示：返回一个空格的下标（按行优先），没有就 -1。 */
     fun firstEmpty(): Int = grid.indexOfFirst { it == EMPTY }
+
+    // ---------- 提示 ----------
+
+    /** 一条提示：把 [idx] 填成 [value]。 */
+    class Hint(val idx: Int, val value: Int)
+
+    /**
+     * 算出「下一步填什么」。**从玩家当前盘面往后搜**，不照抄 [solution]。
+     *
+     * 线索只约束「四条边看过去的可见数」，满足它的拉丁方通常不止一个，
+     * 玩家完全可能正走在另一条合法解上。照抄出题器那组会让他越填越错。
+     *
+     * @return null 表示这局已经废了：盘面已违反拉丁方/线索，或往后填不出完整解。
+     */
+    /**
+     * 上一次 [hint] 是否因为**预算耗尽**而放弃。
+     * 界面要靠它区分「这局走不通」和「这局太难搜」。
+     */
+    var hintGaveUp = false
+        private set
+
+    fun hint(): Hint? {
+        hintGaveUp = false
+        if (isWon()) return null
+        if (badClues().isNotEmpty()) return null
+        // 拉丁方重复也算废：badClues 只看线索，重复得单独查
+        if (hasLatinConflict()) return null
+
+        val work = grid.copyOf()
+        if (!fill(work, 0, intArrayOf(HINT_BUDGET))) {
+            hintGaveUp = true
+            return null
+        }
+        for (i in grid.indices) if (grid[i] != work[i]) return Hint(i, work[i])
+        return null
+    }
+
+    /** 同行同列有没有重复的数字（只看已填的）。 */
+    fun hasLatinConflict(): Boolean {
+        for (r in 0 until n) {
+            val seen = HashSet<Int>()
+            for (c in 0 until n) {
+                val v = grid[r * n + c]
+                if (v != EMPTY && !seen.add(v)) return true
+            }
+        }
+        for (c in 0 until n) {
+            val seen = HashSet<Int>()
+            for (r in 0 until n) {
+                val v = grid[r * n + c]
+                if (v != EMPTY && !seen.add(v)) return true
+            }
+        }
+        return false
+    }
+
+    private fun fill(a: IntArray, from: Int, budget: IntArray): Boolean {
+        if (--budget[0] < 0) return false
+        var idx = from
+        while (idx < n * n && a[idx] != EMPTY) idx++
+        if (idx == n * n) return true
+
+        val r = idx / n
+        val c = idx % n
+        for (v in 1..n) {
+            var clash = false
+            for (k in 0 until n) {
+                if (a[r * n + k] == v || a[k * n + c] == v) {
+                    clash = true
+                    break
+                }
+            }
+            if (clash) continue
+            a[idx] = v
+            // 这一格填完后，它所在的行/列可能刚好填满了 —— 那就立刻验线索。
+            // 只在填满时验是关键：半行算出来的可见数没有意义，提前验会误杀。
+            val rowFull = (0 until n).all { a[r * n + it] != EMPTY }
+            val colFull = (0 until n).all { a[it * n + c] != EMPTY }
+            val ok = (!rowFull || lineOk(a, r, true)) && (!colFull || lineOk(a, c, false))
+            if (ok && fill(a, idx + 1, budget)) return true
+            a[idx] = EMPTY
+        }
+        return false
+    }
+
+    /** 某一行/列的四个方向可见数是否都对得上线索。 */
+    private fun lineOk(a: IntArray, k: Int, row: Boolean): Boolean {
+        fun cells(): IntArray =
+            IntArray(n) { if (row) a[k * n + it] else a[it * n + k] }
+
+        val seq = cells()
+        var max = 0
+        var ltr = 0
+        for (v in seq) if (v > max) {
+            max = v
+            ltr++
+        }
+        max = 0
+        var rtl = 0
+        for (i in n - 1 downTo 0) {
+            val v = seq[i]
+            if (v > max) {
+                max = v
+                rtl++
+            }
+        }
+        return if (row) {
+            ltr == clues[2 * n + k] && rtl == clues[3 * n + k]
+        } else {
+            ltr == clues[k] && rtl == clues[n + k]
+        }
+    }
 
     // ---------- 存档 ----------
 

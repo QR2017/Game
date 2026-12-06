@@ -31,6 +31,18 @@ class KakuroView(ctx: Context) : View(ctx) {
 
     var onTap: ((Int) -> Unit)? = null
 
+    /**
+     * 提示高亮的格子下标；-1 表示没有提示。
+     *
+     * 只标**一个**格子，不标整条解法 —— 给全解等于替玩家玩了。
+     */
+    var hintIdx: Int = -1
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -41,6 +53,7 @@ class KakuroView(ctx: Context) : View(ctx) {
     private val clue = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val rect = RectF()
     private val path = Path()
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     private fun centeredY(p: Paint, cy: Float) = cy - (p.descent() + p.ascent()) / 2f
 
@@ -110,6 +123,18 @@ class KakuroView(ctx: Context) : View(ctx) {
                     // 必须再加一道亮描边把每格框出来 —— 否则玩家数不清是第几格。
                     stroke.color = CELL_EDGE
                     canvas.drawRect(rect, stroke)
+
+                // 提示环：画在格子上，颜色和「填错的红」明显不同，
+                // 免得玩家以为是报错。
+                if (i == hintIdx) {
+                    ring.color = HINT
+                    ring.strokeWidth = cell * 0.09f
+                    canvas.drawRoundRect(
+                        rect.left + ring.strokeWidth, rect.top + ring.strokeWidth,
+                        rect.right - ring.strokeWidth, rect.bottom - ring.strokeWidth,
+                        cell * 0.10f, cell * 0.10f, ring
+                    )
+                }
                     val v = g.grid[i]
                     if (v > 0) {
                         num.color = if (i in bad) BAD else NUM
@@ -155,5 +180,11 @@ class KakuroView(ctx: Context) : View(ctx) {
         val CLUE_H: Int get() = Palette.i(0xFF8FC7FF.toInt())
         val CLUE_V: Int get() = Palette.i(0xFFFFC46B.toInt())
         val BAD: Int get() = Palette.i(0xFFEF5350.toInt())
+        /**
+         * 提示环的颜色。沿用 0.2.39 华容道那一套青 `#00C2D1`——
+         * 它已经在 `Palette.LIGHT` 里登记过浅色版（`#00646D`），
+         * 不用再为浅色模式单独验一遍对比度。
+         */
+        val HINT: Int get() = Palette.i(0xFF00C2D1.toInt())
     }
 }

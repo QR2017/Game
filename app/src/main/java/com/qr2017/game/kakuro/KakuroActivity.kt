@@ -14,6 +14,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qr2017.game.Games
 import com.qr2017.game.core.Fx
+import com.qr2017.game.core.HintRunner
 import com.qr2017.game.core.Palette
 import com.qr2017.game.core.Prefs
 import com.qr2017.game.core.ThemedActivity
@@ -42,6 +43,11 @@ class KakuroActivity : ThemedActivity() {
     private lateinit var view: KakuroView
     private lateinit var tvMoves: TextView
     private lateinit var tvBest: TextView
+    private lateinit var tvHint: TextView
+    private lateinit var tvHintBtn: TextView
+    private var hintOn = false
+    private var hintsUsed = 0
+    private val hintRunner = HintRunner<Kakuro.Hint>("kakuro-hint")
     private val chips = ArrayList<TextView>()
 
     private val sp by lazy { getSharedPreferences("kakuro", Context.MODE_PRIVATE) }
@@ -94,6 +100,25 @@ class KakuroActivity : ThemedActivity() {
         }
         root.addView(tvBest)
 
+        // ---------- 提示 ----------
+        //
+        // 独立一行，不塞进顶部按钮列 —— 那一行已经有 返回/步数/撤销/清空/换题/? 六个，
+        // 窄屏再加一个会把「清空」「换题」挤成两个字。
+        val hintRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        tvHint = TextView(this).apply {
+            setTextColor(Palette.p("#00C2D1"))
+            textSize = 13f
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        hintRow.addView(tvHint, weight())
+        tvHintBtn = hintBtn()
+        hintRow.addView(tvHintBtn)
+        root.addView(hintRow)
+
         view = KakuroView(this)
         view.onTap = { i -> onTap(i) }
         root.addView(
@@ -123,6 +148,8 @@ class KakuroActivity : ThemedActivity() {
     override fun onDestroy() {
         super.onDestroy()
         if (::fx.isInitialized) fx.release()
+        // 线程里捕获了 this，不关掉就泄漏 Activity
+        hintRunner.shutdown()
     }
 
     override fun onPause() {
@@ -136,6 +163,12 @@ class KakuroActivity : ThemedActivity() {
     }
 
     private fun restoreOrNew() {
+        // 读档/换档都是「另一局」，提示状态必须归零，
+        // 否则上一局的 hintsUsed 会带进这一局，玩家明明没用提示却不计成绩。
+        hintOn = false
+        hintsUsed = 0
+        hintRunner.invalidate()
+        if (::tvHint.isInitialized) clearHint()
         val lv = levels[levelIndex]
         val saved = sp.getString("board_$levelIndex", null)
         if (saved != null) {
@@ -176,6 +209,11 @@ class KakuroActivity : ThemedActivity() {
         game = Kakuro(levels[levelIndex].cols, levels[levelIndex].rows, seed)
         sp.edit().remove("board_$levelIndex").apply()
         attach()
+        hintOn = false
+        hintsUsed = 0
+        hintRunner.invalidate()
+        clearHint()
+        if (::tvHintBtn.isInitialized) tvHintBtn.text = "提示"
     }
 
     private fun attach() {
@@ -196,6 +234,8 @@ class KakuroActivity : ThemedActivity() {
         game.cycle(i)
         fx.buzz(5)
         refresh()
+        // 提示开着就跟着重算：玩家动了一格，上一条提示就过期了
+        if (hintOn) computeHint() else clearHint()
         if (game.isWon()) onSolved()
     }
 
@@ -204,6 +244,7 @@ class KakuroActivity : ThemedActivity() {
         if (game.undo()) {
             fx.buzz(8)
             refresh()
+            if (hintOn) computeHint() else clearHint()
         }
     }
 
@@ -212,13 +253,23 @@ class KakuroActivity : ThemedActivity() {
         solved = true
         fx.beep(Fx.Kind.SCORE)
         sp.edit().remove("board_$levelIndex").apply()
-        val rank = prefs.addRecord(boardKey(), game.moves, roundAt, lowerIsBetter = true)
+        // **用了提示就不上排行榜**：这个榜比的是「自己想出来要几步」，
+        // 跟着提示填出来的成绩混进去，榜就没有意义了。
+        // 不是惩罚，是分清「你解出来的」和「提示带你解出来的」。
+        val clean = hintsUsed == 0
+        val rank =
+            if (clean) prefs.addRecord(boardKey(), game.moves, roundAt, lowerIsBetter = true) else 0
         refresh()
         AlertDialog.Builder(this)
             .setTitle("填完了")
             .setMessage(
                 "${levels[levelIndex].name} 用 ${game.moves} 步" +
-                    if (rank == 1) "（新纪录！）" else if (rank > 0) "（第 $rank 名）" else ""
+                    when {
+                        !clean -> "\n（用过 ${hintsUsed} 次提示，这局不计成绩）"
+                        rank == 1 -> "（新纪录！）"
+                        rank > 0 -> "（第 $rank 名）"
+                        else -> ""
+                    }
             )
             .setCancelable(false)
             .setNegativeButton("退出") { _, _ -> finish() }
@@ -235,6 +286,81 @@ class KakuroActivity : ThemedActivity() {
         sp.edit().putInt("level", i).apply()
         restoreOrNew()
         refreshChips()
+    }
+
+    // ---------- 提示 ----------
+
+    private fun hintBtn(): TextView = TextView(this).apply {
+        text = "提示"
+        setTextColor(Palette.p("#EDC22E"))
+        textSize = 14f
+        typeface = Typeface.DEFAULT_BOLD
+        setPadding(dp(12), dp(4), dp(12), dp(4))
+        isClickable = true
+        setOnClickListener {
+            if (hintOn) {
+                hintOn = false
+                text = "提示"
+                clearHint()
+            } else {
+                hintOn = true
+                text = "收起"
+                computeHint()
+            }
+        }
+    }
+
+    /**
+     * 只清**图形和文案**，不做判断。谁清谁知道该说什么。
+     *
+     * 第一版在 clear 里写死了「算不出来？」，结果成功算出提示时也被它先刷一次，
+     * 闪一帧错话（0.2.39 华容道已经踩过这个坑）。
+     */
+    private fun clearHint() {
+        view.hintIdx = -1
+        view.invalidate()
+        if (::tvHint.isInitialized) tvHint.text = ""
+    }
+
+    /**
+     * 后台算下一步。
+     *
+     * **必须先在主线程拍快照**：求解要跑几十万次递归，读的若是玩家正在改的
+     * 那个 grid，就是数据竞争。所以用 serialize/deserialize 复制一份同款模型。
+     */
+    private fun computeHint() {
+        if (solved) { clearHint(); return }
+
+        val ser = game.serialize()
+        val seed = ser.split('|').firstOrNull()?.toIntOrNull() ?: 0
+        val snap = Kakuro(game.cols, game.rows, seed)
+        if (!snap.deserialize(ser)) { clearHint(); return }
+
+        tvHint.text = "算着呢…"
+        view.hintIdx = -1
+        view.invalidate()
+
+        hintRunner.request({ snap.hint() }) { h ->
+            if (!hintOn || solved) { clearHint(); return@request }
+            if (h == null) {
+                clearHint()
+                tvHint.text = when {
+                    snap.isWon() -> "已经填完了"
+                    snap.badCells().isNotEmpty() || snap.overSums().isNotEmpty() ->
+                        "盘面有填错的地方，先清掉再问"
+                    // 数谜提示只给「逻辑必然」的格。没有必然格不代表走不通，
+                    // 只代表这一步要玩家自己推 —— 不能骗他说「填不下去了」。
+                    else -> "这一步看不出必然的数，自己推推看"
+                }
+            } else {
+                hintsUsed++
+                view.hintIdx = h.idx
+                view.invalidate()
+                val r = h.idx / game.cols + 1
+                val c = h.idx % game.cols + 1
+                tvHint.text = "第 $r 行第 $c 列填 ${h.value}"
+            }
+        }
     }
 
     private fun boardKey(): String = Games.key(GAME_ID, Games.KAKURO_BOARDS[levelIndex])

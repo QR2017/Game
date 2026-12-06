@@ -290,4 +290,24 @@ class Sokoban(level: Array<String>) {
         history.clear()
         return true
     }
+
+    // ---------- 求解与提示 ----------
+
+    /**
+     * 抓一份求解器要用的只读快照。
+     *
+     * 求解跑在后台线程上，而玩家可能同时在按方向键 ——
+     * 直接把 `this` 交给它就是数据竞争（`boxes` 是可变 HashSet，
+     * 边遍历边改会抛 `ConcurrentModificationException`）。
+     * 所以拷成不可变数组再交出去。
+     */
+    fun snapshot(): SokobanSolver.Board = SokobanSolver.Board(
+        rows = rows,
+        cols = cols,
+        walls = wall.copyOf(),
+        goals = goal.copyOf(),
+        // sorted() 而不是「toIntArray() + sort()」：IntArray.sort() 是 Kotlin 1.4 才有的
+        boxes = boxes.sorted().toIntArray(),
+        player = player
+    )
 }

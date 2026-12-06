@@ -36,6 +36,28 @@ class SlitherlinkView(ctx: Context) : View(ctx) {
 
     var interactive = true
 
+    /**
+     * 提示要标的边下标；-1 表示没有提示。
+     *
+     * 数回的答案**唯一**（出题器每题都验过唯一解），所以可以直接拿答案对照。
+     * 但对照出来有两种结果，画法必须不一样：
+     * 「这条该画」和「这条你画错了」，玩家看到的第一眼就得能分开。
+     */
+    var hintEdge: Int = -1
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
+
+    /** 提示是「画错了」（true）还是「该画这条」（false）。 */
+    var hintWrong: Boolean = false
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
+
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -129,6 +151,31 @@ class SlitherlinkView(ctx: Context) : View(ctx) {
                 }
             }
         }
+
+        // 提示：把那条边整条高亮，并在中点画一个圈
+        //
+        // 为什么不只改线色：空白边本来就是空的，改色没东西可改。
+        // 必须叠一条**半透明粗底 + 实心描边**，任何状态下都醒目。
+        if (hintEdge in 0 until g.edgeCount) {
+            val (a, b) = g.dots(hintEdge)
+            val x1 = px(a.second)
+            val y1 = py(a.first)
+            val x2 = px(b.second)
+            val y2 = py(b.first)
+
+            line.color = if (hintWrong) HINT_BAD_AURA else HINT_AURA
+            line.strokeWidth = lineW * 2.6f
+            line.strokeCap = Paint.Cap.ROUND
+            canvas.drawLine(x1, y1, x2, y2, line)
+
+            line.color = if (hintWrong) HINT_BAD else HINT
+            line.strokeWidth = lineW * 0.9f
+            line.strokeCap = Paint.Cap.ROUND
+            canvas.drawLine(x1, y1, x2, y2, line)
+
+            fill.color = if (hintWrong) HINT_BAD else HINT
+            canvas.drawCircle((x1 + x2) / 2f, (y1 + y2) / 2f, max(3f, cell * 0.10f), fill)
+        }
     }
 
     // ---------- 命中 ----------
@@ -213,5 +260,15 @@ class SlitherlinkView(ctx: Context) : View(ctx) {
         // 0x88…… 高位是 1，Kotlin 会当 Long 字面量 —— 必须 .toInt()，
         // 和别处的 0xFFxxxxxx.toInt() 同理。
         val CROSS: Int get() = if (Palette.dark) 0x88B9B4C7.toInt() else 0x88656070.toInt()
+
+        /** 提示：该画这条。青，同 0.2.39 华容道（浅色版已在 Palette.LIGHT 登记）。 */
+        val HINT: Int get() = Palette.p("#00C2D1")
+
+        /** 提示的底晕，半透明，让高亮压得住已有的线。 */
+        val HINT_AURA: Int get() = if (Palette.dark) 0x5500C2D1 else 0x5500646D
+
+        /** 提示：这条画错了。橙，和「该画」区分开。 */
+        val HINT_BAD: Int get() = Palette.p("#FF8C1A")
+        val HINT_BAD_AURA: Int get() = if (Palette.dark) 0x55FF8C1A else 0x559C4E00
     }
 }

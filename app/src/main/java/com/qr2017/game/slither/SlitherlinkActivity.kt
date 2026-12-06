@@ -45,6 +45,11 @@ class SlitherlinkActivity : ThemedActivity() {
     private lateinit var tvMoves: TextView
     private lateinit var tvTime: TextView
     private lateinit var tvBest: TextView
+    private lateinit var tvHintRow: LinearLayout
+    private lateinit var tvHint: TextView
+    private lateinit var tvHintBtn: TextView
+    private var hintOn = false
+    private var hintsUsed = 0
     private lateinit var tvPuzzle: TextView
     private val chips = ArrayList<TextView>()
 
@@ -116,6 +121,47 @@ class SlitherlinkActivity : ThemedActivity() {
         row2.addView(tvTime, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row2.addView(tvBest)
         root.addView(row2)
+
+        // ---------- 提示 ----------
+        //
+        // 数回的提示**不需要后台搜索**：答案环本来就随题带着，
+        // 只要扫一遍「哪条边画错了 / 哪条该画」，是 O(边数) 的活。
+        // 所以这里同步算，不引线程池 —— 为了几十次比较开一个线程，
+        // 换来的只是多一处可能写错的异步状态。
+        tvHintRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        tvHint = TextView(this).apply {
+            setTextColor(Palette.p("#00C2D1"))
+            textSize = 13f
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        tvHintRow.addView(tvHint, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        tvHintBtn = TextView(this).apply {
+            text = "提示"
+            setTextColor(Palette.p("#EDC22E"))
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            isClickable = true
+            setOnClickListener {
+                if (hintOn) {
+                    hintOn = false
+                    text = "提示"
+                    clearHint()
+                } else {
+                    hintOn = true
+                    text = "收起"
+                    showHint()
+                }
+            }
+        }
+        tvHintRow.addView(tvHintBtn)
+        // **不能把整行 GONE**：按钮就在这一行里，行藏起来玩家再也点不到提示。
+        // 只留空文案，按钮常驻。
+        root.addView(tvHintRow)
 
         view = SlitherlinkView(this)
         view.onEdge = { i -> tapEdge(i) }
@@ -202,6 +248,10 @@ class SlitherlinkActivity : ThemedActivity() {
         startAt = System.currentTimeMillis()
         sp.edit().remove(boardSpKey()).remove("${boardSpKey()}_spent").apply()
         attach()
+        hintOn = false
+        hintsUsed = 0
+        clearHint()
+        if (::tvHintBtn.isInitialized) tvHintBtn.text = "提示"
     }
 
     private fun attach() {
@@ -229,6 +279,8 @@ class SlitherlinkActivity : ThemedActivity() {
         view.invalidate()
         fx.buzz(4)
         refreshLabels()
+        // 提示开着就跟着刷新：玩家刚改的这条边可能正是提示说的那条
+        if (hintOn) showHint()
         if (game.isSolved()) onSolved()
     }
 
@@ -238,6 +290,7 @@ class SlitherlinkActivity : ThemedActivity() {
         view.invalidate()
         fx.buzz(4)
         refreshLabels()
+        if (hintOn) showHint()
         if (game.isSolved()) onSolved()
     }
 
@@ -249,14 +302,23 @@ class SlitherlinkActivity : ThemedActivity() {
         sp.edit().remove(k).remove("${k}_spent").apply()
 
         val secs = elapsedSec().coerceAtLeast(1)
-        val rank = prefs.addRecord(boardKey(), secs, startAt, lowerIsBetter = true)
+        // 用了提示就不上榜：这个榜比「自己推出来要几秒」，
+        // 提示过的那几局混进去，榜就没有意义了。
+        val clean = hintsUsed == 0
+        val rank =
+            if (clean) prefs.addRecord(boardKey(), secs, startAt, lowerIsBetter = true) else 0
         refreshLabels()
 
         AlertDialog.Builder(this)
             .setTitle("闭合了")
             .setMessage(
                 "${game.moves} 步，用时 $secs 秒" +
-                    if (rank == 1) "\n（新纪录！）" else if (rank > 0) "\n（第 $rank 名）" else ""
+                    when {
+                        !clean -> "\n（用过 ${hintsUsed} 次提示，这局不计成绩）"
+                        rank == 1 -> "\n（新纪录！）"
+                        rank > 0 -> "\n（第 $rank 名）"
+                        else -> ""
+                    }
             )
             .setCancelable(false)
             .setNegativeButton("退出") { _, _ -> finish() }
@@ -294,6 +356,7 @@ class SlitherlinkActivity : ThemedActivity() {
         }
         view.invalidate()
         refreshLabels()
+        if (hintOn) showHint()
     }
 
     private fun confirmClear() {
@@ -306,6 +369,7 @@ class SlitherlinkActivity : ThemedActivity() {
                 game.clearAll()
                 view.invalidate()
                 refreshLabels()
+                if (hintOn) showHint()
             }
             .show()
     }
@@ -329,6 +393,51 @@ class SlitherlinkActivity : ThemedActivity() {
             .putString(k, game.serialize())
             .putLong("${k}_spent", System.currentTimeMillis() - startAt)
             .apply()
+    }
+
+    // ---------- 提示 ----------
+
+    /** 只清图形和文案，不做判断（0.2.39 华容道踩过「先置 false 再清导致文字残留」）。 */
+    private fun clearHint() {
+        view.hintEdge = -1
+        view.hintWrong = false
+        view.invalidate()
+        if (::tvHint.isInitialized) tvHint.text = ""
+    }
+
+    /**
+     * 同步算并显示提示。
+     *
+     * 答案环随题带着（`SlitherlinkPuzzles` 每题第 4 个参数，出题器验过唯一解），
+     * 所以这里不搜索、只对照，可以在主线程做完。
+     */
+    private fun showHint() {
+        if (solved) { clearHint(); return }
+
+        when (val h = game.hint()) {
+            is Slitherlink.Hint.Draw -> {
+                hintsUsed++
+                view.hintEdge = h.edge
+                view.hintWrong = false
+                view.invalidate()
+                tvHint.text = "把高亮这条边画上线"
+            }
+            is Slitherlink.Hint.Wrong -> {
+                hintsUsed++
+                view.hintEdge = h.edge
+                view.hintWrong = true
+                view.invalidate()
+                tvHint.text = "高亮这条画错了，该擦掉"
+            }
+            Slitherlink.Hint.Done -> {
+                clearHint()
+                tvHint.text = "已经闭合了"
+            }
+            Slitherlink.Hint.Unavailable -> {
+                clearHint()
+                tvHint.text = "这道题没带答案，给不了提示"
+            }
+        }
     }
 
     private fun boardKey(): String =

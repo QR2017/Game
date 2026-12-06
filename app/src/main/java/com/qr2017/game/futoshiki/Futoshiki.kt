@@ -25,6 +25,15 @@ package com.qr2017.game.futoshiki
 class Futoshiki(val n: Int, seed: Int) {
 
     companion object {
+        /**
+         * 提示搜索的节点预算。
+         *
+         * 拉丁方回溯虽然剪枝很凶，但**玩家填错一个数字**就可能让整棵树变成
+         * 「搜到穷尽也找不到解」。没有上限就是无限等，提示线程卡死，
+         * 玩家看到的「算着呢…」永不消失。宁可说「搜不动」，不能卡住。
+         */
+        const val HINT_BUDGET = 1_000_000
+
         const val EMPTY = 0
 
         /** 不等式的方向常量。 */
@@ -248,6 +257,100 @@ class Futoshiki(val n: Int, seed: Int) {
     }
 
     fun firstEmpty(): Int = grid.indexOfFirst { it == EMPTY }
+
+    // ---------- 提示 ----------
+
+    /** 一条提示：把 [idx] 填成 [value]。 */
+    class Hint(val idx: Int, val value: Int)
+
+    /**
+     * 算出「下一步填什么」。
+     *
+     * **从玩家当前的盘面往后搜**，不是拿 [solution] 直接对照 ——
+     * 这个游戏允许多解（只要满足拉丁方 + 全部不等式就算过），
+     * 玩家完全可能正走在一条和出题器那条解不同的合法路上。
+     * 那时照抄 `solution` 会让他「照提示填完却报错」，比没有提示更糟。
+     *
+     * @return 提示；返回 null 有两种情况，调用方要分开说：
+     *   - 盘面本身已经违反了规则（同行同列重复 / 不等式不成立）
+     *   - 盘面没错，但**已经填死**，往后填不出任何完整解
+     *   两者都不是「没有下一步」，而是「这局已经废了」。
+     */
+    /**
+     * 上一次 [hint] 是否因为**预算耗尽**而放弃。
+     * 界面要靠它区分「这局走不通」和「这局太难搜」—— 两者对玩家说的话不一样。
+     */
+    var hintGaveUp = false
+        private set
+
+    fun hint(): Hint? {
+        hintGaveUp = false
+        if (isWon()) return null
+        if (badCells().isNotEmpty() || badConstraints().isNotEmpty()) return null
+
+        val work = grid.copyOf()
+        if (!fill(work, 0, intArrayOf(HINT_BUDGET))) {
+            hintGaveUp = true
+            return null
+        }
+        // 找出第一个和当前盘面不同的格子 —— 那就是最省事的一步
+        for (i in grid.indices) if (grid[i] != work[i]) return Hint(i, work[i])
+        return null
+    }
+
+    /** 从 [from] 开始回溯填满 [a]。只看「已填的」之间的冲突，空位不算冲突。 */
+    private fun fill(a: IntArray, from: Int, budget: IntArray): Boolean {
+        if (--budget[0] < 0) return false
+        var idx = from
+        while (idx < n * n && a[idx] != EMPTY) idx++
+        if (idx == n * n) return true
+
+        val r = idx / n
+        val c = idx % n
+        for (v in 1..n) {
+            // 同行同列不能有重复
+            var clash = false
+            for (k in 0 until n) {
+                if (a[r * n + k] == v || a[k * n + c] == v) {
+                    clash = true
+                    break
+                }
+            }
+            if (clash) continue
+            a[idx] = v
+            // 填完立刻查相邻不等式：两格都填了才判，正好这里能判
+            if (neighborsOk(a, r, c) && fill(a, idx + 1, budget)) return true
+            a[idx] = EMPTY
+        }
+        return false
+    }
+
+    /** 只看 (r,c) 周围那几条不等式 —— 整盘扫一遍太浪费。 */
+    private fun neighborsOk(a: IntArray, r: Int, c: Int): Boolean {
+        if (c > 0) {
+            val rel = h[r * (n - 1) + (c - 1)]
+            if (rel != NONE && !relationOk(a[r * n + c - 1], a[r * n + c], rel)) return false
+        }
+        if (c < n - 1) {
+            val rel = h[r * (n - 1) + c]
+            if (rel != NONE && !relationOk(a[r * n + c], a[r * n + c + 1], rel)) return false
+        }
+        if (r > 0) {
+            val rel = v[(r - 1) * n + c]
+            if (rel != NONE && !relationOk(a[(r - 1) * n + c], a[r * n + c], rel)) return false
+        }
+        if (r < n - 1) {
+            val rel = v[r * n + c]
+            if (rel != NONE && !relationOk(a[r * n + c], a[(r + 1) * n + c], rel)) return false
+        }
+        return true
+    }
+
+    private fun relationOk(x: Int, y: Int, rel: Int): Boolean {
+        // 有一格还空着就谈不上违反
+        if (x == EMPTY || y == EMPTY) return true
+        return if (rel == LESS) x < y else x > y
+    }
 
     // ---------- 存档 ----------
 

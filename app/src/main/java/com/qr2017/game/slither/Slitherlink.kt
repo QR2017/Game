@@ -74,6 +74,15 @@ class Slitherlink(val w: Int, val h: Int, puzzle: Puzzle) {
     /** 撤销栈，只存 `edgeIndex * 4 + 旧状态`。 */
     private val history = ArrayList<Int>()
 
+    /**
+     * 答案环上的边。
+     *
+     * 只有**生成器验证过唯一解**的题才有（`tools/slither_gen.py` 里
+     * `_unique()` 不过就不收）。空集表示这道题没带答案 —— 那时提示不可用，
+     * 绝不能瞎猜一条边丢给玩家。
+     */
+    private val answerEdges: Set<Int> = puzzle.solution.toSet()
+
     init {
         require(w in 2..12 && h in 2..12) { "盘面 ${w}×${h} 不在 2~12 之间" }
         for (c in puzzle.clues) {
@@ -81,6 +90,46 @@ class Slitherlink(val w: Int, val h: Int, puzzle: Puzzle) {
             require(c.n in 0..3) { "线索数字 ${c.n} 不在 0~3 之间" }
             clueAt[c.r * w + c.c] = c.n
         }
+    }
+
+    // ---------- 提示 ----------
+
+    /**
+     * 提示的三种结果。
+     *
+     * 和别的游戏不一样，数回的提示要能说清**「你画错了」**——
+     * 这游戏的难点恰恰是把某条边画上之后接连推错一大片，
+     * 只告诉「该画哪条」而不指出错的那条，玩家会越改越乱。
+     */
+    sealed class Hint {
+        /** 这一条画错了，应该改成 [target]（[EMPTY] 或 [CROSS]）。 */
+        class Wrong(val edge: Int, val target: Int) : Hint()
+
+        /** 这一条该画上线。 */
+        class Draw(val edge: Int) : Hint()
+
+        /** 已经完成。 */
+        object Done : Hint()
+
+        /** 这道题没带答案，或者答案本身不自洽 —— 给不出提示。 */
+        object Unavailable : Hint()
+    }
+
+    fun hint(): Hint {
+        if (answerEdges.isEmpty()) return Hint.Unavailable
+        if (isSolved()) return Hint.Done
+
+        // 先找「画错的线」：答上不该有线的地方画了线。
+        // 必须先纠正错误再谈下一步，否则提示会在错的基础上继续加线。
+        for (i in 0 until edgeCount) {
+            if (edges[i] == LINE && i !in answerEdges) return Hint.Wrong(i, EMPTY)
+        }
+        // 再找「该画但没画的」。
+        for (i in 0 until edgeCount) {
+            if (i in answerEdges && edges[i] != LINE) return Hint.Draw(i)
+        }
+        // 答案全画上了却没过判定 —— 只可能是别的地方还有问题
+        return Hint.Unavailable
     }
 
     // ---------- 边编号 ----------
