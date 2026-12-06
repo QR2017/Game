@@ -104,7 +104,11 @@ object KlotskiSolver {
             }
 
             var done = false
-            for (i in 0 until n && !done) {
+            // ⚠️ 不能写成 `for (i in 0 until n && !done)`：`&&` 的优先级低于 `until`，
+            // 解析成 `(0 until n) && !done`，`i` 就成了 IntRange 而不是 Int ——
+            // 报错会指向后面用 `i` 的每一行（`cur[i * 2]` 之类），看起来像别处错了。
+            for (i in 0 until n) {
+                if (done) break
                 val r0 = cur[i * 2]
                 val c0 = cur[i * 2 + 1]
                 for (d in 0 until 4) {
