@@ -138,12 +138,23 @@ class Ludo(val twoPlayer: Boolean = false) {
          * 于是用户看到「四个棋子都放在一起，基地却还那么大」。根因是摆位和框不匹配：
          * **要么框跟着子收小，要么子跟着框铺开**。真机是后者。
          */
+        /**
+         * 四个停机位所在的 2×2 格，相对 [BASE_ORIGIN] 的偏移。
+         *
+         * **贴在棋盘最外角上**（用户 2026-12-10 从四套方案里选的 B）：
+         * 四角的块彼此离得最远，视觉上棋盘四角最干净，中间跑道完全放开。
+         */
+        val BASE_SLOT_OFFSET = arrayOf(
+            intArrayOf(0, 0),   // 0 左上基地 → 棋盘最外角 (0,0)
+            intArrayOf(0, 4),   // 1 右上基地 → 最外角 (0,13)
+            intArrayOf(4, 4),   // 2 右下基地 → 最外角 (13,13)
+            intArrayOf(4, 0),   // 3 左下基地 → 最外角 (13,0)
+        )
+
         fun baseSlots(seat: Int): IntArray {
-            val r0 = BASE_ORIGIN[seat][0]
-            val c0 = BASE_ORIGIN[seat][1]
-            // 基地实心块缩到 2.1 格（原来 4.2，面积 1/4），四个停机位必须挤在
-            // 中心 2×2 里 —— 还用原来的 (1,1)/(1,4)/(4,1)/(4,4) 会画到基地外面去。
-            return intArrayOf(c(r0 + 2, c0 + 2), c(r0 + 2, c0 + 3), c(r0 + 3, c0 + 2), c(r0 + 3, c0 + 3))
+            val r0 = BASE_ORIGIN[seat][0] + BASE_SLOT_OFFSET[seat][0]
+            val c0 = BASE_ORIGIN[seat][1] + BASE_SLOT_OFFSET[seat][1]
+            return intArrayOf(c(r0, c0), c(r0, c0 + 1), c(r0 + 1, c0), c(r0 + 1, c0 + 1))
         }
 
         /**

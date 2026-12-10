@@ -84,12 +84,29 @@ def cell_color(idx):
     return idx % 4
 
 
+SLOT_OFFSET = [(0, 0), (0, 4), (4, 4), (4, 0)]   # B: 贴棋盘最外角
+
+
 def base_slots(seat):
     r0, c0 = BASES[seat]
-    return [(r0 + 2, c0 + 2), (r0 + 2, c0 + 3), (r0 + 3, c0 + 2), (r0 + 3, c0 + 3)]
+    dr, dc = SLOT_OFFSET[seat]
+    return [(r0 + dr, c0 + dc), (r0 + dr, c0 + dc + 1),
+            (r0 + dr + 1, c0 + dc), (r0 + dr + 1, c0 + dc + 1)]
 
 
-def draw(path):
+CELL_GAP = 0.085      # 每格向内缩，相邻格之间留 2 倍缝（与 LudoView.CELL_GAP 一致）
+CELL_R = 0.22         # 格子圆角（与 LudoView.CELL_R 一致）
+
+
+def cellbox(r, c, inset=CELL_GAP):
+    """带缝隙的格子矩形。"""
+    x, y = OX + (c + inset) * CELLF, OY + (r + inset) * CELLF
+    d = (1 - inset * 2) * CELLF
+    return [x, y, x + d, y + d]
+
+
+def draw(path, base="B"):
+    """base: B=2x2贴棋盘最外角（用户选定）"""
     img = Image.new("RGB", (W, W), PAGE)
     d = ImageDraw.Draw(img)
 
@@ -97,30 +114,32 @@ def draw(path):
     d.rounded_rectangle([OX, OY, OX + CELLF * SIZE, OY + CELLF * SIZE],
                         radius=CELLF * 0.45, fill=PLATE, outline=(34, 34, 34), width=2)
 
-    # 基地：饱和纯色方块 + 内圈浅色 + 四个白色圆位
-    inset = 1.95          # 实心块 2.1 格 = 原来 4.2 的 1/4 面积
-    pad = 0.34            # 停机位圆半径
-    for k, (r0, c0) in enumerate(BASES):
-        x0 = OX + (c0 + inset) * CELLF
-        y0 = OY + (r0 + inset) * CELLF
-        x1 = x0 + (6 - inset * 2) * CELLF
-        y1 = y0 + (6 - inset * 2) * CELLF
-        d.rounded_rectangle([x0, y0, x1, y1], radius=CELLF * 0.30, fill=SEAT[k],
+    # 基地：棋盘最外角的 2×2 实心块 + 四个白色停机位（用户选的 B）
+    for k in range(4):
+        slots = base_slots(k)
+        rows = [r for r, _ in slots]
+        cols = [c for _, c in slots]
+        br, bc = min(rows), min(cols)
+        x0, y0 = OX + bc * CELLF, OY + br * CELLF
+        x1, y1 = x0 + 2 * CELLF, y0 + 2 * CELLF
+        d.rounded_rectangle([x0, y0, x1, y1], radius=CELLF * 0.26, fill=SEAT[k],
                             outline=mix(SEAT[k], (0, 0, 0), 0.30), width=2)
-        for sr, sc in base_slots(k):
+        for sr, sc in slots:
             x, y = center(sr, sc)
-            r = CELLF * pad
+            r = CELLF * 0.34
             d.ellipse([x - r, y - r, x + r, y + r], fill=PLATE,
                       outline=mix(SEAT[k], (0, 0, 0), 0.34), width=1)
 
-    # 环形：32 白底 + 20 彩格
+    # 环形：四色循环，每格留缝并倒圆角
     for i, (r, c) in enumerate(PATH):
-        d.rectangle(box(r, c), fill=RING_C[cell_color(i)], outline=RING_LINE, width=1)
+        d.rounded_rectangle(cellbox(r, c), radius=CELLF * CELL_R,
+                            fill=RING_C[cell_color(i)], outline=RING_LINE, width=1)
 
-    # 起点：自家色粗边框
+    # 起点：外圈再套一道自家色粗边
     for k in range(4):
         r, c = PATH[STARTS[k]]
-        d.rectangle(box(r, c), outline=SEAT[k], width=max(2, int(CELLF * 0.13)))
+        d.rounded_rectangle(cellbox(r, c, CELL_GAP * 0.45), radius=CELLF * CELL_R,
+                            outline=SEAT[k], width=max(2, int(CELLF * 0.10)))
 
     # 飞行虚线
     for k in range(4):
@@ -141,7 +160,8 @@ def draw(path):
     # 归家道：整条同色
     for k in range(4):
         for (r, c) in HOMES[k]:
-            d.rectangle(box(r, c), fill=RING_C[k], outline=RING_LINE, width=1)
+            d.rounded_rectangle(cellbox(r, c), radius=CELLF * CELL_R,
+                                fill=RING_C[k], outline=RING_LINE, width=1)
 
     # 中心四色三角：上蓝 右红 下绿 左黄
     x0, y0 = OX + 6 * CELLF, OY + 6 * CELLF
@@ -180,15 +200,17 @@ def verify(img):
     ok = True
 
     # 1) 基地：内缩后仍必须是**饱和实心块**（回归门：0.2.43 曾近白融进底板）
-    inset = 1.95
-    side = 6 - inset * 2          # 2.1 格
-    for k, (r0, c0) in enumerate(BASES):
-        # 块只有 2.1 格、四个白圆占了大半，单点采样会被圆/圆角骗到 ——
-        # 改成**统计整块区域里基地色的像素占比**（圆角+白圆会吃掉一部分，剩 40%+ 才正常）
+    for k in range(4):
+        slots = base_slots(k)
+        rows = [r for r, _ in slots]
+        cols = [c for _, c in slots]
+        r0, c0 = min(rows), min(cols)
+        # 块只有 2×2 格、四个白圆占了大半，单点采样会被圆/圆角骗到 ——
+        # 改成**统计整块区域里基地色的像素占比**
         hit = tot = 0
         for i in range(12):
             for j in range(12):
-                c2 = at(r0 + inset, c0 + inset, side * (i + 0.5) / 12, side * (j + 0.5) / 12)
+                c2 = at(r0, c0, 2.0 * (i + 0.5) / 12, 2.0 * (j + 0.5) / 12)
                 tot += 1
                 if sat(c2) > 60 and abs(c2[0] - SEAT[k][0]) < 90 \
                         and abs(c2[1] - SEAT[k][1]) < 90 and abs(c2[2] - SEAT[k][2]) < 90:

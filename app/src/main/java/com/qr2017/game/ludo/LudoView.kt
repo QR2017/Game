@@ -119,31 +119,30 @@ class LudoView(context: Context) : View(context) {
     // ---------- 基地 ----------
 
     /**
-     * 四角基地：**内缩的实心圆角方块 + 四个白色停机位**。
+     * 四角基地：**棋盘最外角的 2×2 实心块 + 四个白色停机位**（用户选的 B 方案）。
      *
-     * 用户三次嫌大：满天 6×6 → 4.2 格（面积 64%→31%）→ 现在「只要现在的 1/4 都够了」。
-     * 面积 1/4 = 边长减半：**4.2 → 2.1 格**，方块就贴在中心 2×2 停机位外面一圈，
-     * 剩下的大片底色让棋盘彻底松开来。
+     * 演进：满天 6×6（64%）→ 4.2 格居中（31%）→ 2.1 格居中（7.8%，但四周空一圈仍显大）
+     * → **2×2 贴棋盘最外角**。四块彼此离得最远，中间跑道完全放开。
      */
     private fun drawBases(canvas: Canvas) {
-        val inset = 1.95f          // 四周各收 1.95 格 → 实心块 2.1 格（面积 = 原 4.2 的 1/4）
-        val pad = 0.34f            // 停机位圆半径：2.1 格块里塞 4 个，再大就把边框吃光了
+        val pad = 0.34f            // 停机位圆半径
         for (k in 0 until Ludo.PLAYERS) {
-            val org = Ludo.BASE_ORIGIN[k]
-            val x0 = ox + (org[1] + inset) * cell
-            val y0 = oy + (org[0] + inset) * cell
-            val x1 = x0 + (6 - inset * 2) * cell
-            val y1 = y0 + (6 - inset * 2) * cell
+            val slots = Ludo.baseSlots(k)
+            // 2×2 停机位的格范围（四个格子的 row/col 最小最大值）
+            val rows = slots.map { Ludo.row(it) }
+            val cols = slots.map { Ludo.col(it) }
+            val r0 = rows.min(); val r1 = rows.max() + 1
+            val c0 = cols.min(); val c1 = cols.max() + 1
 
-            // 块只有 2.1 格，别再套内圈浅色 —— 会被四个停机位完全盖住，白费两道绘制
-            rect.set(x0, y0, x1, y1)
+            // 基地就是这 2×2 格本人，不往外扩 —— 外扩会顶到相邻跑道格
+            rect.set(ox + c0 * cell, oy + r0 * cell, ox + c1 * cell, oy + r1 * cell)
             fill.color = SEAT[k]
-            canvas.drawRoundRect(rect, cell * 0.30f, cell * 0.30f, fill)
+            canvas.drawRoundRect(rect, cell * 0.26f, cell * 0.26f, fill)
             stroke.color = blend(SEAT[k], BLACK, 0.30f)
             stroke.strokeWidth = maxOf(1.5f, cell * 0.05f)
-            canvas.drawRoundRect(rect, cell * 0.30f, cell * 0.30f, stroke)
+            canvas.drawRoundRect(rect, cell * 0.26f, cell * 0.26f, stroke)
 
-            for (s in Ludo.baseSlots(k)) {
+            for (s in slots) {
                 val sx = cx(Ludo.row(s), Ludo.col(s))
                 val sy = cy(Ludo.row(s), Ludo.col(s))
                 fill.color = PLATE
@@ -160,32 +159,36 @@ class LudoView(context: Context) : View(context) {
     /**
      * 52 格跑道：**红黄蓝绿四格一循环，每格都有颜色**。
      *
-     * 我上一版照参考图做成「20 格着色 + 32 格白底」，用户一眼看出不对：
-     * 「格子怎么还有白色的」。正经飞行棋就是四色循环，没有白格。
+     * 每格**向内缩 [CELL_GAP] 并倒圆角**，相邻格之间留一道底板色的缝 ——
+     * 用户 2026-12-10：「把棋盘格子重画，不要都挤在一起」。紧贴成一片时
+     * 整条跑道糊成一条色带，看不出「一格一格」。
      */
     private fun drawRing(canvas: Canvas) {
         for (i in 0 until Ludo.RING) {
             val p = Ludo.PATH[i]
-            val l = ox + Ludo.col(p) * cell
-            val t = oy + Ludo.row(p) * cell
-            rect.set(l, t, l + cell, t + cell)
+            cellRect(Ludo.row(p), Ludo.col(p))
             fill.color = RING[Ludo.cellColor(i)]
-            canvas.drawRect(rect, fill)
+            canvas.drawRoundRect(rect, cell * CELL_R, cell * CELL_R, fill)
             stroke.color = RING_LINE
-            stroke.strokeWidth = maxOf(1f, cell * 0.05f)
-            canvas.drawRect(rect, stroke)
+            stroke.strokeWidth = maxOf(1f, cell * 0.035f)
+            canvas.drawRoundRect(rect, cell * CELL_R, cell * CELL_R, stroke)
         }
 
-        // 起点：套一道自家色的粗边，一眼看出从哪起飞
+        // 起点：外圈再套一道自家色的粗边
         for (k in 0 until Ludo.PLAYERS) {
             val p = Ludo.PATH[Ludo.STARTS[k]]
-            val l = ox + Ludo.col(p) * cell
-            val t = oy + Ludo.row(p) * cell
-            rect.set(l, t, l + cell, t + cell)
+            cellRect(Ludo.row(p), Ludo.col(p), CELL_GAP * 0.45f)
             stroke.color = SEAT[k]
-            stroke.strokeWidth = maxOf(2f, cell * 0.13f)
-            canvas.drawRect(rect, stroke)
+            stroke.strokeWidth = maxOf(2f, cell * 0.10f)
+            canvas.drawRoundRect(rect, cell * CELL_R, cell * CELL_R, stroke)
         }
+    }
+
+    /** 格子矩形（相对格坐标内缩 [inset]，默认 [CELL_GAP]）。 */
+    private fun cellRect(r: Int, c: Int, inset: Float = CELL_GAP) {
+        val l = ox + (c + inset) * cell
+        val t = oy + (r + inset) * cell
+        rect.set(l, t, l + (1f - inset * 2f) * cell, t + (1f - inset * 2f) * cell)
     }
 
     // ---------- 飞行虚线 ----------
@@ -243,18 +246,16 @@ class LudoView(context: Context) : View(context) {
 
     // ---------- 终点道 ----------
 
-    /** 四条归家道整条同色（座位色），与跑道上的格子色一致。 */
+    /** 四条归家道整条同色（座位色），格子同样留缝、倒圆角。 */
     private fun drawHomes(canvas: Canvas) {
         for (k in 0 until Ludo.PLAYERS) {
             for (p in Ludo.HOMES[k]) {
-                val l = ox + Ludo.col(p) * cell
-                val t = oy + Ludo.row(p) * cell
-                rect.set(l, t, l + cell, t + cell)
+                cellRect(Ludo.row(p), Ludo.col(p))
                 fill.color = RING[k]
-                canvas.drawRect(rect, fill)
+                canvas.drawRoundRect(rect, cell * CELL_R, cell * CELL_R, fill)
                 stroke.color = RING_LINE
-                stroke.strokeWidth = maxOf(1f, cell * 0.05f)
-                canvas.drawRect(rect, stroke)
+                stroke.strokeWidth = maxOf(1f, cell * 0.035f)
+                canvas.drawRoundRect(rect, cell * CELL_R, cell * CELL_R, stroke)
             }
         }
     }
@@ -419,6 +420,11 @@ class LudoView(context: Context) : View(context) {
     private fun blend(a: Int, b: Int, k: Float): Int = mix(a, b, k)
 
     private companion object {
+        /** 每格向内缩多少（格为单位）—— 相邻格之间就留出 2 倍这个值的缝。 */
+        const val CELL_GAP = 0.085f
+        /** 格子圆角半径（格为单位）。 */
+        const val CELL_R = 0.22f
+
         /**
          * 四家颜色，顺序必须与跑道 `i % 4` 一致：0 红 1 黄 2 蓝 3 绿。
          * 四处（本处、Activity.seatName、seatShort、RuleBook 文案）必须同序。
