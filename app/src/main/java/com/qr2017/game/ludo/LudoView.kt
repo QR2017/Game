@@ -107,7 +107,11 @@ class LudoView(context: Context) : View(context) {
             stroke.color = SEAT_EDGE[k]
             stroke.strokeWidth = maxOf(1f, cell * 0.06f)
             for (s in slots) {
-                canvas.drawCircle(cx(Ludo.row(s), Ludo.col(s)), cell * 0.30f, stroke)
+                canvas.drawCircle(
+                    cx(Ludo.row(s), Ludo.col(s)),
+                    cy(Ludo.row(s), Ludo.col(s)),
+                    cell * 0.30f, stroke
+                )
             }
         }
 
