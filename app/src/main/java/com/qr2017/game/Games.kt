@@ -70,6 +70,7 @@ object Games {
     const val ID_SPACE = "space"
     const val ID_BLACKJACK = "blackjack"
     const val ID_MATCH3 = "match3"
+    const val ID_LUDO = "ludo"
 
     /**
      * 局域网联机入口。
@@ -804,6 +805,13 @@ object Games {
             cat = Cat.PUZZLE
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.match3.Match3Activity::class.java))
+        },
+        Info(
+            ID_LUDO, "飞行棋", "掷骰起飞，四子全部到家先赢", "✈️", "次", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.ludo.LudoActivity::class.java))
         },
         Info(
             ID_LAN, "局域网对战", "同一个 Wi-Fi 里两人对弈 · 17 种棋", "📶", "", false, true,

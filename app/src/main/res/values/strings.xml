@@ -62,4 +62,5 @@
     <string name="game_hex">六角棋</string>
     <string name="game_amazons">亚马逊棋</string>
     <string name="game_pentago">五格棋</string>
+    <string name="game_ludo">飞行棋</string>
 </resources>
