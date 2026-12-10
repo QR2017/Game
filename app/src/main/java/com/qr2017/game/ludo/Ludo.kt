@@ -254,6 +254,26 @@ class Ludo(val twoPlayer: Boolean = false) {
      * 用 `done` 标记代替计数上限：链最长 4 步，但写死次数不如写「不再变化就停」，
      * 以后加格子也不会静默截断。
      */
+    /** 这条链里有没有经过跳跃（不含飞行那一步）。 */
+    private fun chainJumped(who: Int, q: Int): Boolean {
+        if (q > START_RING || !isOwnColor(who, q)) return false
+        var cur = q
+        var guard = 0
+        while (guard++ < 8) {
+            if (cur > START_RING || !isOwnColor(who, cur)) return false
+            if (cur == FLY_FROM) { cur = FLY_TO; continue }
+            cur = when (cur) {
+                0 -> 11
+                11 -> 12
+                40 -> 41
+                else -> return false
+            }
+            // 走到这里说明刚才那一步是跳跃
+            if (cur <= START_RING) return true
+        }
+        return false
+    }
+
     /** 这条链里有没有经过飞行。 */
     private fun chainFlew(who: Int, q: Int): Boolean {
         if (q > START_RING || !isOwnColor(who, q)) return false
@@ -367,9 +387,11 @@ class Ludo(val twoPlayer: Boolean = false) {
             val landed = q + r
             val to = resolveLanding(who, landed)
             if (to > WIN) continue
-            // flew / jumped 按**整条链**判断：链可能同时包含飞行和跳跃
+            // flew / jumped 必须**各自独立**按整条链判断。
+            // 写成 `to != landed && !flew` 是错的：链里同时有飞行和跳跃时
+            // （11→12→40→41），flew 一真就把 jumped 吞掉，界面只报「飞」不报「跳」。
             val flew = chainFlew(who, landed)
-            val jumped = to != landed && !flew
+            val jumped = chainJumped(who, landed)
             out.add(Move(i, from, to, landed, flew, jumped, foeSeatAt(who, to)))
         }
         return out
