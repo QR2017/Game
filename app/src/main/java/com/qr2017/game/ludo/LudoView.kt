@@ -121,35 +121,36 @@ class LudoView(context: Context) : View(context) {
     private fun drawBases(canvas: Canvas) {
         for (k in 0 until Ludo.PLAYERS) {
             val org = Ludo.BASE_ORIGIN[k]
-            // 地盘 6×6 不动（要凑满 225），但**画成空心的框**：
-            // 白色底 + 粗彩色边。实心涂满的话屏幕上是四大块色斑，
-            // 用户两次说「基地还是很大」「挤在一起」，问题就在这。
-            // 4.8 格 ≈ 棋盘的三分之一，和真实飞行棋的基地比例相当；
-            // 原来画到 5.4 格几乎顶满 6×6 地盘，才显得「基地很大」。
-            val x0 = ox + (org[1] + 0.60f) * cell
-            val y0 = oy + (org[0] + 0.60f) * cell
-            val x1 = x0 + 4.8f * cell
-            val y1 = y0 + 4.8f * cell
-            val r = cell * 0.58f
+            // 真实飞行棋的机场就是**四角一整块彩色方块**，里面 4 架飞机分列四角。
+            // 基地大是正常的 —— 它要摆开 4 架飞机。
+            // 上一版画成「白底 + 细彩色边」的空心框，白色和底板融成一片，
+            // 整块棋盘只剩一圈彩色跑道，用户才说「棋盘被挤成十字」。
+            // 现在恢复实底，但用**浅一档的色**，避免糊成一坨深色斑。
+            val x0 = ox + (org[1] + 0.18f) * cell
+            val y0 = oy + (org[0] + 0.18f) * cell
+            val x1 = x0 + 5.64f * cell
+            val y1 = y0 + 5.64f * cell
+            val r = cell * 0.55f
 
             rect.set(x0, y0, x1, y1)
-            fill.color = blend(SEAT[k], PLATE, 0.93f)
+            // ⚠️ blend(色, 白, k) 是**往白里掺 k**。写 0.72 出来是 (237,199,195)，
+            // 几乎是白的 —— 四个基地就跟白色底板融成一片，整块棋盘只剩一圈彩色跑道，
+            // 用户看到的就是「棋盘被挤成十字」。必须用 0.10 级别才是饱和色块。
+            fill.color = blend(SEAT[k], PLATE, 0.34f)
             canvas.drawRoundRect(rect, r, r, fill)
-
-            // 粗边只留 0.34 格宽：色只在「框」上，视觉重量比实心小一半以上
-            stroke.color = SEAT[k]
-            stroke.strokeWidth = cell * 0.30f
+            stroke.color = blend(SEAT[k], BLACK, 0.22f)
+            stroke.strokeWidth = maxOf(1.5f, cell * 0.08f)
             canvas.drawRoundRect(rect, r, r, stroke)
 
-            // 四个摆子位（6×6 正中的 2×2）
-            stroke.color = SEAT[k]
-            stroke.strokeWidth = maxOf(1.5f, cell * 0.08f)
+            // 四架飞机的停机位：6×6 的四个象限，分散站开（不是挤在中间）
             for (s in Ludo.baseSlots(k)) {
-                canvas.drawCircle(
-                    cx(Ludo.row(s), Ludo.col(s)),
-                    cy(Ludo.row(s), Ludo.col(s)),
-                    cell * 0.33f, stroke
-                )
+                val sx = cx(Ludo.row(s), Ludo.col(s))
+                val sy = cy(Ludo.row(s), Ludo.col(s))
+                fill.color = blend(SEAT[k], PLATE, 0.90f)
+                canvas.drawCircle(sx, sy, cell * 0.46f, fill)
+                stroke.color = PLATE
+                stroke.strokeWidth = maxOf(1.5f, cell * 0.07f)
+                canvas.drawCircle(sx, sy, cell * 0.46f, stroke)
             }
         }
     }
@@ -438,6 +439,7 @@ class LudoView(context: Context) : View(context) {
 
         val PAGE: Int get() = if (Palette.dark) 0xFF121116.toInt() else 0xFFEDEAF2.toInt()
         val PLATE: Int get() = if (Palette.dark) 0xFF1E1D25.toInt() else 0xFFFFFFFF.toInt()
+        val BLACK: Int get() = if (Palette.dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
         val PLATE_EDGE: Int get() = if (Palette.dark) 0x33FFFFFF else 0x22000000
         /** 跑道格之间的细线：浅灰，只起分割作用，不能抢颜色的注意力。 */
         val RING_LINE: Int get() = if (Palette.dark) 0x33FFFFFF else 0x2E000000

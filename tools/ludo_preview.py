@@ -77,19 +77,21 @@ def draw(path):
     d.rounded_rectangle([OX, OY, OX + CELLF * 15, OY + CELLF * 15],
                         radius=CELLF * 0.45, fill=PLATE, outline=PLATE_EDGE, width=2)
 
-    # 基地：空心框（白底 + 粗彩色边），摆子位居中 2×2
+    # 基地：四角整块彩色方块 + 四架飞机分散四角（真实飞行棋的样子）
     for k, (r0, c0) in enumerate(BASES):
-        x0 = OX + (c0 + 0.60) * CELLF
-        y0 = OY + (r0 + 0.60) * CELLF
-        x1, y1 = x0 + 4.8 * CELLF, y0 + 4.8 * CELLF
-        rr = CELLF * 0.58
+        x0 = OX + (c0 + 0.18) * CELLF
+        y0 = OY + (r0 + 0.18) * CELLF
+        x1, y1 = x0 + 5.64 * CELLF, y0 + 5.64 * CELLF
+        rr = CELLF * 0.55
         d.rounded_rectangle([x0, y0, x1, y1], radius=rr,
-                            fill=blend(SEAT[k], PLATE, 0.93),
-                            outline=SEAT[k], width=int(CELLF * 0.30))
-        for sr, sc in [(r0 + 2, c0 + 2), (r0 + 2, c0 + 3), (r0 + 3, c0 + 2), (r0 + 3, c0 + 3)]:
+                            fill=blend(SEAT[k], PLATE, 0.34),
+                            outline=blend(SEAT[k], (0, 0, 0), 0.22),
+                            width=int(max(1.5, CELLF * 0.08)))
+        for sr, sc in [(r0 + 1, c0 + 1), (r0 + 1, c0 + 4), (r0 + 4, c0 + 1), (r0 + 4, c0 + 4)]:
             x, y = center(sr, sc)
-            r = CELLF * 0.33
-            d.ellipse([x - r, y - r, x + r, y + r], outline=SEAT[k], width=3)
+            r = CELLF * 0.46
+            d.ellipse([x - r, y - r, x + r, y + r],
+                      fill=blend(SEAT[k], PLATE, 0.90), outline=PLATE, width=3)
 
     # 环形：直角紧贴 + 细线，读成一条轨道
     for i, (r, c) in enumerate(PATH):
@@ -156,8 +158,8 @@ def draw(path):
     tok(PATH[STARTS[0]][0], PATH[STARTS[0]][1], 0)
     for k in (1, 2, 3):
         r0, c0 = BASES[k]
-        tok(r0 + 2, c0 + 2, k)
-        tok(r0 + 2, c0 + 3, k)
+        tok(r0 + 1, c0 + 1, k)
+        tok(r0 + 1, c0 + 4, k)
 
     img.save(path)
     print("wrote", path, img.size)
