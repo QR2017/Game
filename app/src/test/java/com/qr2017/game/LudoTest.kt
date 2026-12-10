@@ -12,9 +12,10 @@ import java.util.Random
 /**
  * 飞行棋规则层测试。
  *
- * 覆盖三件用户明确要求的东西：**四色循环跑道**、**跳跃 4 格**、**飞行 12 格**。
- * 第一版做成了西式 Ludo（安全格 + 路障 + 不能跳），棋盘和规则都被打回，
- * 所以这几条现在是硬断言，改不动。
+ * 覆盖三件用户明确要求的东西：**白底跑道 + 20 个彩色关键格**、**跳跃**、**飞行**。
+ *
+ * 这套数字（OWN_Q、STARTS、FLY_FROM/TO）全部来自用户给的**真实棋盘图**逐格像素采样，
+ * 不是凭印象推的。前四版错因都一样：没看图就动手。改动前先跑 tools/ludo_check.py。
  */
 class LudoTest {
 
@@ -42,12 +43,14 @@ class LudoTest {
     }
 
     @Test
-    fun `四家起点间隔 13 格`() {
+    fun `四家起点都在自己的颜色格上`() {
         assertEquals(4, Ludo.STARTS.size)
-        for (k in 1 until 4) {
-            assertEquals(13, Math.floorMod(Ludo.STARTS[k] - Ludo.STARTS[k - 1], Ludo.RING))
+        // 实测图：红 24 / 黄 50 / 蓝 11 / 绿 37，四家不对等间隔 —— 不要改成 13 等分
+        assertEquals(listOf(24, 50, 11, 37), Ludo.STARTS.toList())
+        for (k in 0 until 4) {
+            assertEquals("$k 号起点必须是自己的颜色格", k, Ludo.cellColor(Ludo.STARTS[k]))
         }
-        assertEquals("0 号起点必须是环形第 0 格", 0, Ludo.STARTS[0])
+        assertEquals("四家起点各不相同", 4, Ludo.STARTS.toSet().size)
     }
 
     @Test
@@ -87,28 +90,44 @@ class LudoTest {
     // ---------- 四色循环 ----------
 
     @Test
-    fun `跑道按四色循环上色且起点颜色等于座位号`() {
-        for (i in 0 until Ludo.RING) {
-            assertEquals("第 $i 格颜色应是 i%4", i % 4, Ludo.cellColor(i))
-        }
-        // 关键：起点下标 0/13/26/39 取模 4 正好是 0/1/2/3，
-        // 所以每家起点都落在自己颜色的格子上。
+    fun `跑道只有 20 格着色其余 32 格是白底`() {
+        val colored = (0 until Ludo.RING).filter { Ludo.cellColor(it) >= 0 }
+        assertEquals("实测图：52 格里只有 20 格着色", 20, colored.size)
+        assertEquals("其余 32 格必须是白底", 32, Ludo.RING - colored.size)
+        // 每色正好 5 格
         for (k in 0 until 4) {
-            assertEquals("$k 号起点颜色不对", k, Ludo.cellColor(Ludo.STARTS[k]))
-            assertEquals("$k 号起点不是自己颜色", k, Ludo.STARTS[k] % 4)
+            assertEquals("$k 号应正好 5 格", 5, colored.count { Ludo.cellColor(it) == k })
         }
     }
 
     @Test
-    fun `自己颜色格就是进度能被 4 整除的格`() {
+    fun `着色格位置必须与实测图一字不差`() {
+        val expect = mapOf(
+            0 to 2, 9 to 1, 10 to 1, 11 to 2, 12 to 0, 13 to 0,
+            22 to 2, 23 to 2, 24 to 0, 25 to 3, 26 to 3,
+            35 to 0, 36 to 0, 37 to 3, 38 to 1, 39 to 1,
+            48 to 3, 49 to 3, 50 to 1, 51 to 2
+        )
+        for (i in 0 until Ludo.RING) {
+            val want = expect[i] ?: -1
+            assertEquals("第 $i 格颜色不对", want, Ludo.cellColor(i))
+        }
+    }
+
+    @Test
+    fun `自己颜色格恒为进度 0 11 12 40 41 且四家同构`() {
+        val ownQ = listOf(0, 11, 12, 40, 41)
         for (who in 0 until 4) {
             for (q in 0..Ludo.START_RING) {
-                assertEquals("玩家 $who 进度 $q 的颜色判定不对", q % 4 == 0, Ludo.isOwnColor(who, q))
+                assertEquals("玩家 $who 进度 $q 判定不对", q in ownQ, Ludo.isOwnColor(who, q))
             }
             assertFalse("终点道里不该有自己颜色", Ludo.isOwnColor(who, Ludo.START_RING + 1))
+            // 自己的 5 个颜色格必须和 cellColor 给出的位置吻合
+            val ownRings = (0..Ludo.START_RING).filter { Ludo.isOwnColor(who, it) }
+                .map { Math.floorMod(Ludo.STARTS[who] + it, Ludo.RING) }.sorted()
+            val coloredRings = (0 until Ludo.RING).filter { Ludo.cellColor(it) == who }.sorted()
+            assertEquals("玩家 $who 的颜色格与着色不一致", coloredRings, ownRings)
         }
-        // 52 格环形里每人有 13 个自己颜色格
-        assertEquals(13, (0..Ludo.START_RING).count { it % 4 == 0 })
     }
 
     // ---------- 起飞与终点 ----------
@@ -152,16 +171,21 @@ class LudoTest {
     // ---------- 跳跃 ----------
 
     @Test
-    fun `停在自己颜色格自动前进 4 格`() {
+    fun `落在自己颜色格自动跳到下一个自己颜色格`() {
         val g = Ludo()
-        // 从起点走 4 步到进度 4（自己颜色）→ 再跳 4 → 8
+        // 起点 0 走 11 步到 11（自己颜色）→ 跳到 12
         g.progress[0][0] = 0
-        g.roll(4)
-        val mv = g.legalMoves(0, 4).first { it.token == 0 }
-        assertEquals("应落在 8（4 再跳 4）", 8, mv.to)
-        assertEquals("landed 是跳之前的 4", 4, mv.landed)
-        assertTrue(mv.jumped)
-        assertFalse(mv.flew)
+        g.roll(11)
+        val mv = g.legalMoves(0, 11).first { it.token == 0 }
+        assertEquals("应落在 12（11 是飞行格前一站）", 12, mv.to)
+        assertEquals("landed 是跳之前的 11", 11, mv.landed)
+        assertTrue("跳到 12 会触发飞行", mv.flew)
+        assertFalse("飞行不算跳跃", mv.jumped)
+    }
+
+    @Test
+    fun `0 跳到 11 是纯跳跃`() {
+        assertEquals(11, Ludo().resolveLanding(0, 0))
     }
 
     @Test
@@ -172,17 +196,24 @@ class LudoTest {
         val mv = g.legalMoves(0, 5).first { it.token == 0 }
         assertEquals("5 不是自己颜色，原地", 5, mv.to)
         assertFalse(mv.jumped)
+        assertFalse(mv.flew)
+    }
+
+    @Test
+    fun `40 跳到 41 是纯跳跃`() {
+        assertEquals(41, Ludo().resolveLanding(0, 40))
     }
 
     @Test
     fun `跳跃不会扎进终点道`() {
         val g = Ludo()
-        // 44 是自己颜色格，跳到 48 仍在环形段，可以跳
-        assertEquals(48, g.resolveLanding(0, 44))
-        // 48 也是自己颜色格，但 48+4=52 会跳过终点道第 1 格 → 不跳
-        assertEquals("48 跳过去会穿过终点道第一格，必须不跳", 48, g.resolveLanding(0, 48))
-        // 进终点道后完全没有跳跃
-        assertEquals(52, g.resolveLanding(0, 52))
+        // 40 是最后一个能跳的自己颜色格 → 41
+        assertEquals(41, g.resolveLanding(0, 40))
+        // 41 之后没有任何跳跃
+        assertEquals(42, g.resolveLanding(0, 42))
+        // 终点道里完全没有跳跃
+        assertEquals(51, g.resolveLanding(0, 51))
+        assertEquals(55, g.resolveLanding(0, 55))
     }
 
     @Test
@@ -201,32 +232,46 @@ class LudoTest {
     // ---------- 飞行 ----------
 
     @Test
-    fun `停在飞机格直飞 12 格再跳 4 格`() {
+    fun `落在飞行格 12 直飞到 40 且飞完不再连跳`() {
         val g = Ludo()
-        // 从进度 12 走 4 步到飞机格 16 → 飞 12 到 28 → 跳 4 到 32
-        g.progress[0][0] = 12
-        g.roll(4)
-        val mv = g.legalMoves(0, 4).first { it.token == 0 }
-        assertEquals("应飞到 32", 32, mv.to)
-        assertEquals("landed 是飞机格 16", Ludo.PLANE_FROM, mv.landed)
+        g.progress[0][0] = 10
+        g.roll(2)
+        val mv = g.legalMoves(0, 2).first { it.token == 0 }
+        assertEquals("landed 是飞行格 12", 12, mv.landed)
+        assertEquals("应直飞到 40", 40, mv.to)
         assertTrue(mv.flew)
-        assertTrue(mv.jumped)
+        assertFalse("飞完不再连跳（图上就是一条直线）", mv.jumped)
     }
 
     @Test
-    fun `飞机格和落点都在自己颜色上`() {
-        assertEquals("飞机格自己必须是同色格", 0, Ludo.PLANE_FROM % 4)
-        assertEquals("落点也必须是同色格", 0, Ludo.PLANE_TO % 4)
-        assertEquals("飞行距离 12 格", 12, Ludo.PLANE_TO - Ludo.PLANE_FROM)
-        assertEquals("飞完再跳 4 还是同色", 0, Ludo.JUMP % 4)
+    fun `飞行两端都在自己颜色上且跨 12 格`() {
+        assertEquals("飞行起点必须是自己的颜色格", 12, Ludo.FLY_FROM)
+        assertEquals("飞行终点必须是自己的颜色格", 40, Ludo.FLY_TO)
+        assertEquals("图上那条虚线跨 12 格", 12, Ludo.FLY_TO - Ludo.FLY_FROM)
+        for (q in intArrayOf(Ludo.FLY_FROM, Ludo.FLY_TO)) {
+            assertTrue("进度 $q 该是自己的颜色格", Ludo.isOwnColor(0, q))
+        }
     }
 
     @Test
-    fun `四家各有自己的飞机格`() {
-        val rings = (0 until 4).map { (Ludo.STARTS[it] + Ludo.PLANE_FROM) % Ludo.RING }
-        assertEquals("四家的飞机格必须各不相同", 4, rings.toSet().size)
+    fun `四家各自的飞行线都贯穿棋盘中心`() {
+        val segments = (0 until 4).map {
+            val a = Ludo.PATH[(Ludo.STARTS[it] + Ludo.FLY_FROM) % Ludo.RING]
+            val b = Ludo.PATH[(Ludo.STARTS[it] + Ludo.FLY_TO) % Ludo.RING]
+            intArrayOf(a, b)
+        }
+        assertEquals("四条飞行线不能重合", 4, segments.map { it.toList() }.toSet().size)
         for (k in 0 until 4) {
-            assertEquals("$k 号飞机格颜色不对", k, Ludo.cellColor(rings[k]))
+            val a = segments[k][0]
+            val b = segments[k][1]
+            val ar = Ludo.row(a); val ac = Ludo.col(a)
+            val br = Ludo.row(b); val bc = Ludo.col(b)
+            assertTrue("$k 号飞行线必须同列或同行", ar == br || ac == bc)
+            // 穿中心：中间那一步必须落在 6..8 区间
+            if (ar == br) assertTrue("$k 号飞行线没穿过中心", ar in 6..8)
+            else assertTrue("$k 号飞行线没穿过中心", ac in 6..8)
+            // 两端都必须是自己的颜色
+            assertEquals("$k 号飞行起点颜色不对", k, Ludo.cellColor((Ludo.STARTS[k] + Ludo.FLY_FROM) % Ludo.RING))
         }
     }
 
@@ -262,16 +307,16 @@ class LudoTest {
     @Test
     fun `自家叠子不互撞`() {
         val g = Ludo()
-        g.progress[0][0] = 4
-        g.progress[0][1] = 4
-        g.progress[0][2] = 0
-        g.roll(4)
-        val mv = g.legalMoves(0, 4)
-        assertTrue("自家叠子不该挡住第三颗", mv.any { it.token == 2 })
-        // 4 和 8 都是自己颜色格，所以会连着跳两段：
-        // 4→8→12（站在 4 上的两颗），0→4→8（站在起点那颗）。
-        assertEquals("站在 4 上的子应跳到 12", 12, mv.first { it.token == 0 }.to)
-        assertEquals("站在起点的子应跳到 8", 8, mv.first { it.token == 2 }.to)
+        // 两颗叠在 20（非自己颜色格），第三颗在基地
+        g.progress[0][0] = 20
+        g.progress[0][1] = 20
+        g.progress[0][2] = Ludo.BASE
+        g.roll(1)
+        val mv = g.legalMoves(0, 1)
+        assertTrue("自家叠子不该挡住下面的子", mv.any { it.token == 0 })
+        assertTrue("自家叠子不该挡住下面的子", mv.any { it.token == 1 })
+        assertEquals("21 不是自己颜色格，原地", 21, mv.first { it.token == 0 }.to)
+        assertFalse(mv.first { it.token == 0 }.jumped)
         assertTrue("自家叠子不算撞子", mv.all { it.capturedSeatHint == -1 })
     }
 
@@ -325,10 +370,10 @@ class LudoTest {
     @Test
     fun `双人局只坐对角两家`() {
         val g = Ludo(twoPlayer = true)
-        assertArrayEqualsInt(intArrayOf(0, 2), g.seats)
+        assertArrayEqualsInt(intArrayOf(0, 1), g.seats)
         assertEquals(0, g.turn)
         g.roll(1)
-        assertEquals(2, g.turn)
+        assertEquals(1, g.turn)
         g.roll(1)
         assertEquals("只在对角两家间轮换", 0, g.turn)
     }
@@ -336,7 +381,7 @@ class LudoTest {
     @Test
     fun `双人局不会出现另两家的子`() {
         val g = Ludo(twoPlayer = true)
-        assertTrue(g.progress[1].all { it == Ludo.BASE })
+        assertTrue(g.progress[2].all { it == Ludo.BASE })
         assertTrue(g.progress[3].all { it == Ludo.BASE })
     }
 
@@ -412,7 +457,7 @@ class LudoTest {
 
     @Test
     fun `双人局存档里另两家的子必须在基地`() {
-        val bad = "0|0|false|-1|0|-1|0|0,-1,-1,-1;5,-1,-1,-1;-1,-1,-1,-1;-1,-1,-1,-1|0,0,0,0"
+        val bad = "0|0|false|-1|0|-1|0|0,-1,-1,-1;-1,-1,-1,-1;5,-1,-1,-1;-1,-1,-1,-1|0,0,0,0"
         assertFalse(Ludo(twoPlayer = true).deserialize(bad))
     }
 

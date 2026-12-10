@@ -52,24 +52,39 @@ class Ludo(val twoPlayer: Boolean = false) {
         const val SIZE = 15
         const val RING = 52
         const val HOME_LEN = 5
+        /**
+         * 环形最后一个进度。**必须是 50 而不是 51**：
+         * 每家从自己的起点走 51 格（0..50），第 51 格正好停在归家道口外侧，
+         * 然后进道。52 格环里有 1 格是「归家道旁边那格」，谁都不经过 ——
+         * 改成 51 会让入口错开成对角相接，子会跳到隔壁道口去。
+         */
         const val START_RING = 50
         const val WIN = START_RING + HOME_LEN   // 55
         const val BASE = -1
         const val TOKENS = 4
         const val PLAYERS = 4
 
-        /** 跳跃格数：停在自己颜色格上，前进到下一个同色格。 */
-        const val JUMP = 4
+        /**
+         * 自己的颜色格（进度轴上），四个玩家**完全同构**。
+         *
+         * 这是从用户给的真实棋盘图上量出来的：52 格环形里只有 20 格着色，
+         * 每色 5 格，且对每个玩家恒为 q ∈ {0, 11, 12, 40, 41}。
+         * 「跳跃」「飞行」的落点对四家是同一组数字，不是靠颜色循环算的。
+         */
+        val OWN_Q = intArrayOf(0, 11, 12, 40, 41)
 
-        /** 飞机格：停在自己颜色的这个进度上直飞 12 格。 */
-        const val PLANE_FROM = 16
-        const val PLANE_TO = 28
+        /** 飞行：落在 12 直飞到 40（图上那条贯穿棋盘中心的虚线）。 */
+        const val FLY_FROM = 12
+        const val FLY_TO = 40
 
         /**
-         * 四家起点在环形上的下标。**必须是 0/13/26/39**，
-         * 因为跑道是按 0..51 四色循环上色的，这样每个起点正好是一种颜色。
+         * 四家起点在环形上的下标：红 24 / 黄 50 / 蓝 11 / 绿 37
+         * （座位序 0 红 1 黄 2 蓝 3 绿，与 [SEAT] 一致）。
+         *
+         * 每个起点都是该臂最外面那个中间格，紧贴自己的归家道外口 ——
+         * 这是按用户提供的真实棋盘图量出来的，不是四等分推的。
          */
-        val STARTS = intArrayOf(0, 13, 26, 39)
+        val STARTS = intArrayOf(24, 50, 11, 37)
 
         /**
          * 环形路径，值 = `r * SIZE + c`。
@@ -100,14 +115,19 @@ class Ludo(val twoPlayer: Boolean = false) {
          * 2/3 号坐标最容易写反（一行横一行竖），写反后 2 号的子会沿别人的道回家。
          */
         val HOMES: Array<IntArray> = arrayOf(
-            intArrayOf(c(7, 1), c(7, 2), c(7, 3), c(7, 4), c(7, 5)),
-            intArrayOf(c(1, 7), c(2, 7), c(3, 7), c(4, 7), c(5, 7)),
-            intArrayOf(c(7, 13), c(7, 12), c(7, 11), c(7, 10), c(7, 9)),
-            intArrayOf(c(13, 7), c(12, 7), c(11, 7), c(10, 7), c(9, 7))
+            intArrayOf(c(7, 13), c(7, 12), c(7, 11), c(7, 10), c(7, 9)),   // 红：右臂
+            intArrayOf(c(7, 1), c(7, 2), c(7, 3), c(7, 4), c(7, 5)),       // 黄：左臂
+            intArrayOf(c(1, 7), c(2, 7), c(3, 7), c(4, 7), c(5, 7)),       // 蓝：上臂
+            intArrayOf(c(13, 7), c(12, 7), c(11, 7), c(10, 7), c(9, 7))    // 绿：下臂
         )
 
         /** 四个基地左上角（行, 列）。每个 6×6。 */
-        val BASE_ORIGIN = arrayOf(intArrayOf(0, 0), intArrayOf(0, 9), intArrayOf(9, 9), intArrayOf(9, 0))
+        /**
+         * 四家基地左上角（行, 列）。**顺序按实测图重排过**：
+         * 红在右下、黄在左上、蓝在右上、绿在左下。
+         * 别再按「红左上」写 —— 图上左上那块是黄的。
+         */
+        val BASE_ORIGIN = arrayOf(intArrayOf(9, 9), intArrayOf(0, 0), intArrayOf(0, 9), intArrayOf(9, 0))
 
         fun row(cell: Int) = cell / SIZE
         fun col(cell: Int) = cell % SIZE
@@ -130,15 +150,26 @@ class Ludo(val twoPlayer: Boolean = false) {
             return intArrayOf(c(r0 + 1, c0 + 1), c(r0 + 1, c0 + 4), c(r0 + 4, c0 + 1), c(r0 + 4, c0 + 4))
         }
 
-        /** 环形格 `ring` 的颜色（0 红 / 1 黄 / 2 蓝 / 3 绿）。 */
-        fun cellColor(ring: Int): Int = ring % 4
+        /**
+         * 环上第 `ring` 格属于哪个座位；**-1 表示白底**。
+         *
+         * 真实棋盘 52 格里 32 格是白的 —— 这正是上一版「整块都是彩的」的原因：
+         * 我按 `i % 4` 给每格都上了色，真图根本不是那样。
+         */
+        fun cellColor(ring: Int): Int {
+            for (seat in 0 until PLAYERS) {
+                val q = (ring - STARTS[seat] + RING) % RING
+                if (q in 0..START_RING && q in OWN_Q) return seat
+            }
+            return -1
+        }
 
         /** 该进度对某家是不是「自己的颜色格」。 */
-        fun isOwnColor(who: Int, q: Int): Boolean = q in 0..START_RING && (STARTS[who] + q) % 4 == who
+        fun isOwnColor(who: Int, q: Int): Boolean = q in 0..START_RING && q in OWN_Q
     }
 
     /** 在场座位。[twoPlayer] 时只坐对角两家（红 0 / 蓝 2）。 */
-    val seats: IntArray = if (twoPlayer) intArrayOf(0, 2) else intArrayOf(0, 1, 2, 3)
+    val seats: IntArray = if (twoPlayer) intArrayOf(0, 1) else intArrayOf(0, 1, 2, 3)
 
     val progress = Array(PLAYERS) { IntArray(TOKENS) { BASE } }
 
@@ -214,12 +245,15 @@ class Ludo(val twoPlayer: Boolean = false) {
     fun resolveLanding(who: Int, q: Int): Int {
         if (q > START_RING) return q
         if (!isOwnColor(who, q)) return q
-        if (q == PLANE_FROM) {
-            var t = PLANE_TO
-            if (t + JUMP <= START_RING) t += JUMP
-            return t
+        // 飞行：落在 12 直接飞到 40，一步到位、**飞完不再连跳**
+        if (q == FLY_FROM) return FLY_TO
+        // 跳跃：0→11、11→12、40→41，都是「走到下一个自己的颜色格」
+        return when (q) {
+            0 -> 11
+            11 -> 12
+            40 -> 41
+            else -> q
         }
-        return if (q + JUMP <= START_RING) q + JUMP else q
     }
 
     // ---------- 掷骰 ----------
@@ -298,9 +332,8 @@ class Ludo(val twoPlayer: Boolean = false) {
             val landed = q + r
             val to = resolveLanding(who, landed)
             if (to > WIN) continue
-            val flew = landed == PLANE_FROM && isOwnColor(who, landed)
-            // 飞行本身也算一次「跳」：飞完还要再跳 4 格，界面要能同时报两件事
-            val jumped = to != landed
+            val flew = landed == FLY_FROM
+            val jumped = to != landed && !flew
             out.add(Move(i, from, to, landed, flew, jumped, foeSeatAt(who, to)))
         }
         return out
@@ -328,8 +361,8 @@ class Ludo(val twoPlayer: Boolean = false) {
         lastFlightFrom = -1
         lastFlightTo = -1
         if (mv.flew) {
-            lastFlightFrom = PATH[(STARTS[who] + PLANE_FROM) % RING]
-            lastFlightTo = PATH[(STARTS[who] + PLANE_TO) % RING]
+            lastFlightFrom = PATH[(STARTS[who] + FLY_FROM) % RING]
+            lastFlightTo = PATH[(STARTS[who] + FLY_TO) % RING]
         }
         lastCell = if (mv.to > START_RING) HOMES[who][mv.to - START_RING - 1]
         else PATH[(STARTS[who] + mv.to) % RING]

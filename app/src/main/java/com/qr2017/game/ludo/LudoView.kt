@@ -118,71 +118,82 @@ class LudoView(context: Context) : View(context) {
 
     // ---------- 基地 ----------
 
+    /**
+     * 四角基地：**一整块饱和纯色方块 + 四个白色圆位**。
+     *
+     * 实测图里基地是满色块（sat≈240），不是浅色 —— 之前用 `blend(色, 白, 0.34)`
+     * 得到的是淡粉色，跟白底板糊成一片，用户才说「棋盘被挤成十字」。
+     * 真图就是四个实心大色块，占棋盘 1/3 强，这是**正常且必须**的。
+     */
     private fun drawBases(canvas: Canvas) {
         for (k in 0 until Ludo.PLAYERS) {
             val org = Ludo.BASE_ORIGIN[k]
-            // 真实飞行棋的机场就是**四角一整块彩色方块**，里面 4 架飞机分列四角。
-            // 基地大是正常的 —— 它要摆开 4 架飞机。
-            // 上一版画成「白底 + 细彩色边」的空心框，白色和底板融成一片，
-            // 整块棋盘只剩一圈彩色跑道，用户才说「棋盘被挤成十字」。
-            // 现在恢复实底，但用**浅一档的色**，避免糊成一坨深色斑。
-            val x0 = ox + (org[1] + 0.18f) * cell
-            val y0 = oy + (org[0] + 0.18f) * cell
-            val x1 = x0 + 5.64f * cell
-            val y1 = y0 + 5.64f * cell
-            val r = cell * 0.55f
+            val x0 = ox + org[1] * cell
+            val y0 = oy + org[0] * cell
+            val x1 = x0 + 6 * cell
+            val y1 = y0 + 6 * cell
 
-            rect.set(x0, y0, x1, y1)
-            // ⚠️ blend(色, 白, k) 是**往白里掺 k**。写 0.72 出来是 (237,199,195)，
-            // 几乎是白的 —— 四个基地就跟白色底板融成一片，整块棋盘只剩一圈彩色跑道，
-            // 用户看到的就是「棋盘被挤成十字」。必须用 0.10 级别才是饱和色块。
-            fill.color = blend(SEAT[k], PLATE, 0.34f)
-            canvas.drawRoundRect(rect, r, r, fill)
-            stroke.color = blend(SEAT[k], BLACK, 0.22f)
-            stroke.strokeWidth = maxOf(1.5f, cell * 0.08f)
-            canvas.drawRoundRect(rect, r, r, stroke)
+            rect.set(x0 + cell * 0.06f, y0 + cell * 0.06f, x1 - cell * 0.06f, y1 - cell * 0.06f)
+            fill.color = SEAT[k]
+            canvas.drawRoundRect(rect, cell * 0.30f, cell * 0.30f, fill)
+            // 内圈一道更浅的色，让基地有层次，不至于一整片死色
+            rect.set(x0 + cell * 0.46f, y0 + cell * 0.46f, x1 - cell * 0.46f, y1 - cell * 0.46f)
+            fill.color = blend(SEAT[k], PLATE, 0.30f)
+            canvas.drawRoundRect(rect, cell * 0.24f, cell * 0.24f, fill)
 
-            // 四架飞机的停机位：6×6 的四个象限，分散站开（不是挤在中间）
+            // 四个白色停机位，落在 6×6 的四个象限
             for (s in Ludo.baseSlots(k)) {
                 val sx = cx(Ludo.row(s), Ludo.col(s))
                 val sy = cy(Ludo.row(s), Ludo.col(s))
-                fill.color = blend(SEAT[k], PLATE, 0.90f)
-                canvas.drawCircle(sx, sy, cell * 0.46f, fill)
-                stroke.color = PLATE
-                stroke.strokeWidth = maxOf(1.5f, cell * 0.07f)
-                canvas.drawCircle(sx, sy, cell * 0.46f, stroke)
+                fill.color = PLATE
+                canvas.drawCircle(sx, sy, cell * 0.50f, fill)
+                stroke.color = blend(SEAT[k], BLACK, 0.30f)
+                stroke.strokeWidth = maxOf(1.5f, cell * 0.06f)
+                canvas.drawCircle(sx, sy, cell * 0.50f, stroke)
             }
         }
     }
 
     // ---------- 环形跑道 ----------
 
+    /**
+     * 52 格跑道：**32 格白底 + 20 格饱和彩块**。
+     *
+     * 这是用户给的真实棋盘图量出来的 —— 我前几版按 `i % 4` 把每一格都上了色，
+     * 整圈变成一条彩色环，真图根本不是那样：跑道主体是白格，
+     * 只在每个玩家自己的 5 个关键格（起点/跳跃/飞行起落点）上着了色。
+     */
     private fun drawRing(canvas: Canvas) {
-        // **直角紧贴**，不是圆角分离的小块。
-        // 0.2.42 用「圆角 + 白缝」，读出来像一串彩珠；真实飞行棋的跑道是
-        // 52 个正方格连成一圈的轨道，格子之间只有一条细线。
         for (i in 0 until Ludo.RING) {
             val p = Ludo.PATH[i]
             val l = ox + Ludo.col(p) * cell
             val t = oy + Ludo.row(p) * cell
             rect.set(l, t, l + cell, t + cell)
-            fill.color = RING[Ludo.cellColor(i)]
-            canvas.drawRect(rect, fill)
+            val seat = Ludo.cellColor(i)
+            if (seat >= 0) {
+                fill.color = RING[seat]
+                canvas.drawRect(rect, fill)
+                // 彩色格上画一个浅色小圆，和图上的格内标记一致
+                fill.color = RING_DOT[seat]
+                canvas.drawCircle(l + cell / 2f, t + cell / 2f, cell * 0.17f, fill)
+            } else {
+                fill.color = RING_EMPTY
+                canvas.drawRect(rect, fill)
+            }
             stroke.color = RING_LINE
-            stroke.strokeWidth = maxOf(1f, cell * 0.05f)
+            stroke.strokeWidth = maxOf(1f, cell * 0.045f)
             canvas.drawRect(rect, stroke)
         }
 
-        // 起点：实心圆 + 白边，一眼看出从哪起飞
+        // 起点：外圈套一道自家色的粗边，一眼看出从哪起飞
         for (k in 0 until Ludo.PLAYERS) {
             val p = Ludo.PATH[Ludo.STARTS[k]]
-            val x = cx(Ludo.row(p), Ludo.col(p))
-            val y = cy(Ludo.row(p), Ludo.col(p))
-            fill.color = SEAT[k]
-            canvas.drawCircle(x, y, cell * 0.24f, fill)
-            stroke.color = PLATE
-            stroke.strokeWidth = maxOf(1.5f, cell * 0.06f)
-            canvas.drawCircle(x, y, cell * 0.24f, stroke)
+            val l = ox + Ludo.col(p) * cell
+            val t = oy + Ludo.row(p) * cell
+            rect.set(l, t, l + cell, t + cell)
+            stroke.color = SEAT[k]
+            stroke.strokeWidth = maxOf(2f, cell * 0.12f)
+            canvas.drawRect(rect, stroke)
         }
     }
 
@@ -193,8 +204,8 @@ class LudoView(context: Context) : View(context) {
         stroke.pathEffect = DashPathEffect(floatArrayOf(cell * 0.30f, cell * 0.26f), 0f)
 
         for (k in 0 until Ludo.PLAYERS) {
-            val a = Ludo.PATH[(Ludo.STARTS[k] + Ludo.PLANE_FROM) % Ludo.RING]
-            val b = Ludo.PATH[(Ludo.STARTS[k] + Ludo.PLANE_TO) % Ludo.RING]
+            val a = Ludo.PATH[(Ludo.STARTS[k] + Ludo.FLY_FROM) % Ludo.RING]
+            val b = Ludo.PATH[(Ludo.STARTS[k] + Ludo.FLY_TO) % Ludo.RING]
             val ax = cx(Ludo.row(a), Ludo.col(a))
             val ay = cy(Ludo.row(a), Ludo.col(a))
             val bx = cx(Ludo.row(b), Ludo.col(b))
@@ -241,19 +252,23 @@ class LudoView(context: Context) : View(context) {
 
     // ---------- 终点道 ----------
 
+    /**
+     * 四条归家道**整条同色**（实测：左臂全黄、上臂全蓝、右臂全红、下臂全绿），
+     * 不是越往里越浓的渐变 —— 图上五格颜色一模一样。
+     */
     private fun drawHomes(canvas: Canvas) {
         for (k in 0 until Ludo.PLAYERS) {
             val h = Ludo.HOMES[k]
-            for (j in 0 until h.size) {
-                val p = h[j]
+            for (p in h) {
                 val l = ox + Ludo.col(p) * cell
                 val t = oy + Ludo.row(p) * cell
                 rect.set(l, t, l + cell, t + cell)
-                // 越往中心越浓，看得出「快到终点」
-                fill.color = blend(SEAT[k], PLATE, 0.62f - j * 0.10f)
+                fill.color = RING[k]
                 canvas.drawRect(rect, fill)
+                fill.color = RING_DOT[k]
+                canvas.drawCircle(l + cell / 2f, t + cell / 2f, cell * 0.17f, fill)
                 stroke.color = RING_LINE
-                stroke.strokeWidth = maxOf(1f, cell * 0.05f)
+                stroke.strokeWidth = maxOf(1f, cell * 0.045f)
                 canvas.drawRect(rect, stroke)
             }
         }
@@ -269,10 +284,11 @@ class LudoView(context: Context) : View(context) {
         val mx = (x0 + x1) / 2f
         val my = (y0 + y1) / 2f
         // 三角与终点道入口一一对应：0 左、1 上、2 右、3 下
-        tri(canvas, mx, my, x0, y0, x1, y0, SEAT[1])
-        tri(canvas, mx, my, x1, y0, x1, y1, SEAT[2])
+        // 三角朝向必须与「哪条归家道通向它」一致：上=蓝、右=红、下=绿、左=黄
+        tri(canvas, mx, my, x0, y0, x1, y0, SEAT[2])
+        tri(canvas, mx, my, x1, y0, x1, y1, SEAT[0])
         tri(canvas, mx, my, x1, y1, x0, y1, SEAT[3])
-        tri(canvas, mx, my, x0, y1, x0, y0, SEAT[0])
+        tri(canvas, mx, my, x0, y1, x0, y0, SEAT[1])
         // 中心圆盘压住四个三角的接缝
         fill.color = PLATE
         canvas.drawCircle(mx, my, cell * 0.42f, fill)
@@ -429,13 +445,27 @@ class LudoView(context: Context) : View(context) {
                 intArrayOf(0xFFC1392B.toInt(), 0xFFD79B06.toInt(), 0xFF1F5FA8.toInt(), 0xFF2C7A34.toInt())
             }
 
-        /** 跑道四色：中等饱和，读成彩珠但不刺眼。 */
+        /**
+         * 跑道/归家道的四个色：**饱和**（实测图 sat 120~240），顺序 0 红 1 黄 2 蓝 3 绿。
+         * 别再用 `blend(色, 白, 0.6)` 那种淡淡的做法，出来是白的一片。
+         */
         val RING: IntArray
             get() = if (Palette.dark) {
-                intArrayOf(0xFF6E4643.toInt(), 0xFF6E5A33.toInt(), 0xFF3E5470.toInt(), 0xFF426046.toInt())
+                intArrayOf(0xFFB03A30.toInt(), 0xFFB89020.toInt(), 0xFF2C6BA8.toInt(), 0xFF2F7A3A.toInt())
             } else {
-                intArrayOf(0xFFF2A9A2.toInt(), 0xFFF7D98A.toInt(), 0xFFA9C6EE.toInt(), 0xFFA8D5AA.toInt())
+                intArrayOf(0xFFE00B1A.toInt(), 0xFFF2D500.toInt(), 0xFF0A7BC6.toInt(), 0xFF49AF36.toInt())
             }
+
+        /** 彩色格里的浅色小圆（图上每格中间那个点）。 */
+        val RING_DOT: IntArray
+            get() = if (Palette.dark) {
+                intArrayOf(0x55FFFFFF, 0x55000000, 0x55FFFFFF, 0x55000000)
+            } else {
+                intArrayOf(0xAAFFFFFF.toInt(), 0x88FFFFFF.toInt(), 0xAAFFFFFF.toInt(), 0x88FFFFFF.toInt())
+            }
+
+        /** 白底跑道格。 */
+        val RING_EMPTY: Int get() = if (Palette.dark) 0xFF23222C.toInt() else 0xFFFFFFFF.toInt()
 
         val PAGE: Int get() = if (Palette.dark) 0xFF121116.toInt() else 0xFFEDEAF2.toInt()
         val PLATE: Int get() = if (Palette.dark) 0xFF1E1D25.toInt() else 0xFFFFFFFF.toInt()

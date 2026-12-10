@@ -26,7 +26,7 @@ import com.qr2017.game.core.ThemedActivity
  * ## 单人局是「一对三」
  *
  * 真飞行棋是四个人各占一角，手机上没法四个人盯一块屏。所以单人模式是
- * 玩家执红（左上），另外三家都由 AI 走 —— 这也是手机飞行棋 App 的通行做法。
+ * 玩家执红（图上右下那角），另外三家都由 AI 走 —— 这也是手机飞行棋 App 的通行做法。
  * 三家的难度共用一个档位，不分开调（分开调等于多三个 chip，收益极小）。
  *
  * ## 掷骰与走子是两段操作
@@ -351,10 +351,10 @@ class LudoActivity : ThemedActivity() {
         view.invalidate()
         if (!twoPlayer) fx.buzz(if (res.capturedSeat >= 0) 14 else 8)
         if (res.flew) {
-            toastHint("✈️ 起飞！直飞 12 格")
+            toastHint("✈️ 上飞机！直飞 12 格")
             fx.beep(Fx.Kind.SCORE)
         } else if (res.jumped && res.capturedSeat < 0) {
-            toastHint("踩到自己颜色，跳 4 格")
+            toastHint("踩到自己颜色，跳到下一个同色格")
         }
         if (res.capturedSeat >= 0) {
             val who = seatName(res.capturedSeat)
@@ -472,11 +472,14 @@ class LudoActivity : ThemedActivity() {
         return true
     }
 
-    /** 座位名。**颜色必须和 LudoView.SEAT 一致**：0 红 / 1 黄 / 2 蓝 / 3 绿。 */
+    /**
+     * 座位名。**颜色必须和 LudoView.SEAT / BASE_ORIGIN 一致**：
+     * 0 红（右下）/ 1 黄（左上）/ 2 蓝（右上）/ 3 绿（左下）。
+     */
     private fun seatName(seat: Int): String = when (seat) {
         0 -> if (twoPlayer) "红方" else "你"
-        1 -> "黄方 AI"
-        2 -> if (twoPlayer) "蓝方" else "蓝方 AI"
+        1 -> if (twoPlayer) "黄方" else "黄方 AI"
+        2 -> "蓝方 AI"
         3 -> "绿方 AI"
         else -> "对手"
     }
@@ -525,9 +528,9 @@ class LudoActivity : ThemedActivity() {
 
     private fun refreshHint() {
         tvHint.text = if (twoPlayer) {
-            "掷 6 起飞 · 落到同色格跳 4 格 · 飞机格直飞 12 格 · 撞子整叠回家"
+            "掷 6 起飞 · 踩同色格跳到下一同色格 · ✈ 直飞 12 格 · 撞子整叠回家"
         } else {
-            "你执红 · 掷 6 起飞 · 同色格跳 4 格 · ✈ 直飞 12 格 · 撞子回家"
+            "你执红 · 掷 6 起飞 · 踩同色格往前跳 · ✈ 直飞 12 格 · 撞子回家"
         }
     }
 
