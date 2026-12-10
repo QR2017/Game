@@ -390,11 +390,6 @@
             android:exported="false"
             android:label="@string/game_pentago"
             android:configChanges="orientation|screenSize|keyboardHidden" />
-        <activity
-            android:name=".ludo.LudoActivity"
-            android:exported="false"
-            android:label="@string/game_ludo"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>
