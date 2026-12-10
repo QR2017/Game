@@ -114,11 +114,18 @@ class Ludo(val twoPlayer: Boolean = false) {
 
         private fun c(r: Int, col: Int) = r * SIZE + col
 
-        /** 基地里 4 个摆子位。 */
+        /**
+         * 基地里 4 个摆子位：**6×6 地盘正中的 2×2 格**。
+         *
+         * 曾经摆在 6×6 的四个角上（`r0+1 / r0+4`），结果四颗子贴着边框站，
+         * 逼得边框只能画满整个 6×6 —— 屏幕上看就是四大块实心色斑，用户说「基地还是很大」。
+         * 改成居中 2×2 后，基地可以画成「彩色边框 + 白色内里」的空心方块，
+         * 跟真实飞行棋一致，视觉上也小了一圈。
+         */
         fun baseSlots(seat: Int): IntArray {
             val r0 = BASE_ORIGIN[seat][0]
             val c0 = BASE_ORIGIN[seat][1]
-            return intArrayOf(c(r0 + 1, c0 + 1), c(r0 + 1, c0 + 4), c(r0 + 4, c0 + 1), c(r0 + 4, c0 + 4))
+            return intArrayOf(c(r0 + 2, c0 + 2), c(r0 + 2, c0 + 3), c(r0 + 3, c0 + 2), c(r0 + 3, c0 + 3))
         }
 
         /** 环形格 `ring` 的颜色（0 红 / 1 黄 / 2 蓝 / 3 绿）。 */
