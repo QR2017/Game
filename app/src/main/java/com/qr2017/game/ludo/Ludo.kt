@@ -129,32 +129,19 @@ class Ludo(val twoPlayer: Boolean = false) {
         private fun c(r: Int, col: Int) = r * SIZE + col
 
         /**
-         * 基地里 4 个停机位：**6×6 的四个象限**，四颗子分散站开。
+         * 四个停机位的格编号（基地 6×6 里的四个象限中心）。
          *
-         * 真实飞行棋的机场是四角一整块彩色方块，里面 4 架飞机分列四个角 ——
-         * 所以基地大是**正常**的，大是因为要摆开 4 架飞机，不是因为框画粗了。
-         *
-         * 上一版把 4 颗子挤到正中 2×2，复用同一套「大机场」框，
-         * 于是用户看到「四个棋子都放在一起，基地却还那么大」。根因是摆位和框不匹配：
-         * **要么框跟着子收小，要么子跟着框铺开**。真机是后者。
+         * **基地必须铺满 6×6 的角落**（参考图实测 7.4×7.4 格，就是整块）。
+         * 我一度把它缩成 2×2 小块贴在角上，结果四角全白、只剩中间跑道，
+         * 用户看到的就是「十字型」—— 那是缩过头，不是布局错。
          */
-        /**
-         * 四个停机位所在的 2×2 格，相对 [BASE_ORIGIN] 的偏移。
-         *
-         * **贴在棋盘最外角上**（用户 2026-12-10 从四套方案里选的 B）：
-         * 四角的块彼此离得最远，视觉上棋盘四角最干净，中间跑道完全放开。
-         */
-        val BASE_SLOT_OFFSET = arrayOf(
-            intArrayOf(0, 0),   // 0 左上基地 → 棋盘最外角 (0,0)
-            intArrayOf(0, 4),   // 1 右上基地 → 最外角 (0,13)
-            intArrayOf(4, 4),   // 2 右下基地 → 最外角 (13,13)
-            intArrayOf(4, 0),   // 3 左下基地 → 最外角 (13,0)
-        )
-
         fun baseSlots(seat: Int): IntArray {
-            val r0 = BASE_ORIGIN[seat][0] + BASE_SLOT_OFFSET[seat][0]
-            val c0 = BASE_ORIGIN[seat][1] + BASE_SLOT_OFFSET[seat][1]
-            return intArrayOf(c(r0, c0), c(r0, c0 + 1), c(r0 + 1, c0), c(r0 + 1, c0 + 1))
+            val r0 = BASE_ORIGIN[seat][0]
+            val c0 = BASE_ORIGIN[seat][1]
+            return intArrayOf(
+                c(r0 + 1, c0 + 1), c(r0 + 1, c0 + 4),
+                c(r0 + 4, c0 + 1), c(r0 + 4, c0 + 4)
+            )
         }
 
         /**
