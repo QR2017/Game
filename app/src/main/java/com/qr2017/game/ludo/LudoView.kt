@@ -121,12 +121,13 @@ class LudoView(context: Context) : View(context) {
     /**
      * 四角基地：**内缩的实心圆角方块 + 四个白色停机位**。
      *
-     * 用户两次说「基地太大」「棋盘被挤成十字」。基地占地 6×6 是棋盘的 40%，
-     * 满格画就压得整块棋盘喘不过气 —— 所以**只画 6×6 中间那块 4.2×4.2**，
-     * 四周留出底色把基地和跑道隔开，视觉上就轻了。
+     * 用户三次嫌大：满天 6×6 → 4.2 格（面积 64%→31%）→ 现在「只要现在的 1/4 都够了」。
+     * 面积 1/4 = 边长减半：**4.2 → 2.1 格**，方块就贴在中心 2×2 停机位外面一圈，
+     * 剩下的大片底色让棋盘彻底松开来。
      */
     private fun drawBases(canvas: Canvas) {
-        val inset = 0.90f          // 6 格里四周各收 0.9 格 → 实心块 4.2 格
+        val inset = 1.95f          // 四周各收 1.95 格 → 实心块 2.1 格（面积 = 原 4.2 的 1/4）
+        val pad = 0.34f            // 停机位圆半径：2.1 格块里塞 4 个，再大就把边框吃光了
         for (k in 0 until Ludo.PLAYERS) {
             val org = Ludo.BASE_ORIGIN[k]
             val x0 = ox + (org[1] + inset) * cell
@@ -134,23 +135,22 @@ class LudoView(context: Context) : View(context) {
             val x1 = x0 + (6 - inset * 2) * cell
             val y1 = y0 + (6 - inset * 2) * cell
 
+            // 块只有 2.1 格，别再套内圈浅色 —— 会被四个停机位完全盖住，白费两道绘制
             rect.set(x0, y0, x1, y1)
             fill.color = SEAT[k]
-            canvas.drawRoundRect(rect, cell * 0.55f, cell * 0.55f, fill)
-            // 内侧一道浅色，避免一大片死色
-            rect.set(x0 + cell * 0.55f, y0 + cell * 0.55f, x1 - cell * 0.55f, y1 - cell * 0.55f)
-            fill.color = blend(SEAT[k], PLATE, 0.26f)
-            canvas.drawRoundRect(rect, cell * 0.40f, cell * 0.40f, fill)
+            canvas.drawRoundRect(rect, cell * 0.30f, cell * 0.30f, fill)
+            stroke.color = blend(SEAT[k], BLACK, 0.30f)
+            stroke.strokeWidth = maxOf(1.5f, cell * 0.05f)
+            canvas.drawRoundRect(rect, cell * 0.30f, cell * 0.30f, stroke)
 
-            // 四个白色停机位，落在 6×6 的四个象限
             for (s in Ludo.baseSlots(k)) {
                 val sx = cx(Ludo.row(s), Ludo.col(s))
                 val sy = cy(Ludo.row(s), Ludo.col(s))
                 fill.color = PLATE
-                canvas.drawCircle(sx, sy, cell * 0.46f, fill)
-                stroke.color = blend(SEAT[k], BLACK, 0.28f)
-                stroke.strokeWidth = maxOf(1.5f, cell * 0.055f)
-                canvas.drawCircle(sx, sy, cell * 0.46f, stroke)
+                canvas.drawCircle(sx, sy, cell * pad, fill)
+                stroke.color = blend(SEAT[k], BLACK, 0.34f)
+                stroke.strokeWidth = maxOf(1f, cell * 0.04f)
+                canvas.drawCircle(sx, sy, cell * pad, stroke)
             }
         }
     }

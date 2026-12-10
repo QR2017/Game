@@ -86,7 +86,7 @@ def cell_color(idx):
 
 def base_slots(seat):
     r0, c0 = BASES[seat]
-    return [(r0 + 1, c0 + 1), (r0 + 1, c0 + 4), (r0 + 4, c0 + 1), (r0 + 4, c0 + 4)]
+    return [(r0 + 2, c0 + 2), (r0 + 2, c0 + 3), (r0 + 3, c0 + 2), (r0 + 3, c0 + 3)]
 
 
 def draw(path):
@@ -98,20 +98,20 @@ def draw(path):
                         radius=CELLF * 0.45, fill=PLATE, outline=(34, 34, 34), width=2)
 
     # 基地：饱和纯色方块 + 内圈浅色 + 四个白色圆位
-    inset = 0.90
+    inset = 1.95          # 实心块 2.1 格 = 原来 4.2 的 1/4 面积
+    pad = 0.34            # 停机位圆半径
     for k, (r0, c0) in enumerate(BASES):
         x0 = OX + (c0 + inset) * CELLF
         y0 = OY + (r0 + inset) * CELLF
-        x1, y1 = x0 + (6 - inset * 2) * CELLF, y0 + (6 - inset * 2) * CELLF
-        d.rounded_rectangle([x0, y0, x1, y1], radius=CELLF * 0.55, fill=SEAT[k])
-        d.rounded_rectangle([x0 + CELLF * 0.55, y0 + CELLF * 0.55,
-                             x1 - CELLF * 0.55, y1 - CELLF * 0.55],
-                            radius=CELLF * 0.40, fill=mix(SEAT[k], PLATE, 0.26))
+        x1 = x0 + (6 - inset * 2) * CELLF
+        y1 = y0 + (6 - inset * 2) * CELLF
+        d.rounded_rectangle([x0, y0, x1, y1], radius=CELLF * 0.30, fill=SEAT[k],
+                            outline=mix(SEAT[k], (0, 0, 0), 0.30), width=2)
         for sr, sc in base_slots(k):
             x, y = center(sr, sc)
-            r = CELLF * 0.46
+            r = CELLF * pad
             d.ellipse([x - r, y - r, x + r, y + r], fill=PLATE,
-                      outline=mix(SEAT[k], (0, 0, 0), 0.28), width=2)
+                      outline=mix(SEAT[k], (0, 0, 0), 0.34), width=1)
 
     # 环形：32 白底 + 20 彩格
     for i, (r, c) in enumerate(PATH):
@@ -180,15 +180,23 @@ def verify(img):
     ok = True
 
     # 1) 基地：内缩后仍必须是**饱和实心块**（回归门：0.2.43 曾近白融进底板）
-    inset = 0.90
+    inset = 1.95
+    side = 6 - inset * 2          # 2.1 格
     for k, (r0, c0) in enumerate(BASES):
-        best = max(
-            (at(r0 + inset + d, c0 + inset + d) for d in (0.35, 0.5, 2.1, 2.3)),
-            key=sat,
-        )
-        good = sat(best) > 60
+        # 块只有 2.1 格、四个白圆占了大半，单点采样会被圆/圆角骗到 ——
+        # 改成**统计整块区域里基地色的像素占比**（圆角+白圆会吃掉一部分，剩 40%+ 才正常）
+        hit = tot = 0
+        for i in range(12):
+            for j in range(12):
+                c2 = at(r0 + inset, c0 + inset, side * (i + 0.5) / 12, side * (j + 0.5) / 12)
+                tot += 1
+                if sat(c2) > 60 and abs(c2[0] - SEAT[k][0]) < 90 \
+                        and abs(c2[1] - SEAT[k][1]) < 90 and abs(c2[2] - SEAT[k][2]) < 90:
+                    hit += 1
+        ratio = hit / tot
+        good = ratio > 0.30
         ok &= good
-        print(f"  基地{k} 采样={best} sat={sat(best)}（>60 即非近白）{'OK' if good else 'FAIL'}")
+        print(f"  基地{k} 基色占比 {ratio:.0%}（>30% 即块在、且非近白）{'OK' if good else 'FAIL'}")
 
     # 2) 跑道必须**每格都有色**（四色循环，不许有白格）
     white = 0

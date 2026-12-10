@@ -141,7 +141,9 @@ class Ludo(val twoPlayer: Boolean = false) {
         fun baseSlots(seat: Int): IntArray {
             val r0 = BASE_ORIGIN[seat][0]
             val c0 = BASE_ORIGIN[seat][1]
-            return intArrayOf(c(r0 + 1, c0 + 1), c(r0 + 1, c0 + 4), c(r0 + 4, c0 + 1), c(r0 + 4, c0 + 4))
+            // 基地实心块缩到 2.1 格（原来 4.2，面积 1/4），四个停机位必须挤在
+            // 中心 2×2 里 —— 还用原来的 (1,1)/(1,4)/(4,1)/(4,4) 会画到基地外面去。
+            return intArrayOf(c(r0 + 2, c0 + 2), c(r0 + 2, c0 + 3), c(r0 + 3, c0 + 2), c(r0 + 3, c0 + 3))
         }
 
         /**
