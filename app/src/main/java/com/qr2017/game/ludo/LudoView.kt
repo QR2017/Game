@@ -195,8 +195,8 @@ class LudoView(context: Context) : View(context) {
         stroke.pathEffect = DashPathEffect(floatArrayOf(cell * 0.30f, cell * 0.26f), 0f)
 
         for (k in 0 until Ludo.PLAYERS) {
-            val a = Ludo.PATH[(Ludo.STARTS[k] + Ludo.FLY_FROM) % Ludo.RING]
-            val b = Ludo.PATH[(Ludo.STARTS[k] + Ludo.FLY_TO) % Ludo.RING]
+            val a = Ludo.PATH[(Ludo.STARTS[k] + Ludo.PLANE_FROM) % Ludo.RING]
+            val b = Ludo.PATH[(Ludo.STARTS[k] + Ludo.PLANE_TO) % Ludo.RING]
             val ax = cx(Ludo.row(a), Ludo.col(a))
             val ay = cy(Ludo.row(a), Ludo.col(a))
             val bx = cx(Ludo.row(b), Ludo.col(b))
