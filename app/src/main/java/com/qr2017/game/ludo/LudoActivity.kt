@@ -351,7 +351,7 @@ class LudoActivity : ThemedActivity() {
         view.invalidate()
         if (!twoPlayer) fx.buzz(if (res.capturedSeat >= 0) 14 else 8)
         if (res.flew) {
-            toastHint("✈️ 上飞机！直飞 12 格")
+            toastHint("✈️ 上飞机！直飞 24 格")
             fx.beep(Fx.Kind.SCORE)
         } else if (res.jumped && res.capturedSeat < 0) {
             toastHint("踩到自己颜色，跳到下一个同色格")
@@ -528,9 +528,9 @@ class LudoActivity : ThemedActivity() {
 
     private fun refreshHint() {
         tvHint.text = if (twoPlayer) {
-            "掷 6 起飞 · 踩同色格跳到下一同色格 · ✈ 直飞 12 格 · 撞子整叠回家"
+            "掷 6 起飞 · 踩同色格跳到下一同色格 · ✈ 直飞 24 格 · 撞子整叠回家"
         } else {
-            "你执红 · 掷 6 起飞 · 踩同色格往前跳 · ✈ 直飞 12 格 · 撞子回家"
+            "你执红 · 掷 6 起飞 · 踩同色格往前跳 · ✈ 直飞 24 格 · 撞子回家"
         }
     }
 
