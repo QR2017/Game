@@ -350,9 +350,15 @@ class LudoActivity : ThemedActivity() {
         view.seat = if (twoPlayer) game.turn else 0
         view.invalidate()
         if (!twoPlayer) fx.buzz(if (res.capturedSeat >= 0) 14 else 8)
+        if (res.flew) {
+            toastHint("✈️ 起飞！直飞 12 格")
+            fx.beep(Fx.Kind.SCORE)
+        } else if (res.jumped && res.capturedSeat < 0) {
+            toastHint("踩到自己颜色，跳 4 格")
+        }
         if (res.capturedSeat >= 0) {
             val who = seatName(res.capturedSeat)
-            if (!twoPlayer) toastHint("吃掉了${who}一颗子，再掷一次") else toastHint("吃掉$who 一颗子，再掷一次")
+            toastHint("吃掉$who 一颗子，再掷一次")
             fx.beep(Fx.Kind.SCORE)
         }
         refreshLabels()
@@ -466,11 +472,12 @@ class LudoActivity : ThemedActivity() {
         return true
     }
 
+    /** 座位名。**颜色必须和 LudoView.SEAT 一致**：0 红 / 1 黄 / 2 蓝 / 3 绿。 */
     private fun seatName(seat: Int): String = when (seat) {
         0 -> if (twoPlayer) "红方" else "你"
-        1 -> "黄方"
-        2 -> if (twoPlayer) "绿方" else "绿方 AI"
-        3 -> "蓝方 AI"
+        1 -> "黄方 AI"
+        2 -> if (twoPlayer) "蓝方" else "蓝方 AI"
+        3 -> "绿方 AI"
         else -> "对手"
     }
 
@@ -512,15 +519,15 @@ class LudoActivity : ThemedActivity() {
     private fun seatShort(s: Int) = when (s) {
         0 -> "红"
         1 -> "黄"
-        2 -> "绿"
-        else -> "蓝"
+        2 -> "蓝"
+        else -> "绿"
     }
 
     private fun refreshHint() {
         tvHint.text = if (twoPlayer) {
-            "掷 6 才能起飞 · 掷 6 / 吃子 / 到家都能再掷一次 · 双叠子是路障"
+            "掷 6 起飞 · 落到同色格跳 4 格 · 飞机格直飞 12 格 · 撞子整叠回家"
         } else {
-            "你执红 · 掷 6 起飞 · 掷 6、吃子、到家各奖一次再掷 · 双叠子别人过不去"
+            "你执红 · 掷 6 起飞 · 同色格跳 4 格 · ✈ 直飞 12 格 · 撞子回家"
         }
     }
 

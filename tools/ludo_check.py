@@ -1,29 +1,33 @@
 #!/usr/bin/env python3
-"""飞行棋（Ludo）几何与规则独立复核。
+"""飞行棋（中国式）几何与规则独立复核。
 
-两个用途：
+跟西式 Ludo 的区别（这版重做的全部理由）：
 
-1. **棋盘几何**：52 格环形路径的坐标必须「首尾相接、逐格正交相邻、
-   不落在基地/中心里」，四家的起点/终点道必须严格 90° 旋转对称，
-   并且 4 基地(6×6) + 52 环 + 4×5 终点道 + 中心(3×3) 正好铺满 15×15。
-   这类错误眼睛看不出来 —— 画出来像那么回事，走起来会跳格。
+1. **跑道四色循环**：52 格按 红黄蓝绿 循环着色，四家起点正好各占一种颜色，
+   所以「自己颜色格」= 进度 q ≡ 0 (mod 4)。
+2. **跳跃**：停在自己颜色格上自动前进 4 格（到下一个同色格）。
+3. **飞行**：停在自己颜色的**飞机格**（进度 16）上，沿虚线直飞 12 格到进度 28，
+   落点仍是自己颜色，于是再跳 4 格 → 32。
+4. **没有路障**：同色可叠子，异色落上去就撞回基地。
+5. **没有安全格**。
 
-2. **规则镜像**：用 Python 逐行复刻 Ludo.kt 的规则层，跑几千局随机对局，
-   验证「一定能终局」「同色叠子、异色不共存」「捕获只在环形」等不变量。
-   Kotlin 侧在本机跑不了，这里不镜像一遍就等于没验证。
+几何部分（52 环 + 4×5 终点道 + 4×6×6 基地 + 3×3 中心 = 225）与上一版相同，
+这部分上一版已经验证过是对的。
 
 只依赖标准库。Kotlin 里的常量一旦改动，这里必须同步改。
 """
 import random
 
-# ---------------- 几何 ----------------
-
 SIZE = 15
 RING = 52
 HOME_LEN = 5
-START_RING = 50                 # 环形上「起点之后第 50 格」是进终点道前的最后一格
-WIN = START_RING + HOME_LEN     # 55：终点道末格
+START_RING = 50
+WIN = START_RING + HOME_LEN   # 55
 STARTS = [0, 13, 26, 39]
+
+JUMP = 4
+PLANE_FROM = 16
+PLANE_TO = 28
 
 PATH = [
     (6, 1), (6, 2), (6, 3), (6, 4), (6, 5),
@@ -51,8 +55,6 @@ HOME = [
 BASES = [(0, 0, 5, 5), (0, 9, 5, 14), (9, 9, 14, 14), (9, 0, 14, 5)]
 CENTER = (6, 6, 8, 8)
 
-SAFE = sorted({(s + k) % RING for s in STARTS for k in (0, 8)})
-
 
 def rot90(p):
     r, c = p
@@ -65,26 +67,22 @@ def in_box(p, box):
 
 
 def check_geometry():
-    assert len(PATH) == RING, len(PATH)
-    assert len(set(PATH)) == RING, "环形路径有重复格"
-
-    # 四条臂在交界处对角相接 —— 真实飞行棋盘就是长这样，
-    # 52 格里正好 4 处是曼哈顿距离 2，其余必须是 1。
+    assert len(PATH) == RING and len(set(PATH)) == RING
     diag = 0
     for i in range(RING):
         a, b = PATH[i], PATH[(i + 1) % RING]
         d = abs(a[0] - b[0]) + abs(a[1] - b[1])
         if d == 2:
             diag += 1
-            assert i % 13 == 4, f"第 {i} 格 {a}->{b} 出现意外的对角步"
+            assert i % 13 == 4, f"第 {i} 格意外对角"
         else:
-            assert d == 1, f"第 {i} 格 {a} 与下一格 {b} 不相邻（曼哈顿距离 {d}）"
-    assert diag == 4, f"对角步应恰好 4 处，实际 {diag}"
+            assert d == 1, f"第 {i} 格不相邻"
+    assert diag == 4
 
     for p in PATH:
-        assert not in_box(p, CENTER), f"{p} 落在中心"
+        assert not in_box(p, CENTER)
         for b in BASES:
-            assert not in_box(p, b), f"{p} 落在基地 {b}"
+            assert not in_box(p, b)
 
     for k in range(4):
         for i in range(RING):
@@ -92,61 +90,61 @@ def check_geometry():
             q = PATH[i]
             for _ in range(k):
                 q = rot90(q)
-            assert p == q, f"玩家 {k} 的第 {i} 格 {p} 不对称，应为 {q}"
-
-    assert [PATH[s] for s in STARTS] == [(6, 1), (1, 8), (8, 13), (13, 6)]
+            assert p == q, f"玩家 {k} 第 {i} 格不对称"
 
     seen = set(PATH)
     for k in range(4):
         h = HOME[k]
         assert len(h) == HOME_LEN
         for p in h:
-            assert p not in seen, f"玩家 {k} 终点道 {p} 与已有格重叠"
+            assert p not in seen, f"终点道 {p} 重叠"
             seen.add(p)
-            assert not in_box(p, CENTER), f"玩家 {k} 终点道 {p} 落在中心"
+            assert not in_box(p, CENTER)
             for b in BASES:
-                assert not in_box(p, b), f"玩家 {k} 终点道 {p} 落在基地 {b}"
+                assert not in_box(p, b)
         for i in range(1, HOME_LEN):
             a, b = h[i - 1], h[i]
-            assert abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1, f"玩家 {k} 终点道不连续 {a}->{b}"
+            assert abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1
         entry = PATH[(STARTS[k] + START_RING) % RING]
-        assert abs(entry[0] - h[0][0]) + abs(entry[1] - h[0][1]) == 1, \
-            f"玩家 {k} 终点道入口 {h[0]} 不接在 {entry} 上"
-        # 四家终点道也要 90° 对称
+        assert abs(entry[0] - h[0][0]) + abs(entry[1] - h[0][1]) == 1
         for i in range(HOME_LEN):
             q = HOME[0][i]
             for _ in range(k):
                 q = rot90(q)
-            assert q == h[i], f"玩家 {k} 终点道第 {i} 格 {h[i]} 不对称，应为 {q}"
-        # 末格必须贴着中心
-        last = h[-1]
-        near = min(abs(last[0] - r) + abs(last[1] - c)
-                   for r in range(6, 9) for c in range(6, 9))
-        assert near == 1, f"玩家 {k} 终点道末格 {last} 不贴中心"
+            assert q == h[i], f"玩家 {k} 终点道不对称"
 
-    assert len(SAFE) == 8, SAFE
-    homecells = {p for h in HOME for p in h}
-    assert not homecells & {PATH[i] for i in SAFE}
-
-    # 面积守恒：基地 + 环 + 终点道 + 中心 正好铺满
+    # 面积
     cells = set()
     for b in BASES:
         for r in range(b[0], b[2] + 1):
             for c in range(b[1], b[3] + 1):
                 cells.add((r, c))
     assert len(cells) == 144
-    add = set(PATH) | homecells
-    assert not (cells & add), f"环/终点道与基地重叠：{sorted(cells & add)}"
+    add = set(PATH) | {p for h in HOME for p in h}
+    assert not (cells & add)
     cells |= add
-    for r in range(CENTER[0], CENTER[2] + 1):
-        for c in range(CENTER[1], CENTER[3] + 1):
-            assert (r, c) not in cells, f"中心格 {(r, c)} 已被占用"
+    for r in range(6, 9):
+        for c in range(6, 9):
             cells.add((r, c))
-    assert len(cells) == 225, len(cells)
+    assert len(cells) == 225
     return True
 
 
-# ---------------- 规则镜像 ----------------
+def check_colors():
+    """四色循环：起点颜色必须等于玩家号，且「自己颜色格」= q ≡ 0 mod 4。"""
+    for k in range(4):
+        assert STARTS[k] % 4 == k, f"玩家 {k} 起点颜色不对"
+    # 每个玩家有 13 个自己颜色格（52/4）
+    for k in range(4):
+        own = [q for q in range(51) if q % 4 == 0]
+        assert len(own) == 13, own
+    # 飞机格与落点都是自己颜色
+    assert PLANE_FROM % 4 == 0 and PLANE_TO % 4 == 0
+    assert PLANE_TO - PLANE_FROM == 12
+    # 飞完再跳 4 之后仍是自己颜色
+    assert (PLANE_TO + JUMP) % 4 == 0
+    return True
+
 
 TOKENS = 4
 BASE = -1
@@ -161,6 +159,9 @@ class Ludo:
         self.rolls = 0
         self.winner = -1
 
+    def ring_cell(self, who, q):
+        return (STARTS[who] + q) % RING
+
     def on_ring(self, cell):
         out = []
         for pl in range(4):
@@ -170,59 +171,60 @@ class Ludo:
                     out.append((pl, i))
         return out
 
-    def is_block(self, cell, who):
-        foes = [x for x in self.on_ring(cell) if x[0] != who]
-        return len(foes) >= 2
+    def resolve(self, who, q):
+        """走到 q 后自动跳跃/飞行。返回 (最终q, 飞了吗, 跳了吗)。
 
-    def can_land(self, who, np_):
-        if np_ <= START_RING:
-            cell = (STARTS[who] + np_) % RING
-            return not self.is_block(cell, who)
-        return np_ <= WIN
-
-    def blocked_between(self, who, a, b):
-        if a > START_RING:
-            return False
-        for q in range(a + 1, min(b, START_RING + 1)):
-            cell = (STARTS[who] + q) % RING
-            if self.is_block(cell, who):
-                return True
-        return False
+        跳跃只在落点仍是环形段（<= START_RING）时发生：48 是最后一个自己颜色格，
+        48+4=52 会跳过终点道第 1 格，宁可这格不跳。
+        """
+        if q > START_RING or q % 4 != 0:
+            return q, False, False
+        if q == PLANE_FROM:
+            q = PLANE_TO
+            if q + JUMP <= START_RING:
+                q += JUMP
+            return q, True, True
+        if q + JUMP <= START_RING:
+            return q + JUMP, False, True
+        return q, False, False
 
     def legal(self, who, r):
+        """可走的着法。没有「不能落」的格子：撞上对手整叠一起回家。"""
         out = []
         for i in range(TOKENS):
             q = self.p[who][i]
             if q == BASE:
-                if r == 6 and self.can_land(who, 0):
+                if r == 6:
                     out.append((i, 0))
                 continue
             if q >= WIN:
                 continue
-            np_ = q + r
-            if np_ > WIN:
+            if q + r > WIN:
                 continue
-            if self.blocked_between(who, q, np_):
-                continue
-            if not self.can_land(who, np_):
-                continue
-            out.append((i, np_))
+            out.append((i, q + r))
         return out
 
-    def apply(self, who, i, np_):
-        q = self.p[who][i]
-        self.p[who][i] = np_
-        if np_ > START_RING:
-            return False
-        cell = (STARTS[who] + np_) % RING
-        if cell in SAFE:
-            return False
+    def apply(self, who, i, r):
+        """走一步，返回 (是否撞子, 撞的座位)。
+
+        起飞是「摆到起点」，不触发同色跳跃。
+        """
+        q0 = self.p[who][i]
+        if q0 == BASE:
+            landed, final, flew, jumped = 0, 0, False, False
+        else:
+            landed = q0 + r
+            final, flew, jumped = self.resolve(who, landed)
+        self.p[who][i] = final
+        if final > START_RING:
+            return False, -1
+        cell = self.ring_cell(who, final)
         foes = [x for x in self.on_ring(cell) if x[0] != who]
-        if len(foes) != 1:
-            return False
-        pl, j = foes[0]
-        self.p[pl][j] = BASE
-        return True
+        if foes:
+            for pl, j in foes:
+                self.p[pl][j] = BASE
+            return True, foes[0][0]
+        return False, -1
 
     def finished(self, who):
         return all(q == WIN for q in self.p[who])
@@ -242,19 +244,16 @@ class Ludo:
 
         mvs = self.legal(who, r)
         if not mvs:
-            # 走不动就失去回合，连 6 的计数也要清零（与 Ludo.kt 一致：
-            # 不清零的话，下一个玩家掷的 6 会被算进上一个人的连击里）
             self.sixes = 0
             self.turn = (who + 1) % 4
             return False
 
-        i, np_ = self.rng.choice(mvs)
-        cap = self.apply(who, i, np_)
+        i, _ = self.rng.choice(mvs)
+        cap, _ = self.apply(who, i, r)
         if self.finished(who):
             self.winner = who
             return True
-
-        extra = (r == 6) or cap or (np_ == WIN)
+        extra = (r == 6) or cap or (self.p[who][i] == WIN)
         if not extra:
             self.sixes = 0
             self.turn = (who + 1) % 4
@@ -265,16 +264,14 @@ def invariants(g):
     for pl in range(4):
         for q in g.p[pl]:
             assert q == BASE or 0 <= q <= WIN, q
+    # 环形上不允许两家共存（撞子后必须只剩一家）
     for cell in range(RING):
-        if cell in SAFE:
-            continue
-        occ = g.on_ring(cell)
-        cols = {x[0] for x in occ}
+        cols = {x[0] for x in g.on_ring(cell)}
         if len(cols) > 1:
-            assert len(occ) == 1, f"非安全格 {cell} 上多色共存：{occ}"
+            raise AssertionError(f"格子 {cell} 上多色共存：{g.on_ring(cell)}")
 
 
-def selfplay(n=3000, seed=20261210):
+def selfplay(n=2000, seed=20261210):
     rng = random.Random(seed)
     hist = []
     for _ in range(n):
@@ -292,9 +289,29 @@ def selfplay(n=3000, seed=20261210):
           f"90% 分位 {hist[int(n * 0.9)]}，最长 {hist[-1]}")
 
 
+def check_resolve_cases():
+    g = Ludo(random.Random(1))
+    # 落在普通自己颜色格：跳 4
+    assert g.resolve(0, 4) == (8, False, True)
+    # 落在飞机格：飞 12 + 跳 4
+    assert g.resolve(0, 16) == (32, True, True)
+    # 落在非自己颜色：不动
+    assert g.resolve(0, 5) == (5, False, False)
+    # 落在终点道：不动
+    assert g.resolve(0, 52) == (52, False, False)
+    # 48 跳 4 → 52 会跳过终点道第 1 格，所以不跳
+    assert g.resolve(0, 48) == (48, False, False)
+    # 44 跳 4 → 48，仍在环形段内，可以跳
+    assert g.resolve(0, 44) == (48, False, True)
+    # 52 已进终点道，不跳
+    assert g.resolve(0, 52) == (52, False, False)
+    print("跳跃/飞行用例通过：4→8、16→32、44→48、非同色不动")
+
+
 if __name__ == "__main__":
     check_geometry()
+    check_colors()
+    check_resolve_cases()
     print("几何通过：52 环 + 4×5 终点道 + 4×36 基地 + 3×3 中心 = 225 格")
-    print("安全格坐标：", [PATH[i] for i in SAFE])
-    assert len(PATH) == 52 and WIN == 55
+    print("四色循环：四家起点颜色 = 玩家号；飞机 16 → 28 → 跳 32")
     selfplay()

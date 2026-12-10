@@ -2,6 +2,7 @@ package com.qr2017.game.ludo
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -13,17 +14,22 @@ import kotlin.math.min
 /**
  * 飞行棋盘。15×15 等分格。
  *
- * ## 为什么整块都用 15×15 均匀格
+ * ## 一眼要能看出是「中国式飞行棋」
  *
- * 基地、环形、终点道、中心全都能用同一套 `cell` 尺寸算出来，
- * 只要 [Ludo.PATH] 和 [Ludo.HOMES] 的坐标是对的，画出来就一定对得上。
- * 手工给每块单独算偏移，改一次整体就歪，还查不出来。
+ * 用户第一版反馈：基地太大、跑道不是四色循环、看不见飞行。这三条都是**画法**问题，
+ * 几何本来就是对的（52 环 + 4×5 终点道 + 4×36 基地 + 3×3 中心 = 225）。
  *
- * ## 叠子的画法
+ * 1. **跑道四色循环**：第 i 格颜色 = `i % 4`，红→黄→蓝→绿 无限循环。
+ *    四家起点 0/13/26/39 正好各落在一种颜色上，于是「自己的颜色格」就是隔 3 格一个。
+ * 2. **飞机格**：自己颜色的进度 16 那格画一个 ✈，虚线直连到进度 28 的落点 ——
+ *    这条虚线就是「飞行」的全部视觉依据，没有它玩家不知道能飞。
+ * 3. **基地缩小**：仍占 6×6 的地盘（否则面积凑不满 225），但**只画内缩 1 格的圆角色块**，
+ *    视觉上让给跑道。原来整块 6×6 涂满色，屏幕上看就是四大块色斑压着棋盘。
  *
- * 同一格上可能叠好几颗（自家 4 颗全在起点是常态）。**必须错开画**，
- * 否则玩家只看见一颗，不知道自己有几颗在外面 —— 这是飞行棋最容易误判的地方。
- * 超过 3 颗就画「3+」的角标，不继续往右上叠（会盖住邻格）。
+ * ## 叠子必须错开画
+ *
+ * 同色 4 颗全在基地是常态；落在一格也允许叠。不错开就只看见一颗，
+ * 玩家会以为自己只剩一颗在外面。
  */
 class LudoView(context: Context) : View(context) {
 
@@ -37,14 +43,14 @@ class LudoView(context: Context) : View(context) {
     /** 点了某个可走的子，回调棋号。 */
     var onPick: ((Int) -> Unit)? = null
 
-    /** 当前高亮（可走）的棋号集合，由 Activity 每次刷新时设进来。 */
+    /** 当前可走的棋号集合。 */
     var movable: Set<Int> = emptySet()
         set(v) {
             field = v
             invalidate()
         }
 
-    /** 玩家自己的座位，只给自己可走的子画提示。 */
+    /** 玩家的座位，只给自己可走的子画提示。 */
     var seat = 0
 
     var interactive = true
@@ -54,7 +60,7 @@ class LudoView(context: Context) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rect = RectF()
-    private val tri = Path()
+    private val path = Path()
 
     private var cell = 0f
     private var ox = 0f
@@ -63,9 +69,9 @@ class LudoView(context: Context) : View(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
-        // 占满父容器给的尺寸，棋盘自己在 [layout] 里按小边居中。
+        // 占满父容器，棋盘在 layout() 里按小边居中。
         // 不要在这里缩成正方形：父是 FrameLayout，子 View 比父小又没设 gravity
-        // 会被摆到左上角，棋盘会贴着屏幕顶（AtaxxView 踩过同一个坑）。
+        // 会被摆到左上角，棋盘贴着屏幕顶（AtaxxView 踩过同一个坑）。
         setMeasuredDimension(maxOf(w, 1), maxOf(h, 1))
     }
 
@@ -86,250 +92,327 @@ class LudoView(context: Context) : View(context) {
 
         canvas.drawColor(PAGE)
 
-        // ---------- 四个基地 ----------
-        for (k in 0 until 4) {
+        drawBases(canvas)
+        drawRing(canvas, g)
+        drawFlights(canvas)
+        drawHomes(canvas)
+        drawCenter(canvas)
+        drawTokens(canvas, g)
+    }
+
+    // ---------- 基地 ----------
+
+    private fun drawBases(canvas: Canvas) {
+        for (k in 0 until Ludo.PLAYERS) {
             val org = Ludo.BASE_ORIGIN[k]
+            // 地盘是 6×6，但只画内缩 1 格的色块：视觉上基地变小，跑道变主角。
             rect.set(
-                ox + org[1] * cell, oy + org[0] * cell,
-                ox + (org[1] + 6) * cell, oy + (org[0] + 6) * cell
+                ox + (org[1] + 0.9f) * cell, oy + (org[0] + 0.9f) * cell,
+                ox + (org[1] + 5.1f) * cell, oy + (org[0] + 5.1f) * cell
             )
-            fill.color = SEAT_FILL[k]
-            canvas.drawRoundRect(rect, cell * 0.35f, cell * 0.35f, fill)
+            fill.color = blend(SEAT[k], PAGE, 0.80f)
+            canvas.drawRoundRect(rect, cell * 0.55f, cell * 0.55f, fill)
+            stroke.color = blend(SEAT[k], PAGE, 0.45f)
+            stroke.strokeWidth = maxOf(1.5f, cell * 0.07f)
+            canvas.drawRoundRect(rect, cell * 0.55f, cell * 0.55f, stroke)
 
-            // 内圈：摆子的白色区域
-            val inset = cell * 0.75f
-            rect.inset(inset, inset)
-            fill.color = BASE_PAD
-            canvas.drawRoundRect(rect, cell * 0.28f, cell * 0.28f, fill)
-
-            // 四个摆子位（空位的描边）
-            val slots = Ludo.baseSlots(k)
-            stroke.color = SEAT_EDGE[k]
-            stroke.strokeWidth = maxOf(1f, cell * 0.06f)
-            for (s in slots) {
+            // 四个摆子位
+            stroke.color = SEAT[k]
+            stroke.strokeWidth = maxOf(1f, cell * 0.07f)
+            for (s in Ludo.baseSlots(k)) {
                 canvas.drawCircle(
                     cx(Ludo.row(s), Ludo.col(s)),
                     cy(Ludo.row(s), Ludo.col(s)),
-                    cell * 0.30f, stroke
+                    cell * 0.36f, stroke
                 )
-            }
-        }
-
-        // ---------- 环形格 ----------
-        for (i in 0 until Ludo.RING) {
-            val p = Ludo.PATH[i]
-            rect.set(
-                ox + Ludo.col(p) * cell, oy + Ludo.row(p) * cell,
-                ox + (Ludo.col(p) + 1) * cell, oy + (Ludo.row(p) + 1) * cell
-            )
-            fill.color = if (Ludo.SAFE[i]) SAFE_FILL else RING_FILL
-            canvas.drawRect(rect, fill)
-            stroke.color = GRID
-            stroke.strokeWidth = maxOf(1f, cell * 0.03f)
-            canvas.drawRect(rect, stroke)
-            if (Ludo.SAFE[i]) {
-                // 安全格画个小星，比纯色好认
-                drawStar(canvas, cx(Ludo.row(p), Ludo.col(p)), cy(Ludo.row(p), Ludo.col(p)), cell * 0.26f)
-            }
-        }
-
-        // 起点格外框染成对应玩家色，一眼看出从哪起飞
-        for (k in 0 until 4) {
-            if (k !in g.seats) continue
-            val cellIdx = Ludo.STARTS[k] % Ludo.RING
-            val p = Ludo.PATH[cellIdx]
-            rect.set(
-                ox + Ludo.col(p) * cell + cell * 0.10f, oy + Ludo.row(p) * cell + cell * 0.10f,
-                ox + (Ludo.col(p) + 1) * cell - cell * 0.10f, oy + (Ludo.row(p) + 1) * cell - cell * 0.10f
-            )
-            stroke.color = SEAT_DOT[k]
-            stroke.strokeWidth = maxOf(2f, cell * 0.10f)
-            canvas.drawRoundRect(rect, cell * 0.15f, cell * 0.15f, stroke)
-        }
-
-        // ---------- 终点道 ----------
-        for (k in 0 until 4) {
-            val h = Ludo.HOMES[k]
-            for (j in 0 until h.size) {
-                val p = h[j]
-                rect.set(
-                    ox + Ludo.col(p) * cell, oy + Ludo.row(p) * cell,
-                    ox + (Ludo.col(p) + 1) * cell, oy + (Ludo.row(p) + 1) * cell
-                )
-                // 越往里越深，玩家看得出"快到终点"
-                fill.color = blend(SEAT_DOT[k], BASE_PAD, 0.15f + j * 0.16f)
-                canvas.drawRect(rect, fill)
-                stroke.color = GRID
-                stroke.strokeWidth = maxOf(1f, cell * 0.03f)
-                canvas.drawRect(rect, stroke)
-            }
-        }
-
-        // ---------- 中心 ----------
-        val c0x = ox + 6 * cell
-        val c0y = oy + 6 * cell
-        val c1x = ox + 9 * cell
-        val c1y = oy + 9 * cell
-        val mx = (c0x + c1x) / 2f
-        val my = (c0y + c1y) / 2f
-        // 中心的四个三角必须和「谁的终点道从哪边进来」一一对应：
-        //   0 号终点道在第 7 行左段 → 从左边进 → 左侧三角
-        //   1 号在第 7 列上段 → 从上边进 → 上方三角
-        //   2 号在第 7 行右段 → 从右边进 → 右侧三角
-        //   3 号在第 7 列下段 → 从下边进 → 下方三角
-        // 对错了玩家会看到「我的子明明到家了，却停在别人颜色的三角里」。
-        drawTri(canvas, mx, my, c0x, c0y, SEAT_DOT[1])   // 上 = 1 号
-        drawTri(canvas, mx, my, c1x, c0y, SEAT_DOT[2])   // 右 = 2 号
-        drawTri(canvas, mx, my, c1x, c1y, SEAT_DOT[3])   // 下 = 3 号
-        drawTri(canvas, mx, my, c0x, c1y, SEAT_DOT[0])   // 左 = 0 号
-
-        // ---------- 棋子 ----------
-        for (pl in 0 until Ludo.PLAYERS) {
-            for (t in 0 until Ludo.TOKENS) {
-                val q = g.progress[pl][t]
-                val pos = tokenCenter(g, pl, t, q) ?: continue
-                drawToken(canvas, g, pl, t, pos[0], pos[1])
             }
         }
     }
 
-    /** 棋子的绘制中心；在基地里要按摆子位算，且和同槽其它子错开。 */
-    private fun tokenCenter(g: Ludo, pl: Int, t: Int, q: Int): FloatArray? {
+    // ---------- 环形跑道 ----------
+
+    private fun drawRing(canvas: Canvas, g: Ludo) {
+        for (i in 0 until Ludo.RING) {
+            val p = Ludo.PATH[i]
+            val l = ox + Ludo.col(p) * cell
+            val t = oy + Ludo.row(p) * cell
+            rect.set(l, t, l + cell, t + cell)
+
+            // 四色循环：i % 4 → 红/黄/蓝/绿
+            fill.color = RING[Ludo.cellColor(i)]
+            canvas.drawRect(rect, fill)
+            stroke.color = GRID
+            stroke.strokeWidth = maxOf(1f, cell * 0.035f)
+            canvas.drawRect(rect, stroke)
+
+            // 当前行动方的「自己颜色格」加一圈细边 —— 跳跃落点一眼可辨。
+            val who = g.turn
+            if (who in g.seats && Ludo.isOwnColor(who, qOfRing(who, i))) {
+                rect.set(l + cell * 0.13f, t + cell * 0.13f, l + cell * 0.87f, t + cell * 0.87f)
+                stroke.color = blend(SEAT[who], RING[Ludo.cellColor(i)], 0.25f)
+                stroke.strokeWidth = maxOf(1f, cell * 0.075f)
+                canvas.drawRoundRect(rect, cell * 0.16f, cell * 0.16f, stroke)
+            }
+        }
+
+        // 起点格：画一个实心小圆点，标出每家从哪起飞
+        for (k in 0 until Ludo.PLAYERS) {
+            val idx = Ludo.STARTS[k]
+            val p = Ludo.PATH[idx]
+            fill.color = SEAT[k]
+            canvas.drawCircle(cx(Ludo.row(p), Ludo.col(p)), cy(Ludo.row(p), Ludo.col(p)), cell * 0.22f, fill)
+            stroke.color = PAGE
+            stroke.strokeWidth = maxOf(1f, cell * 0.05f)
+            canvas.drawCircle(cx(Ludo.row(p), Ludo.col(p)), cy(Ludo.row(p), Ludo.col(p)), cell * 0.22f, stroke)
+        }
+    }
+
+    /** 环格 `ring` 对某家来说的进度（可能是负数，取模回 0..51）。 */
+    private fun qOfRing(who: Int, ring: Int): Int =
+        Math.floorMod(ring - Ludo.STARTS[who], Ludo.RING)
+
+    // ---------- 飞行虚线 + 飞机图标 ----------
+
+    private fun drawFlights(canvas: Canvas) {
+        stroke.color = FLIGHT
+        stroke.strokeWidth = maxOf(1.5f, cell * 0.09f)
+        stroke.pathEffect = DashPathEffect(floatArrayOf(cell * 0.34f, cell * 0.30f), 0f)
+
+        for (k in 0 until Ludo.PLAYERS) {
+            val fromRing = (Ludo.STARTS[k] + Ludo.PLANE_FROM) % Ludo.RING
+            val toRing = (Ludo.STARTS[k] + Ludo.PLANE_TO) % Ludo.RING
+            val a = Ludo.PATH[fromRing]
+            val b = Ludo.PATH[toRing]
+            path.reset()
+            path.moveTo(cx(Ludo.row(a), Ludo.col(a)), cy(Ludo.row(a), Ludo.col(a)))
+            path.lineTo(cx(Ludo.row(b), Ludo.col(b)), cy(Ludo.row(b), Ludo.col(b)))
+            canvas.drawPath(path, stroke)
+
+            // 落点画个小箭头感（三角），指向飞行方向
+            val ang = Math.atan2(
+                (cy(Ludo.row(b), Ludo.col(b)) - cy(Ludo.row(a), Ludo.col(a))).toDouble(),
+                (cx(Ludo.row(b), Ludo.col(b)) - cx(Ludo.row(a), Ludo.col(a))).toDouble()
+            )
+            drawPlaneArrow(canvas, cx(Ludo.row(b), Ludo.col(b)), cy(Ludo.row(b), Ludo.col(b)), ang, k)
+            // 起点画飞机图标
+            drawPlaneIcon(canvas, cx(Ludo.row(a), Ludo.col(a)), cy(Ludo.row(a), Ludo.col(a)), ang, k)
+        }
+        stroke.pathEffect = null
+    }
+
+    private fun drawPlaneIcon(canvas: Canvas, x: Float, y: Float, ang: Double, k: Int) {
+        val s = cell * 0.30f
+        path.reset()
+        // 朝 ang 方向的简笔飞机：机身三角 + 两翼
+        fun pt(dx: Float, dy: Float): FloatArray {
+            val rx = (dx * Math.cos(ang) - dy * Math.sin(ang)).toFloat()
+            val ry = (dx * Math.sin(ang) + dy * Math.cos(ang)).toFloat()
+            return floatArrayOf(x + rx, y + ry)
+        }
+        val nose = pt(s, 0f)
+        val lw = pt(-s * 0.5f, s * 0.62f)
+        val tail = pt(-s * 0.18f, 0f)
+        val rw = pt(-s * 0.5f, -s * 0.62f)
+        path.moveTo(nose[0], nose[1])
+        path.lineTo(lw[0], lw[1])
+        path.lineTo(tail[0], tail[1])
+        path.lineTo(rw[0], rw[1])
+        path.close()
+        fill.color = SEAT[k]
+        canvas.drawPath(path, fill)
+        stroke.color = PAGE
+        stroke.strokeWidth = maxOf(1f, cell * 0.05f)
+        canvas.drawPath(path, stroke)
+    }
+
+    private fun drawPlaneArrow(canvas: Canvas, x: Float, y: Float, ang: Double, k: Int) {
+        val s = cell * 0.22f
+        val rx = (Math.cos(ang) * s).toFloat()
+        val ry = (Math.sin(ang) * s).toFloat()
+        val px = (-Math.sin(ang) * s * 0.7f).toFloat()
+        val py = (Math.cos(ang) * s * 0.7f).toFloat()
+        path.reset()
+        path.moveTo(x + rx, y + ry)
+        path.lineTo(x - rx + px, y - ry + py)
+        path.lineTo(x - rx - px, y - ry - py)
+        path.close()
+        fill.color = blend(SEAT[k], PAGE, 0.35f)
+        canvas.drawPath(path, fill)
+    }
+
+    // ---------- 终点道 ----------
+
+    private fun drawHomes(canvas: Canvas) {
+        for (k in 0 until Ludo.PLAYERS) {
+            val h = Ludo.HOMES[k]
+            for (j in 0 until h.size) {
+                val p = h[j]
+                val l = ox + Ludo.col(p) * cell
+                val t = oy + Ludo.row(p) * cell
+                rect.set(l, t, l + cell, t + cell)
+                // 越往里越接近玩家色，看得出「快到终点」
+                fill.color = blend(SEAT[k], PAGE, 0.72f - j * 0.13f)
+                canvas.drawRect(rect, fill)
+                stroke.color = blend(SEAT[k], PAGE, 0.30f)
+                stroke.strokeWidth = maxOf(1f, cell * 0.035f)
+                canvas.drawRect(rect, stroke)
+            }
+        }
+    }
+
+    // ---------- 中心 ----------
+
+    private fun drawCenter(canvas: Canvas) {
+        val x0 = ox + 6 * cell
+        val y0 = oy + 6 * cell
+        val x1 = ox + 9 * cell
+        val y1 = oy + 9 * cell
+        val mx = (x0 + x1) / 2f
+        val my = (y0 + y1) / 2f
+        // 三角与终点道入口一一对应：0 左、1 上、2 右、3 下
+        tri(canvas, mx, my, x0, y0, x1, y0, SEAT[1])
+        tri(canvas, mx, my, x1, y0, x1, y1, SEAT[2])
+        tri(canvas, mx, my, x1, y1, x0, y1, SEAT[3])
+        tri(canvas, mx, my, x0, y1, x0, y0, SEAT[0])
+    }
+
+    private fun tri(
+        canvas: Canvas, mx: Float, my: Float,
+        ax: Float, ay: Float, bx: Float, by: Float, color: Int
+    ) {
+        path.reset()
+        path.moveTo(mx, my)
+        path.lineTo(ax, ay)
+        path.lineTo(bx, by)
+        path.close()
+        fill.color = blend(color, PAGE, 0.45f)
+        canvas.drawPath(path, fill)
+        stroke.color = PAGE
+        stroke.strokeWidth = maxOf(1f, cell * 0.06f)
+        canvas.drawPath(path, stroke)
+    }
+
+    // ---------- 棋子 ----------
+
+    private fun drawTokens(canvas: Canvas, g: Ludo) {
+        // 先画在基地/终点道的，再画环形上的，最后画刚落的子（压在最上面）
+        for (pass in 0..1) {
+            for (pl in 0 until Ludo.PLAYERS) {
+                for (t in 0 until Ludo.TOKENS) {
+                    val q = g.progress[pl][t]
+                    val onRing = q in 0..Ludo.START_RING
+                    if ((pass == 0) == onRing) continue
+                    val pos = tokenCenter(g, pl, t, q) ?: continue
+                    drawToken(canvas, g, pl, t, pos[0], pos[1])
+                }
+            }
+        }
+    }
+
+    private fun tokenCenter(g: Ludo, pl: Int, t: Int, q: Int): FloatArray {
         if (q == Ludo.BASE) {
             val slots = Ludo.baseSlots(pl)
-            // 同一个摆子槽里可能挤了好几颗（比如别人吃回来），错开画
             var n = 0
             for (i in 0 until t) if (g.progress[pl][i] == Ludo.BASE) n++
             val s = slots[n % 4]
             val off = n / 4
             return floatArrayOf(
-                cx(Ludo.row(s), Ludo.col(s)) + off * cell * 0.10f,
-                cy(Ludo.row(s), Ludo.col(s)) - off * cell * 0.10f
+                cx(Ludo.row(s), Ludo.col(s)) + off * cell * 0.11f,
+                cy(Ludo.row(s), Ludo.col(s)) - off * cell * 0.11f
             )
         }
         if (q > Ludo.START_RING) {
             val p = Ludo.HOMES[pl][q - Ludo.START_RING - 1]
-            // 终点道里也可能叠子，按同格数量错开
             var n = 0
             for (i in 0 until t) if (g.progress[pl][i] == q) n++
             return floatArrayOf(
-                cx(Ludo.row(p), Ludo.col(p)) + n * cell * 0.09f,
-                cy(Ludo.row(p), Ludo.col(p)) - n * cell * 0.09f
+                cx(Ludo.row(p), Ludo.col(p)) + n * cell * 0.10f,
+                cy(Ludo.row(p), Ludo.col(p)) - n * cell * 0.10f
             )
         }
         val idx = (Ludo.STARTS[pl] + q) % Ludo.RING
         val p = Ludo.PATH[idx]
+        // 同格所有子（含对手）依次错开，保证谁都看得见
         var n = 0
         for (o in 0 until Ludo.PLAYERS) {
             for (i in 0 until Ludo.TOKENS) {
-                if (o == pl && i >= t) continue
+                if (o == pl && i == t) continue
                 val oq = g.progress[o][i]
-                if (oq in 0..Ludo.START_RING && (Ludo.STARTS[o] + oq) % Ludo.RING == idx) n++
+                if (oq !in 0..Ludo.START_RING) continue
+                if ((Ludo.STARTS[o] + oq) % Ludo.RING != idx) continue
+                // 只数排在自己前面的，避免位置抖动
+                if (o < pl || (o == pl && i < t)) n++
             }
         }
+        if (n > 0) n = 1   // 最多偏一格，多了会压到邻格
         return floatArrayOf(
-            cx(Ludo.row(p), Ludo.col(p)) + n * cell * 0.09f,
-            cy(Ludo.row(p), Ludo.col(p)) - n * cell * 0.09f
+            cx(Ludo.row(p), Ludo.col(p)) + n * cell * 0.16f,
+            cy(Ludo.row(p), Ludo.col(p)) - n * cell * 0.16f
         )
     }
 
     private fun drawToken(canvas: Canvas, g: Ludo, pl: Int, t: Int, x: Float, y: Float) {
-        val r = cell * 0.34f
-        fill.color = SEAT_DOT[pl]
+        val r = cell * 0.33f
+        fill.color = SEAT[pl]
         canvas.drawCircle(x, y, r, fill)
         stroke.color = TOKEN_EDGE
-        stroke.strokeWidth = maxOf(1f, cell * 0.045f)
+        stroke.strokeWidth = maxOf(1f, cell * 0.05f)
         canvas.drawCircle(x, y, r, stroke)
 
-        if (pl == seat && interactive && t in movable) {
+        if (pl == seat && interactive && g.awaitingMove && t in movable) {
             stroke.color = MARK
-            stroke.strokeWidth = maxOf(2f, cell * 0.09f)
-            canvas.drawCircle(x, y, r * 1.28f, stroke)
+            stroke.strokeWidth = maxOf(2f, cell * 0.10f)
+            canvas.drawCircle(x, y, r * 1.30f, stroke)
         }
-        val isLast = g.lastCell >= 0 && positionCell(g, pl, t) == g.lastCell
-        if (isLast) {
-            stroke.color = LAST
-            stroke.strokeWidth = maxOf(1.5f, cell * 0.07f)
-            canvas.drawCircle(x, y, r * 1.45f, stroke)
-        }
-    }
-
-    private fun positionCell(g: Ludo, pl: Int, t: Int): Int {
-        val q = g.progress[pl][t]
-        return when {
-            q == Ludo.BASE -> -1
-            q > Ludo.START_RING -> Ludo.HOMES[pl][q - Ludo.START_RING - 1]
-            else -> Ludo.PATH[(Ludo.STARTS[pl] + q) % Ludo.RING]
+        if (selectedToken == t && pl == seat) {
+            stroke.color = MARK
+            stroke.strokeWidth = maxOf(2f, cell * 0.10f)
+            canvas.drawCircle(x, y, r * 1.55f, stroke)
         }
     }
 
-    private fun drawTri(canvas: Canvas, mx: Float, my: Float, ax: Float, ay: Float, color: Int) {
-        // 中心到两个相邻角组成的三角
-        tri.reset()
-        tri.moveTo(mx, my)
-        if (ax < mx && ay < my) {            // 左上
-            tri.lineTo(ax, ay); tri.lineTo(ax + 3 * cell, ay)
-        } else if (ax > mx && ay < my) {      // 右上
-            tri.lineTo(ax, ay); tri.lineTo(ax, ay + 3 * cell)
-        } else if (ax > mx && ay > my) {      // 右下
-            tri.lineTo(ax, ay); tri.lineTo(ax - 3 * cell, ay)
-        } else {                               // 左下
-            tri.lineTo(ax, ay); tri.lineTo(ax, ay - 3 * cell)
-        }
-        tri.close()
-        fill.color = color
-        canvas.drawPath(tri, fill)
-        stroke.color = PAGE
-        stroke.strokeWidth = maxOf(1f, cell * 0.05f)
-        canvas.drawPath(tri, stroke)
-    }
-
-    private fun drawStar(canvas: Canvas, x: Float, y: Float, r: Float) {
-        val p = Path()
-        for (i in 0 until 10) {
-            val ang = Math.toRadians((i * 36 - 90).toDouble())
-            val rr = if (i % 2 == 0) r else r * 0.45f
-            val px = x + (rr * Math.cos(ang)).toFloat()
-            val py = y + (rr * Math.sin(ang)).toFloat()
-            if (i == 0) p.moveTo(px, py) else p.lineTo(px, py)
-        }
-        p.close()
-        fill.color = STAR
-        canvas.drawPath(p, fill)
-    }
+    // ---------- 触摸 ----------
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!interactive) return true
         val g = game ?: return true
         if (event.actionMasked != MotionEvent.ACTION_UP) return true
-        if (cell <= 0f || g.isOver) return true
+        if (cell <= 0f || g.isOver || !g.awaitingMove) return true
 
         val c = ((event.x - ox) / cell).toInt()
         val r = ((event.y - oy) / cell).toInt()
         if (r !in 0 until Ludo.SIZE || c !in 0 until Ludo.SIZE) return true
         val cellIdx = r * Ludo.SIZE + c
 
-        // 点到哪个子：可走的优先，其次点自己的子循环选中
-        val hits = ArrayList<Int>()
+        // 基地里的子：按摆子位算（它们的 q == BASE，不在环形坐标上）
+        val slots = Ludo.baseSlots(seat)
         for (t in 0 until Ludo.TOKENS) {
-            if (positionCell(g, seat, t) == cellIdx && g.progress[seat][t] != Ludo.BASE) hits.add(t)
-        }
-        if (g.awaitingMove) {
-            // 起飞位的子点在基地里，不在 cellIdx 上 —— 单独按摆子位算
-            val slots = Ludo.baseSlots(seat)
-            for (t in 0 until Ludo.TOKENS) {
-                if (g.progress[seat][t] != Ludo.BASE) continue
-                val usedBefore = (0 until t).count { g.progress[seat][it] == Ludo.BASE }
-                val s = slots[usedBefore % 4]
-                if (s == cellIdx) { onPick?.invoke(t); return true }
+            if (g.progress[seat][t] != Ludo.BASE) continue
+            var n = 0
+            for (i in 0 until t) if (g.progress[seat][i] == Ludo.BASE) n++
+            if (slots[n % 4] == cellIdx && t in movable) {
+                selectedToken = t
+                invalidate()
+                onPick?.invoke(t)
+                return true
             }
         }
-        if (hits.isEmpty()) return true
-        val t = hits.firstOrNull { it in movable } ?: hits.first()
-        if (t !in movable) return true
-        if (selectedToken == t) selectedToken = -1 else selectedToken = t
-        invalidate()
-        onPick?.invoke(t)
+
+        // 环形/终点道上的子
+        for (t in 0 until Ludo.TOKENS) {
+            val q = g.progress[seat][t]
+            if (q == Ludo.BASE) continue
+            val at = when {
+                q > Ludo.START_RING -> Ludo.HOMES[seat][q - Ludo.START_RING - 1]
+                else -> Ludo.PATH[(Ludo.STARTS[seat] + q) % Ludo.RING]
+            }
+            if (at == cellIdx && t in movable) {
+                selectedToken = t
+                invalidate()
+                onPick?.invoke(t)
+                return true
+            }
+        }
         return true
     }
 
@@ -342,36 +425,26 @@ class LudoView(context: Context) : View(context) {
     }
 
     private companion object {
-        /** 四家颜色：0 红、1 黄、2 绿、3 蓝。深色/浅色两套都过对比度。 */
-        val SEAT_DOT: IntArray
+        /** 四家颜色，必须与跑道 `i % 4` 的循环顺序一致：0 红 1 黄 2 蓝 3 绿。 */
+        val SEAT: IntArray
             get() = if (Palette.dark) {
-                intArrayOf(0xFFD9534F.toInt(), 0xFFE0A93B.toInt(), 0xFF4C9A4C.toInt(), 0xFF4A7FD4.toInt())
+                intArrayOf(0xFFE05B52.toInt(), 0xFFE3AE3C.toInt(), 0xFF5B8DE0.toInt(), 0xFF57AE58.toInt())
             } else {
-                intArrayOf(0xFFC0392B.toInt(), 0xFFB8860B.toInt(), 0xFF2E7D32.toInt(), 0xFF2F5FA8.toInt())
+                intArrayOf(0xFFC0392B.toInt(), 0xFFAF7C06.toInt(), 0xFF2F5FA8.toInt(), 0xFF2E7D32.toInt())
             }
-        val SEAT_FILL: IntArray
-            get() {
-                val dots = SEAT_DOT
-                return IntArray(4) { blendLocal(dots[it], if (Palette.dark) 0xFF212028.toInt() else 0xFFF6F2F8.toInt(), 0.62f) }
+
+        /** 跑道四色（浅色版，棋盘不刺眼）。 */
+        val RING: IntArray
+            get() = if (Palette.dark) {
+                intArrayOf(0xFF4A2F32.toInt(), 0xFF4A3F26.toInt(), 0xFF2C3A4E.toInt(), 0xFF2C3F2D.toInt())
+            } else {
+                intArrayOf(0xFFFBE3E1.toInt(), 0xFFFCF2D6.toInt(), 0xFFE2EAF8.toInt(), 0xFFE3F3E1.toInt())
             }
-        val SEAT_EDGE: IntArray
-            get() = SEAT_DOT.map { if (Palette.dark) (it and 0x00FFFFFF) or 0x99000000.toInt() else (it and 0x00FFFFFF) or 0x55000000 } .toIntArray()
 
         val PAGE: Int get() = if (Palette.dark) 0xFF121116.toInt() else 0xFFF2F0F6.toInt()
-        val BASE_PAD: Int get() = if (Palette.dark) 0xFF2A2831.toInt() else 0xFFFFFDFC.toInt()
-        val RING_FILL: Int get() = if (Palette.dark) 0xFF2E2C36.toInt() else 0xFFFFFFFF.toInt()
-        val SAFE_FILL: Int get() = if (Palette.dark) 0xFF3B3746.toInt() else 0xFFFFF6DC.toInt()
         val GRID: Int get() = if (Palette.dark) 0x33FFFFFF else 0x33000000
-        val STAR: Int get() = if (Palette.dark) 0xCCEDC22E.toInt() else 0xCCB07B00.toInt()
+        val FLIGHT: Int get() = if (Palette.dark) 0x99FFFFFF.toInt() else 0x99000000.toInt()
         val TOKEN_EDGE: Int get() = if (Palette.dark) 0x99000000.toInt() else 0x66000000
-        val MARK: Int get() = if (Palette.dark) 0xFFFFE082.toInt() else 0xFF8C6D00.toInt()
-        val LAST: Int get() = if (Palette.dark) 0xCC9BE07A.toInt() else 0xCC3E7D2A.toInt()
-
-        fun blendLocal(a: Int, b: Int, k: Float): Int {
-            val r = ((a shr 16 and 0xFF) * (1 - k) + (b shr 16 and 0xFF) * k).toInt()
-            val g = ((a shr 8 and 0xFF) * (1 - k) + (b shr 8 and 0xFF) * k).toInt()
-            val bl = ((a and 0xFF) * (1 - k) + (b and 0xFF) * k).toInt()
-            return 0xFF000000.toInt() or (r shl 16) or (g shl 8) or bl
-        }
+        val MARK: Int get() = if (Palette.dark) 0xFFFFE082.toInt() else 0xFF7A5C00.toInt()
     }
 }

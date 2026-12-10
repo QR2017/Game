@@ -807,7 +807,7 @@ object Games {
             host.startActivity(Intent(host, com.qr2017.game.match3.Match3Activity::class.java))
         },
         Info(
-            ID_LUDO, "飞行棋", "掷骰起飞，四子全部到家先赢", "✈️", "次", true, true,
+            ID_LUDO, "飞行棋", "四色跑道会跳会飞，四子到家先赢", "✈️", "次", true, true,
             cat = Cat.BOARD,
             boards = AI_BOARDS
         ) { host ->
