@@ -18,7 +18,8 @@
 由此得到三条动作：
   起飞  掷 6 → 放到自己的起点（q=0），不触发跳跃
   跳跃  落在 q ∈ {0,11,40} → 走到下一个自己的颜色格（0→11, 11→12, 40→41）
-  飞行  落在 q == 12 → 飞到 q == 40（图上那条 12 格长的虚线），飞完不再连跳
+  飞行  落在 q == 12 → 飞到 q == 40（图上那条贯穿棋盘的虚线）
+  **连跳** 11→12→40→41 一条链走完，不会停在飞机上
 
 跑这条路要 ./tools/ludo_check.py，会把「几何 + 着色 + 规则」一次性断言完。
 """
@@ -97,16 +98,28 @@ def is_own_color(seat: int, q: int) -> bool:
 
 
 def resolve_landing(seat: int, landed: int) -> tuple[int, bool, bool]:
-    """落在 landed 之后结算。返回 (最终进度, 是否飞行, 是否跳跃)。"""
+    """落在 landed 之后结算。返回 (最终进度, 是否飞行, 是否跳跃)。
+
+    **必须连跳**，不能停在中间：
+      11(跳格) → 12(飞机) → 40(落地) → 41(跳格) 是一条链。
+    如果跳完停在 12 就收手，玩家会「站在飞机上却不飞」，下一轮走掉 ——
+    那就是个陷阱格，实际玩起来像 bug。
+    """
     if landed > START_RING:
         return landed, False, False
-    if landed == FLY_FROM:
-        return FLY_TO, True, False          # 飞行：一步到位，飞完不再连跳
-    if landed in JUMP_MAP:
-        to = JUMP_MAP[landed]
-        if to <= START_RING:
-            return to, False, True
-    return landed, False, False
+    cur, flew, jumped = landed, False, False
+    for _ in range(8):
+        if cur > START_RING or cur not in OWN_Q:
+            break
+        if cur == FLY_FROM:
+            cur = FLY_TO
+            flew = True
+        elif cur in JUMP_MAP:
+            cur = JUMP_MAP[cur]
+            jumped = True
+        else:
+            break
+    return cur, flew, jumped
 
 
 class Game:

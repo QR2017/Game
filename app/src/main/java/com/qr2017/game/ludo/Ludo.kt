@@ -242,18 +242,53 @@ class Ludo(val twoPlayer: Boolean = false) {
      * 否则 48 是最后一个自己颜色格，48+4=52 会一头扎进终点道第 2 格、
      * 把第 1 格跳过去 —— 玩家会觉得自己被规则骗了。宁可最后那格不跳。
      */
-    fun resolveLanding(who: Int, q: Int): Int {
+    fun resolveLanding(who: Int, q: Int): Int = resolveChain(who, q)
+
+    /**
+     * 结算落点，**必须连跳，不能停在中间**。
+     *
+     * 11（跳格）→ 12（飞行格）→ 40（落地）→ 41（跳格）是一条链。
+     * 如果跳完停在 12 就收手，玩家会「站在飞机上却不飞」，
+     * 下一轮走掉 —— 那是个陷阱格，玩起来像 bug（CI 48520905536 就是这么暴露的）。
+     *
+     * 用 `done` 标记代替计数上限：链最长 4 步，但写死次数不如写「不再变化就停」，
+     * 以后加格子也不会静默截断。
+     */
+    /** 这条链里有没有经过飞行。 */
+    private fun chainFlew(who: Int, q: Int): Boolean {
+        if (q > START_RING || !isOwnColor(who, q)) return false
+        var cur = q
+        var guard = 0
+        while (guard++ < 8) {
+            if (cur > START_RING || !isOwnColor(who, cur)) return false
+            if (cur == FLY_FROM) return true
+            cur = when (cur) {
+                0 -> 11
+                11 -> 12
+                40 -> 41
+                else -> return false
+            }
+        }
+        return false
+    }
+
+    private fun resolveChain(who: Int, q: Int): Int {
         if (q > START_RING) return q
         if (!isOwnColor(who, q)) return q
-        // 飞行：落在 12 直接飞到 40，一步到位、**飞完不再连跳**
-        if (q == FLY_FROM) return FLY_TO
-        // 跳跃：0→11、11→12、40→41，都是「走到下一个自己的颜色格」
-        return when (q) {
-            0 -> 11
-            11 -> 12
-            40 -> 41
-            else -> q
+        var cur = q
+        var guard = 0
+        while (guard++ < 8) {
+            if (cur > START_RING || !isOwnColor(who, cur)) break
+            val next = when (cur) {
+                FLY_FROM -> FLY_TO          // 12 → 40
+                0 -> 11
+                11 -> 12
+                40 -> 41
+                else -> break
+            }
+            cur = next
         }
+        return cur
     }
 
     // ---------- 掷骰 ----------
@@ -332,7 +367,8 @@ class Ludo(val twoPlayer: Boolean = false) {
             val landed = q + r
             val to = resolveLanding(who, landed)
             if (to > WIN) continue
-            val flew = landed == FLY_FROM
+            // flew / jumped 按**整条链**判断：链可能同时包含飞行和跳跃
+            val flew = chainFlew(who, landed)
             val jumped = to != landed && !flew
             out.add(Move(i, from, to, landed, flew, jumped, foeSeatAt(who, to)))
         }

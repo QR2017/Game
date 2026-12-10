@@ -173,19 +173,46 @@ class LudoTest {
     @Test
     fun `落在自己颜色格自动跳到下一个自己颜色格`() {
         val g = Ludo()
-        // 起点 0 走 11 步到 11（自己颜色）→ 跳到 12
-        g.progress[0][0] = 0
-        g.roll(11)
-        val mv = g.legalMoves(0, 11).first { it.token == 0 }
-        assertEquals("应落在 12（11 是飞行格前一站）", 12, mv.to)
-        assertEquals("landed 是跳之前的 11", 11, mv.landed)
-        assertTrue("跳到 12 会触发飞行", mv.flew)
-        assertFalse("飞行不算跳跃", mv.jumped)
+        // 38 走 2 步到 40（自己颜色格）→ 跳到 41
+        g.progress[0][0] = 38
+        g.roll(2)
+        val mv = g.legalMoves(0, 2).first { it.token == 0 }
+        assertEquals("40 是自己颜色格，应跳到 41", 41, mv.to)
+        assertEquals("landed 是跳之前的 40", 40, mv.landed)
+        assertTrue("这是跳跃", mv.jumped)
+        assertFalse("40 是飞行终点不是起点，不该飞", mv.flew)
     }
 
     @Test
-    fun `0 跳到 11 是纯跳跃`() {
-        assertEquals(11, Ludo().resolveLanding(0, 0))
+    fun `跳到飞行格要继续飞完`() {
+        // 10 走 1 步到 11 → 跳 12 → 飞 40 → 跳 41。
+        // 停在 12 会变成「站在飞机上却不飞」的陷阱格，玩起来像 bug。
+        val g = Ludo()
+        g.progress[0][0] = 10
+        g.roll(1)
+        val mv = g.legalMoves(0, 1).first { it.token == 0 }
+        assertEquals("应一路飞到 41", 41, mv.to)
+        assertTrue("链里经过了飞行", mv.flew)
+        assertTrue("链里也包含跳跃", mv.jumped)
+    }
+
+    @Test
+    fun `落到跳格 11 会一路连跳到 41`() {
+        // 11(跳格) → 12(飞行格) → 40(落地) → 41(跳格) 是一条链，不能停在中间
+        val g = Ludo()
+        assertEquals("11 必须连着飞完", 41, g.resolveLanding(0, 11))
+        assertEquals("12 也必须连着走完", 41, g.resolveLanding(0, 12))
+    }
+
+    @Test
+    fun `起飞不触发连跳`() {
+        // 掷 6 起飞是「摆到起点」，不是「落到起点」—— 否则一起飞就窜到 41
+        val g = Ludo()
+        g.roll(6)
+        val mv = g.legalMoves(0, 6).first()
+        assertEquals("起飞就停在起点 0", 0, mv.to)
+        assertFalse(mv.jumped)
+        assertFalse(mv.flew)
     }
 
     @Test
@@ -219,12 +246,12 @@ class LudoTest {
     @Test
     fun `跳跃落地时按跳之后的格子吃子`() {
         val g = Ludo()
-        // 玩家 1 一颗子放在玩家 0 的进度 8 那一格（跳跃落点）
-        g.progress[1][0] = qToReach(1, ringOf(0, 8))
-        g.progress[0][0] = 0
-        g.roll(4)
+        // 0 号 38 走 2 步 → 落到 40 → 跳到 41；对手的子正等在 41
+        g.progress[1][0] = qToReach(1, ringOf(0, 41))
+        g.progress[0][0] = 38
+        g.roll(2)
         val res = g.play(0)!!
-        assertEquals("应落在进度 8", 8, g.progress[0][0])
+        assertEquals("应落在跳跃后的 41", 41, g.progress[0][0])
         assertEquals("跳跃落到对手子应吃掉", 1, res.capturedSeat)
         assertEquals(Ludo.BASE, g.progress[1][0])
     }
@@ -232,22 +259,23 @@ class LudoTest {
     // ---------- 飞行 ----------
 
     @Test
-    fun `落在飞行格 12 直飞到 40 且飞完不再连跳`() {
+    fun `落在飞行格 12 直飞到 40 再跳到 41`() {
         val g = Ludo()
         g.progress[0][0] = 10
         g.roll(2)
         val mv = g.legalMoves(0, 2).first { it.token == 0 }
         assertEquals("landed 是飞行格 12", 12, mv.landed)
-        assertEquals("应直飞到 40", 40, mv.to)
+        assertEquals("飞 40 后再跳 41", 41, mv.to)
         assertTrue(mv.flew)
-        assertFalse("飞完不再连跳（图上就是一条直线）", mv.jumped)
+        assertTrue("40→41 也是跳跃", mv.jumped)
     }
 
     @Test
-    fun `飞行两端都在自己颜色上且跨 12 格`() {
+    fun `飞行两端都在自己颜色上且横穿整个棋盘`() {
         assertEquals("飞行起点必须是自己的颜色格", 12, Ludo.FLY_FROM)
         assertEquals("飞行终点必须是自己的颜色格", 40, Ludo.FLY_TO)
-        assertEquals("图上那条虚线跨 12 格", 12, Ludo.FLY_TO - Ludo.FLY_FROM)
+        // 进度轴上跨 28 格；几何上是贯穿棋盘的一条直线，跨 14 格（见下一条测试）
+        assertEquals("进度轴上跨 28 格", 28, Ludo.FLY_TO - Ludo.FLY_FROM)
         for (q in intArrayOf(Ludo.FLY_FROM, Ludo.FLY_TO)) {
             assertTrue("进度 $q 该是自己的颜色格", Ludo.isOwnColor(0, q))
         }
