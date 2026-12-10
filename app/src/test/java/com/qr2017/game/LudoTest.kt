@@ -362,12 +362,10 @@ class LudoTest {
             while (!g.isOver) {
                 if (!g.awaitingMove) {
                     if (g.roll() == 0) {
-                        val mv = g.legalMoves(g.turn, g.dice).random(g.rng)
-                        g.play(mv.token)
+                        g.play(pick(g).token)
                     }
                 } else {
-                    val mv = g.legalMoves(g.turn, g.dice).random(g.rng)
-                    g.play(mv.token)
+                    g.play(pick(g).token)
                 }
                 guard++
                 assertTrue("对局没有终止", guard < 40000)
@@ -386,8 +384,7 @@ class LudoTest {
                 if (!g.awaitingMove) {
                     if (g.roll() != 0) { guard++; continue }
                 }
-                val mv = g.legalMoves(g.turn, g.dice).random(g.rng)
-                g.play(mv.token)
+                g.play(pick(g).token)
                 for (cell in 0 until Ludo.RING) {
                     if (Ludo.SAFE[cell]) continue
                     val seats = g.ringTokens(Ludo.PATH[cell]).map { it[0] }.toSet()
@@ -396,6 +393,18 @@ class LudoTest {
                 guard++
             }
         }
+    }
+
+    /**
+     * 从当前合法着法里随机挑一个。
+     *
+     * 用 `java.util.Random` 自己取下标，不用 `List.random(Random)` ——
+     * 后者要的是 `kotlin.random.Random`，而规则层的 `rng` 是 java.util，
+     * 两者不能互换（CI 48503634940 就红在这）。
+     */
+    private fun pick(g: Ludo): Ludo.Move {
+        val list = g.legalMoves(g.turn, g.dice)
+        return list[g.rng.nextInt(list.size)]
     }
 
     /** 某家进度 q 落在环形第几格。 */
