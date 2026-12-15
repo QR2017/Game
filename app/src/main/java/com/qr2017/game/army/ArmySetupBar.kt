@@ -80,7 +80,7 @@ class ArmySetupBar(context: Context) : LinearLayout(context), LanExtras {
     }
 
     /** 局面变了（摆了一颗、撤了一颗、对面也摆完了）之后由宿主调用。 */
-    fun refresh() {
+    override fun refresh() {
         if (!this::adapter.isInitialized) return
         val g = adapter.game
         // 已经开战 / 已经提交过：整条收起，把屏幕还给棋盘
