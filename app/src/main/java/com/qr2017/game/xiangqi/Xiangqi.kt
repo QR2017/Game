@@ -238,7 +238,11 @@ class Xiangqi(private val rng: Random = Random.Default) {
         if (v == 0 || sideOf(v) != turn) return IntArray(0)
         val pseudo = ArrayList<Int>(16)
         genPseudo(idx, pseudo)
-        if (freeMove) return pseudo.toIntArray()
+        // **提前返回也要解编码**：`genPseudo` 装的是 `from * CELLS + to`，
+        // 而本方法对外承诺的是**格子号**（UI 拿它去画落点）。
+        // 第一版直接把 pseudo 返回，等于给 UI 一堆 5000 多的越界下标 ——
+        // 界面一个落点都画不出来，看起来像"自由走子模式下点哪儿都没反应"。
+        if (freeMove) return pseudo.map { it % CELLS }.toIntArray()
         val out = ArrayList<Int>(pseudo.size)
         for (m in pseudo) {
             val to = m % CELLS
