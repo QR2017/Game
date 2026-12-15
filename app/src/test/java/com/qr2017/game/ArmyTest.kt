@@ -272,4 +272,99 @@ class ArmyTest {
         assertTrue(g.inSetup)
         assertEquals(-1, g.aiMove(2, Army.RED))
     }
+
+    // ---------- 布阵编码（联机用） ----------
+
+    @Test
+    fun `布阵编码往返一致`() {
+        val g = fresh()
+        for (side in listOf(Army.RED, Army.BLUE)) {
+            val code = g.encodeSetup(side)
+            assertEquals("编码长度必须是 30", Army.SETUP_CODE_LEN, code.length)
+
+            // 铺到一个空局面上，逐格比对
+            val h = Army()
+            assertTrue("合法布阵应被接受", h.applySetup(side, code))
+            val rows = if (side == Army.RED) 6 until 12 else 0 until 6
+            for (r in rows) for (c in 0 until Army.COLS) {
+                val i = Army.idx(r, c)
+                assertEquals("($r,$c) 不一致", g.at(i), h.at(i))
+            }
+        }
+    }
+
+    @Test
+    fun `布阵编码长度不对就拒绝`() {
+        val g = Army()
+        assertFalse(g.applySetup(Army.RED, ""))
+        assertFalse(g.applySetup(Army.RED, "0".repeat(Army.SETUP_CODE_LEN - 1)))
+        assertFalse(g.applySetup(Army.RED, "0".repeat(Army.SETUP_CODE_LEN + 1)))
+    }
+
+    @Test
+    fun `布阵数量不符就整体拒绝`() {
+        val g = Army()
+        // 全空：长度对，但一颗子都没有
+        assertFalse(g.applySetup(Army.RED, "0".repeat(Army.SETUP_CODE_LEN)))
+        assertEquals("拒绝之后不能留下半套布阵", 25, g.pendingFor(Army.RED).size)
+    }
+
+    @Test
+    fun `地雷放前线就拒绝`() {
+        val g = fresh()
+        val chars = g.encodeSetup(Army.RED).toCharArray()
+        // 红线是 row6 → 编码下标 0..4。把后排的一颗雷**对调**到前线：
+        // 只破坏「地雷不能放前线」这一条，各兵种数量仍然对得上，
+        // 否则数量校验先挂，这条测试就在验别的东西了。
+        val mineAt = chars.indexOfFirst { it == '2' }
+        assertTrue("默认布阵里应有地雷", mineAt >= 0)
+        assertTrue("默认布阵的地雷应在后排", mineAt >= 5)
+        val front = chars[0]
+        chars[0] = chars[mineAt]
+        chars[mineAt] = front
+        val h = Army()
+        assertFalse("地雷不能放最前线", h.applySetup(Army.RED, chars.concatToString()))
+    }
+
+    @Test
+    fun `军旗不在大本营就拒绝`() {
+        val g = fresh()
+        val chars = g.encodeSetup(Army.RED).toCharArray()
+        // 把军旗和一颗普通子**对调**，这样各兵种数量仍然对得上，
+        // 唯一被破坏的只有「军旗在大本营」这一条 —— 否则数量校验先挂，
+        // 这条测试就变成了在验别的东西。
+        val flagAt = chars.indexOfFirst { it == '1' }
+        // 红方编码下标 k → 格 (6 + k/5, k%5)；大本营是 (11,1)/(11,3) → k = 26 / 28
+        assertTrue("默认布阵的军旗应在大本营", flagAt == 26 || flagAt == 28)
+        // (11,0) = 下标 25，不是大本营，默认布阵里放着一颗子
+        val swapAt = 25
+        assertTrue("这颗应该是子而不是空位", chars[swapAt] != '0')
+        val tmp = chars[flagAt]
+        chars[flagAt] = chars[swapAt]
+        chars[swapAt] = tmp
+        val h = Army()
+        assertFalse("军旗必须在大本营", h.applySetup(Army.RED, chars.concatToString()))
+    }
+
+    @Test
+    fun `行营里有子就拒绝`() {
+        val g = fresh()
+        val chars = g.encodeSetup(Army.RED).toCharArray()
+        // 红方行营 (7,1) → 编码下标 (7-6)*5+1 = 6
+        assertTrue("这个位置本来应该是空的", chars[6] == '0')
+        // 和旁边的 (7,0) 对调：数量不变，只有「行营里不能有子」被破坏
+        assertTrue("旁边那颗应该是子", chars[5] != '0')
+        val tmp = chars[6]
+        chars[6] = chars[5]
+        chars[5] = tmp
+        val h = Army()
+        assertFalse("行营里不能布子", h.applySetup(Army.RED, chars.concatToString()))
+    }
+
+    @Test
+    fun `开战之后不再接受布阵`() {
+        val g = ready()
+        val code = g.encodeSetup(Army.RED)
+        assertFalse("已经开战了", g.applySetup(Army.RED, code))
+    }
 }

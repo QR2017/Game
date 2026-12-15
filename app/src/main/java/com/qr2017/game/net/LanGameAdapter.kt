@@ -54,6 +54,19 @@ interface LanGameAdapter {
      */
     fun isMyTurn(seat: Int): Boolean
 
+    /**
+     * [seat] 现在能不能发出这一步。**主机和客机都问这一句，不各自猜。**
+     *
+     * 默认就是 [isMyTurn] —— 绝大多数棋「轮到谁谁能走」就够了。
+     * 需要这条口子的是**陆战棋的布阵**：布阵阶段两边各摆各的半场，
+     * 不存在「轮流」，`isMyTurn` 没法如实回答；而且布阵 token 里带着
+     * 自己那一侧的编号，主机必须能凭座位把它挡在门外。
+     *
+     * 为什么不在 [LanHost] 里按 gameId 写特例：那样每加一个带准备阶段的游戏
+     * （比如以后可能要摆子的围棋让子局）就得再改一次网络层。
+     */
+    fun canPlay(seat: Int, token: String): Boolean = isMyTurn(seat)
+
     /** 开新局（重开 / 退出后重进）。 */
     fun reset()
 

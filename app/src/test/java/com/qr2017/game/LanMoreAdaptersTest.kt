@@ -425,4 +425,92 @@ class LanMoreAdaptersTest {
             }
         }
     }
+
+    // ---------- 陆战棋布阵（0.2.54） ----------
+
+    /**
+     * 布阵 token 的形态和守卫。
+     *
+     * 布阵是**两边同时**能动手的阶段，`isMyTurn` 回答不了「这一条能不能发」，
+     * 所以 `canPlay` 必须自己看阵营字符和是否重复提交 —— 这里把三条都钉住，
+     * 免得以后有人「顺手」把 canPlay 改回 `isMyTurn`。
+     */
+    @Test
+    fun `陆战棋布阵 token 形态与守卫`() {
+        val a = com.qr2017.game.army.ArmyLanAdapter()
+        val g = a.game
+        assertTrue("开局必须处于布阵阶段", g.inSetup)
+
+        // 布阵没结束之前，走子 token 一律不受理（规则层的 move 也会拒）
+        assertFalse("布阵阶段不能走子", a.canPlay(0, "36,37"))
+        assertFalse(a.canPlay(1, "36,37"))
+
+        // 先给两边都铺一套默认布阵，再检查 token 形态
+        g.setupDefault(com.qr2017.game.army.Army.RED)
+        g.setupDefault(com.qr2017.game.army.Army.BLUE)
+        val token = a.setupToken(com.qr2017.game.army.Army.RED)
+        assertFalse("布阵 token 不能含空格", token.contains(' '))
+        assertFalse("布阵 token 不能含换行", token.contains('\n'))
+        assertEquals("长度 = 前缀 + 阵营 + 30 字符", 32, token.length)
+        assertTrue(token.startsWith("sR"))
+        // 拿红方编码去铺蓝方半场 → 拒（座位 1 是蓝方）
+        assertFalse("不能替对方布阵", a.canPlay(1, token))
+        assertTrue(a.canPlay(0, token))
+    }
+
+    /** 两边都提交布阵之后应当自动开战，并且之后能正常走子。 */
+    @Test
+    fun `陆战棋双方布阵完自动开战`() {
+        val a = com.qr2017.game.army.ArmyLanAdapter()
+        val g = a.game
+        g.setupDefault(com.qr2017.game.army.Army.RED)
+        g.setupDefault(com.qr2017.game.army.Army.BLUE)
+        val red = a.setupToken(com.qr2017.game.army.Army.RED)
+        val blue = a.setupToken(com.qr2017.game.army.Army.BLUE)
+
+        assertTrue(a.play(red))
+        assertTrue("只有一边摆好，不能开战", g.inSetup)
+        assertTrue(a.play(blue))
+        assertFalse("两边都摆好应自动开战", g.inSetup)
+        assertEquals(com.qr2017.game.army.Army.RED, g.turn)
+
+        // 开战之后布阵 token 一律不收
+        assertFalse("开战后不再接受布阵", a.canPlay(0, red))
+        assertFalse(a.play(red))
+    }
+
+    /** 重复提交同一方要拒 —— 否则等于开打之后还能偷偷重摆。 */
+    @Test
+    fun `陆战棋重复布阵被拒`() {
+        val a = com.qr2017.game.army.ArmyLanAdapter()
+        val g = a.game
+        g.setupDefault(com.qr2017.game.army.Army.RED)
+        val red = a.setupToken(com.qr2017.game.army.Army.RED)
+        assertTrue(a.play(red))
+        assertFalse("已经提交过", a.canPlay(0, red))
+        assertFalse(a.play(red))
+    }
+
+    /** 重放一串「布阵 + 布阵」必须落到同一个局面，否则两边分叉。 */
+    @Test
+    fun `陆战棋重放布阵两边一致`() {
+        // 先在另一份实例上摆出两套默认布阵，只取它的 token，
+        // 保证「发 token 的这一方」和「收 token 的那一方」是两条独立路径
+        val src = com.qr2017.game.army.ArmyLanAdapter()
+        src.game.setupDefault(com.qr2017.game.army.Army.RED)
+        src.game.setupDefault(com.qr2017.game.army.Army.BLUE)
+        val tokens = listOf(
+            src.setupToken(com.qr2017.game.army.Army.RED),
+            src.setupToken(com.qr2017.game.army.Army.BLUE)
+        )
+
+        val a = com.qr2017.game.army.ArmyLanAdapter()
+        assertTrue(a.play(tokens[0]))
+        assertTrue(a.play(tokens[1]))
+
+        val b = com.qr2017.game.army.ArmyLanAdapter()
+        assertTrue(b.replayAll(tokens))
+        assertEquals("重放后不该还在布阵", false, b.game.inSetup)
+        assertEquals(a.game.serialize(), b.game.serialize())
+    }
 }

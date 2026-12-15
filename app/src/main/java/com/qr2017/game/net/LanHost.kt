@@ -303,7 +303,9 @@ class LanHost(
                 // 会把合法的第二手判成「还没轮到你」，玩家看到的是「轮到我但下不了」。
                 // 现在交给 adapter 如实回答。
                 // 对面发来的着法 → 此刻**不该**轮到我。轮到我就说明他抢跑了
-                if (adapter.isMyTurn(mySeat)) {
+                // 用 canPlay 而不是 isMyTurn：军棋布阵阶段两边同时能动手，
+                // 「轮到谁」回答不了「他能不能发这一条」。
+                if (adapter.canPlay(peerSeat, m.token).not()) {
                     send(LanProto.Msg.Err("还没轮到你"))
                     return
                 }
@@ -342,7 +344,7 @@ class LanHost(
             return
         }
         // 同上：问规则层，别数奇偶
-        if (!adapter.isMyTurn(mySeat)) {
+        if (!adapter.canPlay(mySeat, token)) {
             listener.onError("还没轮到你")
             return
         }

@@ -217,6 +217,7 @@ class BanqiActivity : ThemedActivity() {
             roundAt = System.currentTimeMillis()
             view.game = game
             view.markLast(sp.getInt("last_from", -1), sp.getInt("last_to", -1))
+            syncViewMode()
             refreshLabels()
             maybeAiTurn()
         } else {
@@ -233,8 +234,15 @@ class BanqiActivity : ThemedActivity() {
         view.clearLast()
         view.select(-1)
         view.interactive = true
+        syncViewMode()
         refreshLabels()
         maybeAiTurn()
+    }
+
+    /** 双人同屏：黑子文字转 180° + 「该谁动」的边缘亮线。单人档一律关掉。 */
+    private fun syncViewMode() {
+        view.twoPlayer = twoPlayer
+        view.turnSide = if (twoPlayer) game.turn else 0
     }
 
     /**
@@ -408,12 +416,13 @@ class BanqiActivity : ThemedActivity() {
         val black = game.countOf(Banqi.BLACK)
         val hidden = game.hiddenCount()
 
+        view.turnSide = if (twoPlayer) game.turn else 0
         if (twoPlayer) {
             tvStatus.text = when {
                 game.winner == Banqi.RED -> "红方赢"
                 game.winner == Banqi.BLACK -> "黑方赢"
-                game.turn == Banqi.RED -> "轮到红方"
-                else -> "轮到黑方"
+                game.turn == Banqi.RED -> "◀ 轮到红方 ▶"
+                else -> "◀ 轮到黑方 ▶"
             }
             tvMoves.text = "红 $red 子 · 黑 $black 子 · 暗 $hidden 张 · ${game.plies} 步"
             tvBest.text = "双人同屏 · 不计成绩"

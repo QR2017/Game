@@ -97,6 +97,21 @@ class Xiangqi(private val rng: Random = Random.Default) {
     var winner = 0
         private set
 
+    /**
+     * 「自由走子」：不检查送将/对脸。
+     *
+     * ## 为什么要有这个开关
+     *
+     * 正式规则里走着必须解将、两帅不能对脸。但**两人同屏**是朋友之间随手下一盘，
+     * 玩家要的是「我想走哪就走哪，走坏了自己承担」—— 用户 2026-12-15 报的就是
+     * 「被将军时强制走解将，没有自主性」。
+     *
+     * 所以给一个显式开关，而**不是**直接把规则改松：单人对 AI 必须严格
+     * （否则 AI 会走出送将的棋，玩家会认为 AI 坏了），默认也保持严格。
+     * 打开后吃将即胜（[move] 里的王被吃判定），不会出现「将没了棋还在下」。
+     */
+    var freeMove = false
+
     var draw = false
         private set
 
@@ -196,6 +211,8 @@ class Xiangqi(private val rng: Random = Random.Default) {
             genPseudo(i, pseudo)
         }
         if (pseudo.isEmpty()) return IntArray(0)
+        // 自由走子：几何合法即可，不再过滤送将/对脸
+        if (freeMove) return pseudo.toIntArray()
 
         val out = ArrayList<Int>(pseudo.size)
         for (m in pseudo) {
@@ -221,6 +238,7 @@ class Xiangqi(private val rng: Random = Random.Default) {
         if (v == 0 || sideOf(v) != turn) return IntArray(0)
         val pseudo = ArrayList<Int>(16)
         genPseudo(idx, pseudo)
+        if (freeMove) return pseudo.toIntArray()
         val out = ArrayList<Int>(pseudo.size)
         for (m in pseudo) {
             val to = m % CELLS
@@ -481,6 +499,17 @@ class Xiangqi(private val rng: Random = Random.Default) {
         board[from] = EMPTY
         plies++
         if (cap != 0) quietPlies = 0 else quietPlies++
+
+        // 自由走子模式下，吃掉对方的老将就是赢。
+        //
+        // 严格模式里这一步根本走不到 —— 送将的着法在 legalMoves() 就被滤掉了，
+        // 帅永远不可能被吃。但放开之后必须在这里收口，否则会变成
+        // 「帅被吃了棋还在继续下」，那比强制解将更让人困惑。
+        if (freeMove && cap != 0 && typeOf(cap) == KING) {
+            winner = sideOf(v)
+            turn = -sideOf(v)
+            return true
+        }
 
         turn = -sideOf(v)
 

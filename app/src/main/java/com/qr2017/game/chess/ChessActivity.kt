@@ -215,6 +215,7 @@ class ChessActivity : ThemedActivity() {
             roundAt = System.currentTimeMillis()
             view.game = game
             view.markLast(sp.getInt("last_from", -1), sp.getInt("last_to", -1))
+            syncViewMode()
             refreshLabels()
             maybeAiTurn()
         } else {
@@ -231,8 +232,19 @@ class ChessActivity : ThemedActivity() {
         view.clearLast()
         view.select(-1)
         view.interactive = true
+        syncViewMode()
         refreshLabels()
         maybeAiTurn()
+    }
+
+    /**
+     * 双人同屏的两个开关：对方棋子文字转 180° + 「该谁动」的边缘亮线。
+     *
+     * 单人档一律关掉 —— 屏幕对面没人，转了只会让人以为显示错了。
+     */
+    private fun syncViewMode() {
+        view.twoPlayer = twoPlayer
+        view.turnSide = if (twoPlayer) game.turn else 0
     }
 
     /**
@@ -388,13 +400,14 @@ class ChessActivity : ThemedActivity() {
         "局面重复三次、长时间没有进展，或双方子力不足，都判和。"
 
     private fun refreshLabels() {
+        view.turnSide = if (twoPlayer) game.turn else 0
         if (twoPlayer) {
             tvStatus.text = when {
                 game.winner == Chess.WHITE -> "白方赢"
                 game.winner == Chess.BLACK -> "黑方赢"
                 game.draw -> "和棋"
-                game.turn == Chess.WHITE -> "轮到白方"
-                else -> "轮到黑方"
+                game.turn == Chess.WHITE -> "◀ 轮到白方 ▶"
+                else -> "◀ 轮到黑方 ▶"
             }
             tvMoves.text =
                 "白 ${game.count(Chess.WHITE)} 子 · 黑 ${game.count(Chess.BLACK)} 子 · ${game.plies} 步"

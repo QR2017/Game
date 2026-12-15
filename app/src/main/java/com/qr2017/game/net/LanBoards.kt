@@ -105,6 +105,45 @@ interface LanBoard {
      * 返回 null 表示这个游戏没有虚手。
      */
     fun passToken(): String? = null
+
+    /**
+     * 这个棋盘需要的一条**额外操作栏**（没有就返回 null）。
+     *
+     * 目前只有陆战棋用得上：联机开局要先各自布阵，需要「还剩哪些兵种 + 提交布阵」
+     * 这一排控件。房间页不认识军棋，也不该认识（它同时伺候 22 个游戏），
+     * 所以让棋盘自己把这条栏建出来、自己刷新。
+     */
+    fun extraBar(
+        ctx: Context,
+        view: View,
+        adapter: LanGameAdapter,
+        seat: Int,
+        submit: (String) -> Unit
+    ): LanExtras? = null
+}
+
+/**
+ * 房间页的额外操作栏。
+ *
+ * 房间页既要把 [view] 塞进布局，又要在每次局面变化后让它重画 ——
+ * 所以是一个「有 View、能刷新」的小对象，而不是裸的 View。
+ */
+interface LanExtras {
+    val view: View
+    fun refresh()
+
+    /** 顶栏状态的覆盖文案；返回 null 表示「照旧显示轮到你 / 等对方」。 */
+    fun status(): String? = null
+
+    /**
+     * 收到一次**全量同步**（重开、换棋类、对手补同步）之后的通知。
+     *
+     * 为什么光有 [refresh] 不够：陆战棋的布阵条在「点了提交、还没等到回声」时
+     * 会锁住按钮，避免连点发两条。可一旦重开，本地那份 `setupDone` 被清空，
+     * 这条栏却还记着「我已经提交过了」—— 结果新的一局永远摆不了子。
+     * 全量同步意味着「以主机下发的局面为准」，这时候把本地那些一次性标志清掉才对。
+     */
+    fun onSynced(tokens: List<String>) {}
 }
 
 // ---------------------------------------------------------------- 五子棋
@@ -762,8 +801,8 @@ object SantoriniBoard : LanBoard {
  * 其余棋盘都是「两边各自重放同一串 token，得到完全相同的局面」。
  * 军棋不能这样：局面里含对方的暗子，全量重放等于双方布阵都摊开了。
  *
- * 目前的做法是**折中**：联机版双方都用默认布阵（`Army.setupDefault`），
- * 局面本身是确定的，重放仍然一致；客户端那份 `Army` 里对方的子
+ * 目前的做法是**折中**：两边各自摆阵（布阵 token 见 `ArmyLanAdapter`），
+ * 局面本身仍是确定的、可重放；客户端那份 `Army` 里对方的子
  * 在**界面上**画成暗子（`ArmyView` 按 `mySide` + `revealed` 判），
  * 所以玩家看不见 —— 数据在内存里但不上屏。
  *
@@ -773,6 +812,15 @@ object SantoriniBoard : LanBoard {
  * 和朋友在同一个 Wi-Fi 里玩，这个风险可以接受，先把它做出来。
  */
 object ArmyBoard : LanBoard {
+    /**
+     * 当前挂在屏幕上的布阵条。
+     *
+     * 棋盘上的点击（摆子 / 收子）发生在 [ArmyView] 内部，而「还剩几颗」显示在
+     * 布阵条上 —— 两者之间需要一个引用。放在 object 里是因为 `bind` 和
+     * `extraBar` 是两个分开的回调，房间里只有一块 ArmyView。
+     */
+    private var pendingBar: com.qr2017.game.army.ArmySetupBar? = null
+
     override val gameId = "army"
     override val displayName = "陆战棋"
 
@@ -785,22 +833,84 @@ object ArmyBoard : LanBoard {
 
     override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
         val v = view as ArmyView
-        val g = (adapter as ArmyLanAdapter).game
+        val a = adapter as ArmyLanAdapter
+        val g = a.game
         v.game = g
         v.mySide = if (seat == 0) Army.RED else Army.BLUE
         v.flip = seat == 1
         v.revealAll = false
         v.interactive = true
+        // 摆子/收子之后抽屉要立刻跟着变（见 ArmyView.onSetupChanged 的注释）
+        v.onSetupChanged = { pendingBar?.refresh() }
         v.onTap = { idx ->
-            val piece = g.at(idx)
-            val sel = v.selected
-            if (piece != 0 && Army.sideOf(piece) == g.turn) {
-                if (sel == idx) v.select(-1) else v.select(idx)
-            } else if (sel >= 0) {
-                v.select(-1)
-                submit("$sel,$idx")
+            // 布阵阶段：点格子是「摆子 / 收回」，点对面半场一律无效。
+            //
+            // 这个分支必须放在最前面 —— 布阵时 `g.turn` 还是 RED 没动过，
+            // 沿用下面的走子逻辑会把玩家的摆子点击当成「选了一颗不能走的子」。
+            if (g.inSetup) {
+                onSetupTap(a, v, idx)
+            } else {
+                val piece = g.at(idx)
+                val sel = v.selected
+                if (piece != 0 && Army.sideOf(piece) == g.turn) {
+                    if (sel == idx) v.select(-1) else v.select(idx)
+                } else if (sel >= 0) {
+                    v.select(-1)
+                    submit("$sel,$idx")
+                }
             }
         }
+    }
+
+    /**
+     * 布阵点击。
+     *
+     * 和单人档（`ArmyActivity.onSetupTap`）保持同一套手感：
+     * 点自己的子收回、点空格摆下手上选中的兵种。
+     *
+     * ## 这里允许改本地局面，走子阶段却不行
+     *
+     * 走子走的是 `submit(token)`、等主机回声 —— 因为一步棋的结果（吃子、翻明）
+     * 由双方共有的局面决定，本地先落再被拒就会闪一下缩回去。
+     *
+     * 布阵不一样：它是**本方半场的一次性提交**，提交之前主机那边这块地是空的，
+     * 玩家在本地怎么试都不会跟对方分叉。所以本地直接摆，玩家才看得见自己在摆什么；
+     * 「提交」那一刻才整包发出去（`s` + 阵营 + 30 字符），主机校验后叫两边重放。
+     */
+    private fun onSetupTap(a: ArmyLanAdapter, v: ArmyView, idx: Int) {
+        if (a.hasSetup(v.mySide)) return
+        val g = a.game
+        val cur = g.at(idx)
+        if (cur != 0 && Army.sideOf(cur) == v.mySide) {
+            if (g.unplace(v.mySide, idx)) {
+                v.select(-1)
+                v.invalidate()
+                v.onSetupChanged?.invoke()
+            }
+            return
+        }
+        val t = a.pickedType
+        if (t == 0) return
+        if (g.place(v.mySide, idx, t)) {
+            if (g.pendingFor(v.mySide).count { it == t } == 0) a.pickedType = 0
+            v.invalidate()
+            v.onSetupChanged?.invoke()
+        }
+    }
+
+    override fun extraBar(
+        ctx: Context,
+        view: View,
+        adapter: LanGameAdapter,
+        seat: Int,
+        submit: (String) -> Unit
+    ): LanExtras? {
+        val a = adapter as? ArmyLanAdapter ?: return null
+        val bar = com.qr2017.game.army.ArmySetupBar(ctx)
+        bar.bind(a, if (seat == 0) Army.RED else Army.BLUE) { token -> submit(token) }
+        // 让棋盘上的点击能立刻刷新这条抽屉
+        pendingBar = bar
+        return bar
     }
 
     override fun markLast(view: View, adapter: LanGameAdapter, token: String) {

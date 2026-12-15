@@ -377,6 +377,11 @@ class TicTacToeActivity : ThemedActivity() {
     }
 
     private fun refreshLabels() {
+        // 双人同屏：状态栏按当前行棋方染色 —— 两人共用一块屏，
+        // 一行小字「轮到 X」太容易看漏（用户 2026-12-15 报的问题）。
+        // 颜色一翻就知道换人了，比读文字快。单人档传 null 清掉染色。
+        com.qr2017.game.core.TurnBanner.paint(tvStatus, if (twoPlayer) game.turn == TicTacToe.X else null)
+
         if (twoPlayer) {
             tvStatus.text = when {
                 game.winner == TicTacToe.X -> "叉赢"

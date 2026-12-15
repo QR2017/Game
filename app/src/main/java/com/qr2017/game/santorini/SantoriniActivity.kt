@@ -406,6 +406,11 @@ class SantoriniActivity : ThemedActivity() {
     }
 
     private fun refreshLabels() {
+        // 双人同屏：状态栏按当前行棋方染色 —— 两人共用一块屏，
+        // 一行小字「轮到 X」太容易看漏（用户 2026-12-15 报的问题）。
+        // 颜色一翻就知道换人了，比读文字快。单人档传 null 清掉染色。
+        com.qr2017.game.core.TurnBanner.paint(tvStatus, if (twoPlayer) game.turn == Santorini.P0 else null)
+
         if (!startGateOpen && !finished && !game.isOver) {
             // 还没按「开始」：盘面摆好了，但别显示"轮到你" ——
             // 那样玩家以为已经在下，点了却没反应

@@ -347,4 +347,46 @@ class XiangqiTest {
             parts[3] + "|" + parts[4] + "|" + String(cells)
         assertFalse("缺帅应该拒收", g.deserialize(broken))
     }
+
+    /**
+     * 双人同屏的「自由走子」：不强制解将。
+     *
+     * 用户 2026-12-15 报的问题 —— 两个人同屏下棋，被将军时规则层把所有
+     * 不解将的着法都滤掉了，看起来像「我想走别的，但它不让我走」。
+     * 正式比赛必须解将，朋友之间随手一盘不该被规则按住。
+     *
+     * 但放开之后必须靠「吃将即胜」收口，否则会出现帅被吃了棋还在下。
+     */
+    @Test
+    fun `自由走子不强制解将 吃将即胜`() {
+        // 红车在 (5,0)，顺着第 0 列直视黑将 (0,0) —— 黑方处于被将军状态。
+        // 黑车放在 (5,4)，它可以横着走到 (5,3)，但那一步**不解将**。
+        val g = empty(Triple(5, 0, Xiangqi.CHARIOT), Triple(5, 4, -Xiangqi.CHARIOT))
+        g.turn = Xiangqi.BLACK
+
+        // 严格模式：只能走解将的着法，横走一步仍在将军里 → 不合法
+        assertFalse("严格模式必须解将", g.targetsFrom(idx(5, 4)).contains(idx(5, 3)))
+
+        g.freeMove = true
+        assertTrue("自由走子应允许不解将", g.targetsFrom(idx(5, 4)).contains(idx(5, 3)))
+
+        // 走完这一手局面继续（不因为「没解将」而终局）
+        assertTrue(g.move(idx(5, 4), idx(5, 3)))
+        assertEquals("该轮到红方", Xiangqi.RED, g.turn)
+        assertEquals("还没结束", 0, g.winner)
+    }
+
+    @Test
+    fun `自由走子吃掉对方帅就赢`() {
+        // 红车紧贴黑将 (0,0)，轮到红方
+        val g = empty(Triple(1, 0, Xiangqi.CHARIOT))
+        g.turn = Xiangqi.RED
+        g.freeMove = true
+
+        val king = idx(0, 0)
+        assertTrue("黑将就在正上方一格", g.targetsFrom(idx(1, 0)).contains(king))
+        assertTrue(g.move(idx(1, 0), king))
+        assertEquals("吃将即胜", Xiangqi.RED, g.winner)
+        assertTrue(g.isOver)
+    }
 }

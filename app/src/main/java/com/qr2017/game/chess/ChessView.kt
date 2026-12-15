@@ -44,6 +44,28 @@ class ChessView(context: Context) : View(context) {
     var flip = false
         set(v) { if (field != v) { field = v; selected = -1; invalidate() } }
 
+    /**
+     * 双人同屏：把**黑方**的棋子文字转 180°。
+     *
+     * 实物棋盘上黑方的字对他是正着的；两人共用一块屏时，如果两边字都正立，
+     * 坐对面的人看到的是倒字，而且一眼分不清哪边是谁的子。
+     *
+     * 和 [flip] 正交：联机后手视角下整盘已经翻了 180°，那时字必须正立，
+     * 否则后手看到的全是倒字。两个开关不能互相顶替。
+     */
+    var twoPlayer = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /**
+     * 双人同屏时高亮「轮到哪一方」：在本方那一侧的棋盘外沿画一条亮线。
+     *
+     * 两个人盯着一块屏幕，光看顶部的「轮到白方」很容易漏 ——
+     * 尤其轮流低头看手机的时候。这条线贴着自己那半场，
+     * 抬头就知道现在该谁动。
+     */
+    var turnSide = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     var selected = -1
         private set
 
@@ -167,6 +189,11 @@ class ChessView(context: Context) : View(context) {
 
                 // 棋子：白子白底、黑子黑底，都是为了在两种格子上都能看清
                 val white = v > 0
+                val spin = twoPlayer && !white
+                if (spin) {
+                    canvas.save()
+                    canvas.rotate(180f, cx, cy)
+                }
                 val rad = cell * 0.38f
                 fill.color = if (white) PIECE_WHITE else PIECE_BLACK
                 canvas.drawCircle(cx, cy, rad, fill)
@@ -182,12 +209,31 @@ class ChessView(context: Context) : View(context) {
                     cy - (text.descent() + text.ascent()) / 2f,
                     text
                 )
+                if (spin) canvas.restore()
             }
         }
 
         // 上一步：起点终点各铺一层半透明，比画框更不挡子
         markCell(canvas, lastFrom)
         markCell(canvas, lastTo)
+        drawTurnEdge(canvas)
+    }
+
+    /**
+     * 当前行棋方的边缘亮线。
+     *
+     * 只画棋盘外侧一条 3dp 的线，不进棋盘内部 —— 棋盘里每一格都很宝贵，
+     * 盖任何东西都会影响看清棋子。
+     */
+    private fun drawTurnEdge(canvas: Canvas) {
+        if (turnSide == 0 || cell <= 0f) return
+        val top = turnSide < 0
+        line.color = TURN_EDGE
+        line.strokeWidth = max(3f, cell * 0.07f)
+        // 逻辑第 0 行在屏幕上方（flip 时为下方），据此决定贴哪一边
+        val onTop = if (flip) !top else top
+        val y = if (onTop) originY - cell * 0.16f else originY + cell * Chess.ROWS + cell * 0.16f
+        canvas.drawLine(originX, y, originX + cell * Chess.COLS, y, line)
     }
 
     private fun markCell(canvas: Canvas, idx: Int) {
@@ -230,5 +276,7 @@ class ChessView(context: Context) : View(context) {
         const val DOT_EMPTY = 0x8C2E7D5B.toInt()
         const val DOT_CAPTURE = 0x8CAE2118.toInt()
         const val LAST = 0x33E8A33D
+        /** 当前行棋方的指示线。金色，和「上一步」的标记区分开。 */
+        const val TURN_EDGE = 0xFFE8A33D.toInt()
     }
 }

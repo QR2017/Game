@@ -41,6 +41,27 @@ class BanqiView(context: Context) : View(context) {
     var flip = false
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    /**
+     * 双人同屏：把**黑子**的文字转 180°。
+     *
+     * 暗棋虽然红黑混在一整张盘上，但归属是「红归一家、黑归另一家」，
+     * 所以按颜色转正好对上「各家的子朝自己」这条实物棋常识。
+     * 两人隔桌时黑方的字对他是正着的，共用一块屏时也不能让他看倒字。
+     *
+     * 和 [flip] 正交：联机后手视角下整盘已翻 180°，字必须保持正立。
+     */
+    var twoPlayer = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /**
+     * 双人同屏时「轮到哪一方」的边缘亮线。0 = 不画。
+     *
+     * 暗棋轮流翻子/走子，两人共用一块屏时最容易搞混该谁动 ——
+     * 尤其一方刚翻出一颗子之后。
+     */
+    var turnSide = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     var selected = -1
         private set
 
@@ -155,6 +176,18 @@ class BanqiView(context: Context) : View(context) {
 
         markCell(canvas, lastFrom)
         markCell(canvas, lastTo)
+        drawTurnEdge(canvas)
+    }
+
+    /** 当前行棋方的边缘亮线（双人同屏用）。 */
+    private fun drawTurnEdge(canvas: Canvas) {
+        if (turnSide == 0 || cell <= 0f) return
+        val top = turnSide < 0
+        line.color = TURN_EDGE
+        line.strokeWidth = max(3f, cell * 0.07f)
+        val onTop = if (flip) !top else top
+        val y = if (onTop) originY - cell * 0.07f else originY + cell * Banqi.ROWS + cell * 0.07f
+        canvas.drawLine(originX, y, originX + cell * Banqi.COLS, y, line)
     }
 
     /** [from] 这颗子所有合法的落点。只用于画提示点，合法性仍以规则层为准。 */
@@ -208,7 +241,15 @@ class BanqiView(context: Context) : View(context) {
         text.textSize = cell * 0.46f
         val s = Banqi.charOf(Banqi.rankOf(v), Banqi.colorOf(v))
         val cy = box.centerY() - (text.descent() + text.ascent()) / 2f
+        // 双人同屏：黑子的字转 180°，朝向上方那位玩家。
+        // 牌框和选中框是对称的，转不转一样，所以只包住字。
+        val spin = twoPlayer && !red
+        if (spin) {
+            canvas.save()
+            canvas.rotate(180f, box.centerX(), box.centerY())
+        }
         canvas.drawText(s, box.centerX(), cy, text)
+        if (spin) canvas.restore()
 
         if (idx == selected) {
             line.color = SELECT
@@ -265,5 +306,7 @@ class BanqiView(context: Context) : View(context) {
         const val DOT_EMPTY = 0x8C2E7D5B.toInt()
         const val DOT_CAPTURE = 0x8CAE2118.toInt()
         const val LAST = 0xFFD97706.toInt()
+        /** 双人同屏「该谁动」的边缘亮线。 */
+        const val TURN_EDGE = 0xFFE8A33D.toInt()
     }
 }

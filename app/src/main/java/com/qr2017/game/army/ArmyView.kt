@@ -56,6 +56,34 @@ class ArmyView(context: Context) : View(context) {
     var revealAll = false
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    /**
+     * 双人同屏：把**蓝方**的棋子文字转 180°。
+     *
+     * 军棋是隔着棋盘打的，实物上各家的字对自己是正着的。两人共用一块屏时，
+     * 如果两边字都正立，坐上方那位看到的是倒字，也一眼分不清哪边是谁的。
+     *
+     * 和 [flip] 正交：联机后手视角下整盘已翻 180°，字必须保持正立。
+     * 也要和 [revealAll] 分开判 —— 全明只是「看得见兵种」，不代表朝向。
+     */
+    var twoPlayer = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /**
+     * 双人同屏时「轮到哪一方」的边缘亮线。0 = 不画。
+     *
+     * 军棋布阵和走子都要看「现在该谁」，而顶部小字两人共用一块屏时极易漏看。
+     */
+    var turnSide = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /**
+     * 布阵时玩家摆了一颗 / 收了一颗之后回调。
+     *
+     * 布阵抽屉上「还剩几颗」必须跟着变，而点棋盘这件事发生在 View 内部 ——
+     * 没有这个回调，抽屉只能等下一次整页刷新才更新，看着像「点了没反应」。
+     */
+    var onSetupChanged: (() -> Unit)? = null
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -171,6 +199,7 @@ class ArmyView(context: Context) : View(context) {
 
         markCell(canvas, lastFrom)
         markCell(canvas, lastTo)
+        drawTurnEdge(canvas)
     }
 
     private fun drawPiece(canvas: Canvas, g: Army, idx: Int, r: Int, c: Int, v: Int) {
@@ -182,6 +211,8 @@ class ArmyView(context: Context) : View(context) {
         val t = gy(r) + cell * 0.10f
         val box = RectF(l, t, l + cell * 0.8f, t + cell * 0.8f)
 
+        // 双人同屏：蓝方的字转 180°，朝向上方那位玩家。
+        // 背面画的是圆点，圆点对称、转不转一样，所以只包字，不包底框。
         fill.color = if (side == Army.RED) RED_FILL else BLUE_FILL
         canvas.drawRoundRect(box, cell * 0.12f, cell * 0.12f, fill)
 
@@ -191,10 +222,16 @@ class ArmyView(context: Context) : View(context) {
 
         text.color = if (side == Army.RED) RED_INK else BLUE_INK
         if (known) {
+            val spin = twoPlayer && side == Army.BLUE
+            if (spin) {
+                canvas.save()
+                canvas.rotate(180f, box.centerX(), box.centerY())
+            }
             text.textSize = cell * 0.46f
             val s = Army.shortNameOf(Army.typeOf(v))
             val cy = box.centerY() - (text.descent() + text.ascent()) / 2f
             canvas.drawText(s, box.centerX(), cy, text)
+            if (spin) canvas.restore()
         } else {
             // 背面：一个阵营色的圆点，不透露任何兵种信息
             fill.color = if (side == Army.RED) RED_INK else BLUE_INK
@@ -210,6 +247,17 @@ class ArmyView(context: Context) : View(context) {
                 cell * 0.14f, cell * 0.14f, line
             )
         }
+    }
+
+    /** 当前行棋方的边缘亮线（双人同屏用）。 */
+    private fun drawTurnEdge(canvas: Canvas) {
+        if (turnSide == 0 || cell <= 0f) return
+        val top = turnSide < 0
+        line.color = TURN_EDGE
+        line.strokeWidth = max(3f, cell * 0.07f)
+        val onTop = if (flip) !top else top
+        val y = if (onTop) originY - cell * 0.02f else originY + cell * Army.ROWS + cell * 0.02f
+        canvas.drawLine(originX, y, originX + cell * Army.COLS, y, line)
     }
 
     /** 铁路：把相邻的铁路格用粗线连起来，一眼看出哪条线能长驱直入。 */
@@ -270,5 +318,7 @@ class ArmyView(context: Context) : View(context) {
         const val DOT_EMPTY = 0x8C2E7D5B.toInt()
         const val DOT_CAPTURE = 0x8CAE2118.toInt()
         const val LAST = 0xFFD97706.toInt()
+        /** 双人同屏「该谁动」的边缘亮线。 */
+        const val TURN_EDGE = 0xFFE8A33D.toInt()
     }
 }

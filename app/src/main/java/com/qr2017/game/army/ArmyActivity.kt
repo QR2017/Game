@@ -75,6 +75,26 @@ class ArmyActivity : ThemedActivity() {
     private val playerSide get() = if (playerFirst) Army.RED else Army.BLUE
     private val aiSide get() = if (playerFirst) Army.BLUE else Army.RED
 
+    /**
+     * 现在该谁布阵。
+     *
+     * 单人档永远是玩家自己那一方（AI 那半场用 [Army.setupDefault] 一键铺）。
+     *
+     * 双人同屏是**两个人轮流摆同一块屏**：红方先摆，摆满 25 颗自动轮到蓝方。
+     * 之所以用「本方是否摆满」来推，而不是再存一个阶段变量：摆满就是不可逆的
+     * （[Army.unplace] 只允许在布阵阶段撤子，而这一方摆满后玩家只会去动另一方），
+     * 多一个变量就多一处能和规则层打架的地方。
+     */
+    private val setupSide: Int
+        get() = if (twoPlayer) {
+            if (game.setupComplete(Army.RED)) Army.BLUE else Army.RED
+        } else {
+            playerSide
+        }
+
+    /** 上一次刷新时展示的布阵方。换边要把手上的兵种清掉，否则会「拿着红方的子去点蓝方半场」。 */
+    private var setupSideShown = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         fx = Fx(this)
@@ -247,17 +267,13 @@ class ArmyActivity : ThemedActivity() {
         game = Army()
         finished = false
         pickedType = 0
+        setupSideShown = 0
         roundAt = System.currentTimeMillis()
         sp.edit().remove("board_$levelIndex").apply()
 
-        // 玩家那半场留空等他自己摆；AI 那半场直接铺好
+        // 玩家那半场留空等他自己摆；AI 那半场直接铺好。
+        // 双人档两边都留空 —— 红方先摆、摆满轮到蓝方（见 [setupSide]）。
         if (!twoPlayer) game.setupDefault(aiSide)
-        else {
-            // 双人：两人同屏各摆各的（先手摆完交换，MVP 里简化为都用默认）
-            game.setupDefault(Army.RED)
-            game.setupDefault(Army.BLUE)
-            game.finishSetup()
-        }
 
         bindGame()
     }
@@ -270,6 +286,9 @@ class ArmyActivity : ThemedActivity() {
         view.flip = !twoPlayer && playerSide == Army.BLUE
         // 同屏双人看不到"对方看不见自己"这件事，全明更有意义
         view.revealAll = twoPlayer
+        // 双人同屏：蓝方的字转 180°，外加一条「该谁动」的边缘亮线
+        view.twoPlayer = twoPlayer
+        view.turnSide = if (twoPlayer) game.turn else 0
         view.clearLast()
         view.select(-1)
         view.interactive = true
@@ -301,12 +320,20 @@ class ArmyActivity : ThemedActivity() {
 
     /** 重建布阵抽屉：手上还剩哪些子。 */
     private fun refreshSetup() {
-        val inSetup = game.inSetup && !twoPlayer
+        val inSetup = game.inSetup
         setupRow.visibility = if (inSetup) android.view.View.VISIBLE else android.view.View.GONE
         actionBtn.visibility = if (inSetup) android.view.View.VISIBLE else android.view.View.GONE
         if (!inSetup) return
 
-        val pending = game.pendingFor(playerSide)
+        val side = setupSide
+        // 换边（红方摆满 → 蓝方）时手上那颗必须清掉，
+        // 否则会拿着红方剩下的兵种去点蓝方半场，点了没反应还看不出为什么
+        if (side != setupSideShown) {
+            setupSideShown = side
+            pickedType = 0
+        }
+
+        val pending = game.pendingFor(side)
         setupRow.removeAllViews()
 
         // 按兵种归并：一个兵种一个按钮，角标显示剩余数量
@@ -342,21 +369,27 @@ class ArmyActivity : ThemedActivity() {
             )
         }
 
-        if (pending.isEmpty()) {
+        if (pending.isNotEmpty()) {
+            actionBtn.text = "还差 ${pending.size} 颗没摆"
+            actionBtn.setTextColor(Palette.p("#6E6C7A"))
+        } else if (game.setupComplete(if (side == Army.RED) Army.BLUE else Army.RED)) {
             actionBtn.text = "开始对局 ›"
             actionBtn.setTextColor(Palette.p("#EDC22E"))
         } else {
-            actionBtn.text = "还差 ${pending.size} 颗没摆"
-            actionBtn.setTextColor(Palette.p("#6E6C7A"))
+            // 本方摆满、另一方才刚要开始。单人档走不到这里（AI 那半场建局就铺好了），
+            // 双人档这一下是「交给对方摆」。
+            actionBtn.text = if (side == Army.RED) "红方摆好 · 换蓝方 ›" else "蓝方摆好 ›"
+            actionBtn.setTextColor(Palette.p("#EDC22E"))
         }
     }
 
     /** 布阵阶段点了一个格子。 */
     private fun onSetupTap(idx: Int) {
+        val side = setupSide
         val v = game.at(idx)
         // 点自己已摆的子 → 收回
-        if (v != 0 && Army.sideOf(v) == playerSide) {
-            if (game.unplace(playerSide, idx)) {
+        if (v != 0 && Army.sideOf(v) == side) {
+            if (game.unplace(side, idx)) {
                 fx.buzz(5)
                 refreshSetup()
                 refreshLabels()
@@ -369,18 +402,18 @@ class ArmyActivity : ThemedActivity() {
             fx.buzz(10)
             return
         }
-        if (game.place(playerSide, idx, pickedType)) {
+        if (game.place(side, idx, pickedType)) {
             fx.buzz(5)
-            if (game.pendingFor(playerSide).count { it == pickedType } == 0) pickedType = 0
+            if (game.pendingFor(side).count { it == pickedType } == 0) pickedType = 0
             refreshSetup()
             refreshLabels()
             view.invalidate()
         } else {
             val why = when {
                 Army.isCamp(Army.row(idx), Army.col(idx)) -> "行营里不能布子"
-                Army.sideOfRow(Army.row(idx)) != playerSide -> "只能摆在自己半场"
+                Army.sideOfRow(Army.row(idx)) != side -> "只能摆在自己半场"
                 pickedType == Army.FLAG -> "军旗必须放在大本营（带方框的格子）"
-                pickedType == Army.MINE && Army.row(idx) == (if (playerSide == Army.RED) 6 else 5) ->
+                pickedType == Army.MINE && Army.row(idx) == (if (side == Army.RED) 6 else 5) ->
                     "地雷不能放在最前线那一排"
                 else -> "这里不能放"
             }
@@ -394,7 +427,7 @@ class ArmyActivity : ThemedActivity() {
     private fun onTap(idx: Int) {
         if (finished || game.isOver || !view.interactive) return
         if (game.inSetup) {
-            if (!twoPlayer) onSetupTap(idx)
+            onSetupTap(idx)
             return
         }
         if (!twoPlayer && game.turn != playerSide) return
@@ -506,19 +539,18 @@ class ArmyActivity : ThemedActivity() {
     }
 
     private fun refreshLabels() {
-        if (game.inSetup && !twoPlayer) {
-            tvStatus.text = "布阵中"
-            val mine = Army.COUNTS.values.sum() - game.pendingFor(playerSide).size
-            tvMoves.text = "已摆 $mine / 25"
-            tvBest.text = "军旗进大本营 · 地雷别放前线"
+        if (game.inSetup) {
+            renderSetupLabels()
             return
         }
+        // 双人同屏每走一步都要挪那条「该谁动」的亮线
+        view.turnSide = if (twoPlayer) game.turn else 0
         if (twoPlayer) {
             tvStatus.text = when {
                 game.winner == Army.RED -> "红方赢"
                 game.winner == Army.BLUE -> "蓝方赢"
-                game.turn == Army.RED -> "轮到红方"
-                else -> "轮到蓝方"
+                game.turn == Army.RED -> "◀ 轮到红方 ▶"
+                else -> "◀ 轮到蓝方 ▶"
             }
             tvMoves.text = "红 ${count(Army.RED)} 子 · 蓝 ${count(Army.BLUE)} 子 · ${game.plies} 步"
             tvBest.text = "双人同屏 · 不计成绩"
@@ -535,6 +567,30 @@ class ArmyActivity : ThemedActivity() {
         tvBest.text = "最好 ${if (best <= 0) "—" else "$best 步"}"
     }
 
+    /**
+     * 布阵阶段的顶栏文案。
+     *
+     * 双人档要说清**现在该谁摆** —— 两个人轮流用同一块屏，屏幕上没有任何
+     * 其它提示能说明换人了（边缘亮线画的是行棋方，布阵时还没有「行棋方」）。
+     */
+    private fun renderSetupLabels() {
+        val side = setupSide
+        val mine = Army.COUNTS.values.sum() - game.pendingFor(side).size
+        tvStatus.text = if (!twoPlayer) {
+            "布阵中"
+        } else if (side == Army.RED) {
+            "◀ 红方布阵 ▶"
+        } else {
+            "◀ 蓝方布阵 ▶"
+        }
+        tvMoves.text = if (!twoPlayer) {
+            "已摆 $mine / 25"
+        } else {
+            "红 ${count(Army.RED)} 子 · 蓝 ${count(Army.BLUE)} 子"
+        }
+        tvBest.text = "军旗进大本营 · 地雷别放前线"
+    }
+
     private fun count(side: Int): Int {
         var n = 0
         for (i in 0 until Army.CELLS) if (Army.sideOf(game.at(i)) == side) n++
@@ -543,13 +599,26 @@ class ArmyActivity : ThemedActivity() {
 
     private fun onAction() {
         if (!game.inSetup) return
-        if (!game.setupComplete(playerSide)) {
+        val side = setupSide
+        if (!game.setupComplete(side)) {
             tvStatus.text = "还没摆满 25 颗"
             fx.buzz(12)
             return
         }
-        // AI 那半场若没铺（理论上已铺），兜底
-        if (!game.setupComplete(aiSide)) game.setupDefault(aiSide)
+        // 双人档：红方先摆，摆满这一下只是**换手**，不是开局。
+        // 蓝方也摆满之后按钮才变成「开始对局」，那时才真的开打。
+        if (twoPlayer && !game.setupComplete(if (side == Army.RED) Army.BLUE else Army.RED)) {
+            pickedType = 0
+            refreshSetup()
+            refreshLabels()
+            view.invalidate()
+            fx.beep(Fx.Kind.SCORE)
+            return
+        }
+        // AI 那半场若没铺（理论上已铺），兜底。
+        // **双人档绝不能走这一步**：`aiSide` 在双人档只是个占位值，
+        // 真去铺一次会把对面刚摆好的阵整个抹掉，而且看上去像"点了开始棋就乱了"。
+        if (!twoPlayer && !game.setupComplete(aiSide)) game.setupDefault(aiSide)
         if (!game.finishSetup()) {
             tvStatus.text = "布阵不完整"
             fx.buzz(12)

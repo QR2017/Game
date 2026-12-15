@@ -210,6 +210,7 @@ class XiangqiActivity : ThemedActivity() {
             roundAt = System.currentTimeMillis()
             view.game = game
             view.markLast(sp.getInt("last_from", -1), sp.getInt("last_to", -1))
+            syncViewMode()
             refreshLabels()
             maybeAiTurn()
         } else {
@@ -226,8 +227,25 @@ class XiangqiActivity : ThemedActivity() {
         view.clearLast()
         view.select(-1)
         view.interactive = true
+        syncViewMode()
         refreshLabels()
         maybeAiTurn()
+    }
+
+    /**
+     * 把「双人同屏」相关的开关一次性同步给规则层和棋盘。
+     *
+     * 三处必须一起改，漏一处就会出现「字倒了但规则还强制解将」这种半截状态：
+     * - [XiangqiView.twoPlayer]：对方棋子文字转 180°；
+     * - [XiangqiView.turnSide]：本方半场外沿的「该谁动」亮线；
+     * - [Xiangqi.freeMove]：不强制解将，走坏了自己承担。
+     *
+     * 单人档一律关掉：AI 必须走严格着法，也不会有人在对面看倒字。
+     */
+    private fun syncViewMode() {
+        view.twoPlayer = twoPlayer
+        view.turnSide = if (twoPlayer) game.turn else 0
+        game.freeMove = twoPlayer
     }
 
     /**
@@ -381,16 +399,19 @@ class XiangqiActivity : ThemedActivity() {
     }
 
     private fun refreshLabels() {
+        // 双人同屏每走一步都要挪那条「该谁动」的亮线
+        view.turnSide = if (twoPlayer) game.turn else 0
         if (twoPlayer) {
             tvStatus.text = when {
                 game.winner == Xiangqi.RED -> "红方赢"
                 game.winner == Xiangqi.BLACK -> "黑方赢"
                 game.draw -> "和棋"
-                game.turn == Xiangqi.RED -> "轮到红方"
-                else -> "轮到黑方"
+                game.turn == Xiangqi.RED -> "◀ 轮到红方 ▶"
+                else -> "◀ 轮到黑方 ▶"
             }
             tvMoves.text = "红 ${game.count(Xiangqi.RED)} 子 · 黑 ${game.count(Xiangqi.BLACK)} 子 · ${game.plies} 步"
-            tvBest.text = "双人同屏 · 不计成绩"
+            tvBest.text = if (game.isInCheck(game.turn)) "被将军！（可自由应对，不强制解将）"
+            else "双人同屏 · 不强制解将 · 不计成绩"
         } else {
             tvStatus.text = when {
                 game.winner == playerSide -> "你赢了"
@@ -432,7 +453,7 @@ class XiangqiActivity : ThemedActivity() {
 
     private fun refreshHint() {
         tvHint.text = if (twoPlayer) {
-            "两人轮流 · 红先黑后 · 被将死或无子可走都算输"
+            "两人轮流 · 红先黑后 · 不强制解将，吃将即胜"
         } else if (playerFirst) {
             "你执红先行 · 被将死或无子可走都算输"
         } else {

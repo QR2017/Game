@@ -80,6 +80,16 @@ class LanRoomActivity : ThemedActivity() {
     private lateinit var boardView: View
     private lateinit var fx: Fx
 
+    private lateinit var extrasBox: LinearLayout
+
+    /**
+     * 棋盘的额外操作栏（目前只有陆战棋的布阵条有）。
+     *
+     * 房间页不认识任何具体棋类，所以它只持有一个 [LanExtras]：
+     * 谁需要谁自己建，房间页负责放进布局、以及在局面变化时喊一声 [LanExtras.refresh]。
+     */
+    private var extras: LanExtras? = null
+
     /**
      * 连线诊断条（常驻底部，只留最近 3 条）。
      *
@@ -139,6 +149,15 @@ class LanRoomActivity : ThemedActivity() {
         boardBox = FrameLayout(this)
         boardBox.visibility = View.GONE
         root.addView(boardBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        extrasBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        root.addView(
+            extrasBox,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
 
         diag = TextView(this).apply {
             setTextColor(Palette.p("#6E6C7A"))
@@ -467,6 +486,22 @@ class LanRoomActivity : ThemedActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         next.bind(boardView, adapter, seat) { token -> submit(token) }
+
+        // 重建额外操作栏。**必须先清掉旧的**：换棋类时上一块棋盘的布阵条
+        // 会连着老 adapter 一起留在屏幕上，点下去改的是已经作废的那个局面。
+        extrasBox.removeAllViews()
+        extras = if (seat >= 0) next.extraBar(this, boardView, adapter, seat) { t -> submit(t) } else null
+        extras?.let {
+            extrasBox.addView(
+                it.view,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+            extrasBox.visibility = View.VISIBLE
+            it.refresh()
+        } ?: run { extrasBox.visibility = View.GONE }
+
         if (!keepOverlay) next.clearLast(boardView)
         if (keepOverlay) boardBox.visibility = View.VISIBLE
     }
@@ -489,19 +524,24 @@ class LanRoomActivity : ThemedActivity() {
         val a = currentAdapter ?: return
         if (a.isOver()) return
         if (seat < 0) return
-        if (!a.isMyTurn(seat)) return
+        // canPlay 而不是 isMyTurn：军棋布阵阶段两边同时能动手，
+        // 「轮到谁」回答不了「这一条能不能发」。
+        if (!a.canPlay(seat, token)) return
         // 本地只发不落 —— 等回声，双方局面永远一致
         session?.sendMove(token)
     }
 
     private fun refreshPlayLabels() {
         val a = currentAdapter ?: return
-        status.text = when {
+        // 有额外操作栏的游戏（陆战棋布阵）能给出更准确的顶栏文案，
+        // 比如「布阵中（12 颗没摆）」——「轮到你」在布阵阶段是误导。
+        status.text = extras?.status() ?: when {
             a.isOver() && a.isDraw() -> "和棋"
             a.isOver() -> if (a.winnerSeat() == seat) "你赢了" else "你输了"
             seat >= 0 && a.isMyTurn(seat) -> "轮到你"
             else -> "等对方…"
         }
+        extras?.refresh()
     }
 
     private fun updateGameChip() {
@@ -586,6 +626,9 @@ class LanRoomActivity : ThemedActivity() {
             // 新一局的同步必须清掉上一局的结束标记，
             // 否则「再来」之后赢了也不弹结果
             overShown = false
+            // 以主机下发的局面为准：额外操作栏里那些「一次性标志」（比如军棋
+            // 布阵条的「已提交」）必须跟着作废，否则重开之后新一局摆不了子
+            extras?.onSynced(tokens)
             if (phase == Phase.PLAY) {
                 activeBoard.clearLast(boardView)
                 refreshPlayLabels()

@@ -246,7 +246,10 @@ class LanClient(
         }
         // 本地也问一次规则层：黑白棋会跳过，奇偶判断在这里同样会错。
         // 真正的权威仍是主机，这里只是为了不让玩家白点一下。
-        if (!adapter.isMyTurn(seat)) {
+        //
+        // 用 canPlay 而不是 isMyTurn：军棋布阵阶段两边同时能动手，
+        // 「轮到谁」回答不了「这一条能不能发」。
+        if (!adapter.canPlay(seat, token)) {
             listener.onError("还没轮到你")
             return
         }

@@ -39,6 +39,26 @@ class JungleView(context: Context) : View(context) {
     var flip = false
         set(v) { if (field != v) { field = v; selected = -1; invalidate() } }
 
+    /**
+     * 双人同屏：把**蓝方**（屏幕上方那家）的棋子文字转 180°。
+     *
+     * 两人隔桌下实物棋时，各家的字对自己都是正着的。共用一块屏时，
+     * 如果两边字都正立，坐对面的那位看到的是倒字，也分不清哪边是谁的子。
+     *
+     * 和 [flip] 正交：联机后手视角下整盘已翻 180°，字必须正立。
+     */
+    var twoPlayer = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /**
+     * 双人同屏时「轮到哪一方」的边缘亮线。0 = 不画。
+     *
+     * 两人盯一块屏，顶部那行小字很容易漏看 —— 轮流低头看手机时尤其。
+     * 这条线贴着自己那半场的外沿，抬头就知道该谁动。
+     */
+    var turnSide = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     /** 当前选中的格子（-1 表示没选）。 */
     var selected = -1
         private set
@@ -178,6 +198,12 @@ class JungleView(context: Context) : View(context) {
                 val cx = px(c) + cell / 2f
                 val cy = py(r) + cell / 2f
                 val red = v > 0
+                // 双人同屏：蓝方的字转 180°，朝向上方那位玩家
+                val spin = twoPlayer && !red
+                if (spin) {
+                    canvas.save()
+                    canvas.rotate(180f, cx, cy)
+                }
 
                 fill.color = if (red) RED_DISC else BLUE_DISC
                 canvas.drawCircle(cx, cy, radius, fill)
@@ -195,12 +221,25 @@ class JungleView(context: Context) : View(context) {
                     stroke.strokeWidth = kotlin.math.max(2.5f, cell * 0.06f)
                     canvas.drawCircle(cx, cy, radius + cell * 0.04f, stroke)
                 }
+                if (spin) canvas.restore()
             }
         }
 
         // 最后一手的起点和目标
         drawMark(canvas, lastFrom)
         drawMark(canvas, lastTo)
+        drawTurnEdge(canvas)
+    }
+
+    /** 当前行棋方的边缘亮线（双人同屏用）。 */
+    private fun drawTurnEdge(canvas: Canvas) {
+        if (turnSide == 0 || cell <= 0f) return
+        val top = turnSide < 0
+        stroke.color = TURN_EDGE
+        stroke.strokeWidth = kotlin.math.max(3f, cell * 0.07f)
+        val onTop = if (flip) !top else top
+        val y = if (onTop) originY - cell * 0.16f else originY + cell * Jungle.ROWS + cell * 0.16f
+        canvas.drawLine(originX, y, originX + cell * Jungle.COLS, y, stroke)
     }
 
     private fun drawMark(canvas: Canvas, idx: Int) {
@@ -233,6 +272,9 @@ class JungleView(context: Context) : View(context) {
 
     private companion object {
         val BG: Int get() = Palette.i(0xFF241F2B.toInt())
+
+        /** 双人同屏「该谁动」的边缘亮线。金色，和「上一步」标记区分。 */
+        const val TURN_EDGE = 0xFFE8A33D.toInt()
 
         /**
          * 网格线。

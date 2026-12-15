@@ -54,6 +54,28 @@ class XiangqiView(context: Context) : View(context) {
     var flip = false
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    /**
+     * 双人同屏：把**对方那半边**的棋子文字转 180°。
+     *
+     * 两个人隔着一张桌子下棋时，黑方的字对他是正着的 —— 这是实物棋盘的常识。
+     * 手机上两人共用一个屏幕，如果两边字都正立，坐对面的人看到的是倒着的子，
+     * 而且一眼分不清哪边是谁的子。
+     *
+     * 和 [flip] 正交：联机时整盘已经翻了 180°（[flip]），那时字必须保持正立，
+     * 否则后手玩家看到的全是倒字。所以这两个开关**不能互相顶替**。
+     */
+    var twoPlayer = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /**
+     * 双人同屏时「轮到哪一方」的边缘亮线。0 = 不画。
+     *
+     * 两人盯一块屏，顶部那行「轮到红方」很容易漏看 —— 尤其轮流低头看手机的时候。
+     * 这条线贴着自己那半场的外沿，抬头就知道该谁动。
+     */
+    var turnSide = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     /** 当前选中的棋子下标。 */
     var selected = -1
         private set
@@ -153,11 +175,18 @@ class XiangqiView(context: Context) : View(context) {
 
                 if (v == 0) continue
 
+                val red = v > 0
+                // 双人同屏：黑子转 180°（圆子本身对称，只为了把字调正）
+                val spin = twoPlayer && !red
+                if (spin) {
+                    canvas.save()
+                    canvas.rotate(180f, px(c), py(r))
+                }
+
                 // 棋子
                 fill.color = PIECE_FILL
                 canvas.drawCircle(px(c), py(r), radius, fill)
 
-                val red = v > 0
                 line.color = if (red) RED_INK else BLACK_INK
                 line.strokeWidth = max(1.5f, cell * 0.035f)
                 canvas.drawCircle(px(c), py(r), radius, line)
@@ -178,11 +207,29 @@ class XiangqiView(context: Context) : View(context) {
                     line.strokeWidth = max(2.5f, cell * 0.06f)
                     canvas.drawCircle(px(c), py(r), radius + cell * 0.06f, line)
                 }
+
+                if (spin) canvas.restore()
             }
         }
 
         drawMark(canvas, lastFrom)
         drawMark(canvas, lastTo)
+        drawTurnEdge(canvas)
+    }
+
+    /** 当前行棋方的边缘亮线（双人同屏用）。 */
+    private fun drawTurnEdge(canvas: Canvas) {
+        if (turnSide == 0 || cell <= 0f) return
+        val top = turnSide < 0
+        line.color = TURN_EDGE
+        line.strokeWidth = max(3f, cell * 0.06f)
+        val onTop = if (flip) !top else top
+        val y = if (onTop) {
+            originY - cell * 0.30f
+        } else {
+            originY + cell * (Xiangqi.ROWS - 1) + cell * 0.30f
+        }
+        canvas.drawLine(originX - cell * 0.30f, y, originX + cell * 8 + cell * 0.30f, y, line)
     }
 
     private fun drawGrid(canvas: Canvas) {
@@ -286,5 +333,7 @@ class XiangqiView(context: Context) : View(context) {
         const val DOT_EMPTY = 0x8C2E7D5B.toInt()
         const val DOT_CAPTURE = 0x8CAE2118.toInt()
         const val LAST = 0xFFD97706.toInt()
+        /** 双人同屏「该谁动」的边缘亮线。 */
+        const val TURN_EDGE = 0xFFE8A33D.toInt()
     }
 }

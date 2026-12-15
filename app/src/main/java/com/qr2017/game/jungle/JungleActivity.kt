@@ -212,6 +212,7 @@ class JungleActivity : ThemedActivity() {
             roundAt = System.currentTimeMillis()
             view.game = game
             view.markLast(sp.getInt("last_from", -1), sp.getInt("last_to", -1))
+            syncViewMode()
             refreshLabels()
             maybeAiTurn()
         } else {
@@ -228,8 +229,15 @@ class JungleActivity : ThemedActivity() {
         view.clearLast()
         view.select(-1)
         view.interactive = true
+        syncViewMode()
         refreshLabels()
         maybeAiTurn()
+    }
+
+    /** 双人同屏：对方棋子文字转 180° + 「该谁动」的边缘亮线。单人档一律关掉。 */
+    private fun syncViewMode() {
+        view.twoPlayer = twoPlayer
+        view.turnSide = if (twoPlayer) game.turn else 0
     }
 
     /**
@@ -371,12 +379,13 @@ class JungleActivity : ThemedActivity() {
         val red = game.pieceCount(Jungle.RED)
         val blue = game.pieceCount(Jungle.BLUE)
 
+        view.turnSide = if (twoPlayer) game.turn else 0
         if (twoPlayer) {
             tvStatus.text = when {
                 game.winner == Jungle.RED -> "红方赢"
                 game.winner == Jungle.BLUE -> "蓝方赢"
-                game.turn == Jungle.RED -> "轮到红方"
-                else -> "轮到蓝方"
+                game.turn == Jungle.RED -> "◀ 轮到红方 ▶"
+                else -> "◀ 轮到蓝方 ▶"
             }
             tvMoves.text = "红 $red 子 · 蓝 $blue 子 · ${game.plies} 步"
             tvBest.text = "双人同屏 · 不计成绩"

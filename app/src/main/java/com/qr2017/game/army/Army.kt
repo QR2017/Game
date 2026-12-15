@@ -80,6 +80,14 @@ class Army {
         /** 最大兵种编号。存档上界校验用它，别再用 ENG 当上界。 */
         const val MAX_TYPE = 12
 
+        /**
+         * 一方半场的布阵编码长度 = 6 行 × 5 列 = 30 字符。
+         *
+         * 见 [applySetup] / [encodeSetup]。联机的布阵 token 靠它做长度校验，
+         * 写成一个常量而不是散落的 `30`，改棋盘时才不会漏改一处。
+         */
+        const val SETUP_CODE_LEN = 30
+
         /** 每方各兵种数量（合计 25）。 */
         val COUNTS = mapOf(
             FLAG to 1, MINE to 3, BOMB to 2, CIC to 1, ARMY to 1,
@@ -286,6 +294,88 @@ class Army {
     /** 某方是否已经摆满 25 子。 */
     fun setupComplete(side: Int): Boolean = pendingFor(side).isEmpty()
 
+    /**
+     * 把某一方的半场按编码铺好（联机布阵用）。
+     *
+     * 编码是 **30 个字符**，按该方 12×5 半场逐行排列（蓝方 row0-5、红方 row6-11），
+     * 每格一个字符：`0` 空，`1`~`9` 兵种 1~9，`a`/`b`/`c` 兵种 10/11/12。
+     * 行营必须是 `0`。
+     *
+     * 之所以要字符编码而不是直接下发 60 个整数：token 里不能有空格，
+     * 逗号虽然能用但 30 个整数拼起来动辄 90+ 字节，一行一条的文本协议里太占地方。
+     *
+     * 校验覆盖 [place] 的全部约束（数量、军旗进大本营、地雷不上一线、行营空着），
+     * **任何一条不满足就整体拒绝**，不做部分应用 —— 半套布阵比没布阵更难查。
+     */
+    fun applySetup(side: Int, code: String): Boolean {
+        // 已经开战了就不能再改布阵 —— 走到这里说明收到了迟到的或伪造的布阵包
+        if (!inSetup) return false
+        if (code.length != SETUP_CODE_LEN) return false
+        val rows = if (side == RED) 6 until 12 else 0 until 6
+        val staged = IntArray(CELLS)
+        val counts = HashMap<Int, Int>()
+        var k = 0
+        for (r in rows) {
+            for (c in 0 until COLS) {
+                val i = idx(r, c)
+                val ch = code[k++]
+                val t = decodeType(ch)
+                if (t < 0) return false
+                if (t == 0) continue
+                // 行营不能有子
+                if (i in CAMP) return false
+                // 地雷不能放最前线
+                if (t == MINE && r == (if (side == RED) 6 else 5)) return false
+                staged[i] = t * side
+                counts[t] = (counts[t] ?: 0) + 1
+            }
+        }
+        // 数量必须和标准配置完全一致
+        for ((t, n) in COUNTS) if ((counts[t] ?: 0) != n) return false
+        // 军旗必须在大本营
+        var flagAt = -1
+        for (i in 0 until CELLS) if (typeOf(staged[i]) == FLAG && staged[i] != 0) flagAt = i
+        if (flagAt < 0 || flagAt !in HQ) return false
+
+        // 通过校验才整体落地：先清本方半场，再铺
+        for (r in rows) for (c in 0 until COLS) board[idx(r, c)] = 0
+        for (i in 0 until CELLS) if (staged[i] != 0) board[i] = staged[i]
+        // 布阵改过之后，之前攒的「已翻明」不再可信
+        revealed.clear()
+        return true
+    }
+
+    /**
+     * 把某一方半场编成 30 字符（见 [applySetup]）。
+     *
+     * 没摆满也照编 —— 界面要能拿它显示「现在摆成什么样」，
+     * 而「能不能提交」由 [setupComplete] 单独判。
+     */
+    fun encodeSetup(side: Int): String {
+        val rows = if (side == RED) 6 until 12 else 0 until 6
+        val sb = StringBuilder(SETUP_CODE_LEN)
+        for (r in rows) {
+            for (c in 0 until COLS) {
+                // 别人的子不可能落在本方半场，所以只看 typeOf 就够
+                val v = board[idx(r, c)]
+                sb.append(encodeType(if (v == 0) 0 else typeOf(v)))
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun encodeType(t: Int): Char = when {
+        t <= 0 -> '0'
+        t <= 9 -> ('0' + t)
+        else -> ('a' + (t - 10))
+    }
+
+    private fun decodeType(ch: Char): Int = when (ch) {
+        in '0'..'9' -> ch - '0'
+        in 'a'..'c' -> 10 + (ch - 'a')
+        else -> -1
+    }
+
     /** 结束布阵：双方都摆满才允许开局。 */
     fun finishSetup(): Boolean {
         if (!setupComplete(RED) || !setupComplete(BLUE)) return false
@@ -389,6 +479,12 @@ class Army {
      */
     fun move(from: Int, to: Int): Boolean {
         if (isOver) return false
+        // 布阵阶段不许走子。
+        //
+        // 不加这条的话，联机时对面发来一个 `f,t`（比如改装客户端故意提前走子），
+        // 布阵中的局面照样能走通 —— 因为布阵时 turn 已经是 RED，
+        // 红方的子也已经在自己的半场上。那会让「两边都摆好才开战」这个前提直接失效。
+        if (inSetup) return false
         val v = board[from]
         if (v == 0 || sideOf(v) != turn) return false
 
