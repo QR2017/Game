@@ -13,3 +13,7 @@ captures/
 __pycache__/
 *.pyc
 .openclaw_ci_build.log
+
+# 本地临时/调试产物（不应入库）
+.openclaw/
+*.log
