@@ -55,16 +55,18 @@ class XiangqiView(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /**
-     * 双人同屏：把**对方那半边**的棋子文字转 180°。
+     * 棋子文字各自朝本方：这个值指定**要转 180° 的那一家**（0 = 都不转）。
      *
-     * 两个人隔着一张桌子下棋时，黑方的字对他是正着的 —— 这是实物棋盘的常识。
-     * 手机上两人共用一个屏幕，如果两边字都正立，坐对面的人看到的是倒着的子，
-     * 而且一眼分不清哪边是谁的子。
+     * 这不是「双人同屏才需要」的装饰，而是实物棋盘本来的样子 ——
+     * 隔着一张桌子看过去，对面那排字就是倒的。所以人机档同样要转：
+     * AI 那半边倒过来才对，两家字都正立反而像两张小盘拼在一起。
      *
-     * 和 [flip] 正交：联机时整盘已经翻了 180°（[flip]），那时字必须保持正立，
-     * 否则后手玩家看到的全是倒字。所以这两个开关**不能互相顶替**。
+     * 用「哪一家」而不是「屏幕上半边」表达：按行切的话，
+     * 「对面那颗子过河跑到我这边」就会跟着变正，而实物上它仍然朝对面。
+     *
+     * 联机各看自己的手机，读对方棋子名是常态，倒过来只是增加负担，那边保持 0。
      */
-    var twoPlayer = false
+    var awaySide = 0
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /**
@@ -176,8 +178,13 @@ class XiangqiView(context: Context) : View(context) {
                 if (v == 0) continue
 
                 val red = v > 0
-                // 双人同屏：黑子转 180°（圆子本身对称，只为了把字调正）
-                val spin = twoPlayer && !red
+                // 各自朝本方：坐在对面那一家的字倒过来。
+                // 圆子本身对称，转了也看不出来，所以只包住文字那一段。
+                // 这里不能用 `Xiangqi.sideOf(v)` —— 它是**实例方法**，
+                // 只有 `Companion` 里的才能这样静态调用，否则编译期
+                // `Unresolved reference`，本地静态检查看不出来。
+                val spin = awaySide != 0 &&
+                    (if (red) Xiangqi.RED else Xiangqi.BLACK) == awaySide
                 if (spin) {
                     canvas.save()
                     canvas.rotate(180f, px(c), py(r))

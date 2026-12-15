@@ -286,8 +286,12 @@ class ArmyActivity : ThemedActivity() {
         view.flip = !twoPlayer && playerSide == Army.BLUE
         // 同屏双人看不到"对方看不见自己"这件事，全明更有意义
         view.revealAll = twoPlayer
-        // 双人同屏：蓝方的字转 180°，外加一条「该谁动」的边缘亮线
-        view.twoPlayer = twoPlayer
+        // 棋子文字各自朝本方：对面那一家的字转 180°。
+        // **和双人档无关** —— 隔着棋盘看对手的棋子，本来就是倒的；
+        // 人机档 AI 那半边正立着，反而像两块棋盘拼在一起。
+        // 上面那行 flip 已经把玩家固定到屏幕下方，所以对面永远是 aiSide。
+        view.awaySide = if (twoPlayer) Army.BLUE else aiSide
+        // 亮线才是双人档专属：单人档屏幕对面没人，画一条「该谁动」只是噪音
         view.turnSide = if (twoPlayer) game.turn else 0
         view.clearLast()
         view.select(-1)

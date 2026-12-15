@@ -42,15 +42,15 @@ class BanqiView(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /**
-     * 双人同屏：把**黑子**的文字转 180°。
+     * 棋子文字各自朝本方：这个值指定**要转 180° 的那一家**（0 = 都不转）。
      *
      * 暗棋虽然红黑混在一整张盘上，但归属是「红归一家、黑归另一家」，
-     * 所以按颜色转正好对上「各家的子朝自己」这条实物棋常识。
-     * 两人隔桌时黑方的字对他是正着的，共用一块屏时也不能让他看倒字。
+     * 按颜色转正好对上「各家的子朝自己」这条实物棋常识 ——
+     * 隔桌看过去，对面那家的字本来就是倒的。人机档同样如此。
      *
-     * 和 [flip] 正交：联机后手视角下整盘已翻 180°，字必须保持正立。
+     * 联机各看自己的手机，两边都是正的，那边保持 0。
      */
-    var twoPlayer = false
+    var awaySide = 0
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /**
@@ -241,9 +241,9 @@ class BanqiView(context: Context) : View(context) {
         text.textSize = cell * 0.46f
         val s = Banqi.charOf(Banqi.rankOf(v), Banqi.colorOf(v))
         val cy = box.centerY() - (text.descent() + text.ascent()) / 2f
-        // 双人同屏：黑子的字转 180°，朝向上方那位玩家。
+        // 各自朝本方：只转 awaySide 那一家的字。
         // 牌框和选中框是对称的，转不转一样，所以只包住字。
-        val spin = twoPlayer && !red
+        val spin = awaySide != 0 && Banqi.colorOf(v) == awaySide
         if (spin) {
             canvas.save()
             canvas.rotate(180f, box.centerX(), box.centerY())

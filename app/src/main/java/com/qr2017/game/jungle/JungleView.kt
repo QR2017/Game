@@ -40,14 +40,18 @@ class JungleView(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; selected = -1; invalidate() } }
 
     /**
-     * 双人同屏：把**蓝方**（屏幕上方那家）的棋子文字转 180°。
+     * 棋子文字各自朝本方：这个值指定**要转 180° 的那一家**（0 = 都不转）。
      *
-     * 两人隔桌下实物棋时，各家的字对自己都是正着的。共用一块屏时，
-     * 如果两边字都正立，坐对面的那位看到的是倒字，也分不清哪边是谁的子。
+     * 两人隔桌下实物棋时，各家的字对自己都是正着的 —— 也就是说，
+     * 屏幕对面那家的字本来就是倒的。人机档同样如此：AI 那半边倒过来，
+     * 才像真的坐在对面跟人下。
      *
-     * 和 [flip] 正交：联机后手视角下整盘已翻 180°，字必须正立。
+     * 用「哪一家」而不是「是不是双人档」表达，是因为同一个开关要覆盖
+     * 人机的 AI 半边、双人同屏的上家、以及玩家换边之后的红方。
+     *
+     * 联机各看自己的手机，两边都是正的，那边保持 0。
      */
-    var twoPlayer = false
+    var awaySide = 0
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /**
@@ -198,8 +202,9 @@ class JungleView(context: Context) : View(context) {
                 val cx = px(c) + cell / 2f
                 val cy = py(r) + cell / 2f
                 val red = v > 0
-                // 双人同屏：蓝方的字转 180°，朝向上方那位玩家
-                val spin = twoPlayer && !red
+                // 各自朝本方：只转 awaySide 那一家的字
+                val spin = awaySide != 0 &&
+                    (if (red) Jungle.RED else Jungle.BLUE) == awaySide
                 if (spin) {
                     canvas.save()
                     canvas.rotate(180f, cx, cy)

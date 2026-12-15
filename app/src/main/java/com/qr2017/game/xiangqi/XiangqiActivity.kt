@@ -236,14 +236,22 @@ class XiangqiActivity : ThemedActivity() {
      * 把「双人同屏」相关的开关一次性同步给规则层和棋盘。
      *
      * 三处必须一起改，漏一处就会出现「字倒了但规则还强制解将」这种半截状态：
-     * - [XiangqiView.twoPlayer]：对方棋子文字转 180°；
+     * - [XiangqiView.awaySide]：对面那一家的棋子文字转 180°；
      * - [XiangqiView.turnSide]：本方半场外沿的「该谁动」亮线；
      * - [Xiangqi.freeMove]：不强制解将，走坏了自己承担。
      *
-     * 单人档一律关掉：AI 必须走严格着法，也不会有人在对面看倒字。
+     * **字要倒、和双人档无关**：隔着棋盘看对手的子就是倒的，人机也一样。
+     * 只有亮线和「不强制解将」才是双人档专属 —— AI 必须走严格着法，
+     * 而单人档屏幕对面没人，画一条「该谁动」的线只是噪音。
      */
     private fun syncViewMode() {
-        view.twoPlayer = twoPlayer
+        // 单人档先把玩家换到屏幕下方：执黑（后手）时若不翻，自己的子在上半边、
+        // AI 的子在下半边，再把 AI 那些倒过来，就成了「对面坐在我一头」。
+        // 翻盘面的代码路径本来就在（联机后手一直用它），不是新逻辑。
+        // 双人同屏不翻：两人轮流看同一块屏，翻了对面那位反而看不清。
+        view.flip = !twoPlayer && !playerFirst
+        // 双人同屏时坐对面的是黑方（不翻盘，黑在上）；单人档是对手 AI 那一家
+        view.awaySide = if (twoPlayer) Xiangqi.BLACK else aiSide
         view.turnSide = if (twoPlayer) game.turn else 0
         game.freeMove = twoPlayer
     }

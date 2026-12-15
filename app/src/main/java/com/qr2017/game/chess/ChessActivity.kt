@@ -240,10 +240,16 @@ class ChessActivity : ThemedActivity() {
     /**
      * 双人同屏的两个开关：对方棋子文字转 180° + 「该谁动」的边缘亮线。
      *
-     * 单人档一律关掉 —— 屏幕对面没人，转了只会让人以为显示错了。
+     * **字要倒、和双人档无关**：隔着棋盘看对手的子就是倒的，人机也一样，
+     * 所以 `awaySide` 单人档填 AI 那一家。只有亮线是双人档专属 ——
+     * 单人档屏幕对面没人，画一条「该谁动」的线只是噪音。
      */
     private fun syncViewMode() {
-        view.twoPlayer = twoPlayer
+        // 单人档先把玩家换到屏幕下方：执黑（后手）时若不翻，自己的子在上半边、
+        // AI 的子在下半边，再把 AI 那些倒过来，就成了「对面坐在我一头」。
+        // 双人同屏不翻：两人轮流看同一块屏，翻了对面那位反而看不清。
+        view.flip = !twoPlayer && !playerFirst
+        view.awaySide = if (twoPlayer) Chess.BLACK else aiSide
         view.turnSide = if (twoPlayer) game.turn else 0
     }
 

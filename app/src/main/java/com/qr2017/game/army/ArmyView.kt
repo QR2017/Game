@@ -57,15 +57,17 @@ class ArmyView(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /**
-     * 双人同屏：把**蓝方**的棋子文字转 180°。
+     * 棋子文字各自朝本方：这个值指定**要转 180° 的那一家**（0 = 都不转）。
      *
-     * 军棋是隔着棋盘打的，实物上各家的字对自己是正着的。两人共用一块屏时，
-     * 如果两边字都正立，坐上方那位看到的是倒字，也一眼分不清哪边是谁的。
+     * 军棋是隔着棋盘打的，实物上各家的字对自己是正着的 —— 也就是说
+     * 对面（AI）那半边的字本来就是倒的。所以人机档也要转，否则两边都正立，
+     * 看着像把两张小棋盘拼在了一起。
      *
-     * 和 [flip] 正交：联机后手视角下整盘已翻 180°，字必须保持正立。
-     * 也要和 [revealAll] 分开判 —— 全明只是「看得见兵种」，不代表朝向。
+     * 要和 [revealAll] 分开判：全明只代表「看得见兵种」，不代表朝向。
+     *
+     * 联机各看自己的手机，两边都是正的，那边保持 0。
      */
-    var twoPlayer = false
+    var awaySide = 0
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /**
@@ -222,7 +224,7 @@ class ArmyView(context: Context) : View(context) {
 
         text.color = if (side == Army.RED) RED_INK else BLUE_INK
         if (known) {
-            val spin = twoPlayer && side == Army.BLUE
+            val spin = awaySide != 0 && side == awaySide
             if (spin) {
                 canvas.save()
                 canvas.rotate(180f, box.centerX(), box.centerY())

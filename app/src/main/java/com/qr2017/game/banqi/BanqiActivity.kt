@@ -239,9 +239,18 @@ class BanqiActivity : ThemedActivity() {
         maybeAiTurn()
     }
 
-    /** 双人同屏：黑子文字转 180° + 「该谁动」的边缘亮线。单人档一律关掉。 */
+    /**
+     * 把「谁坐在对面」这件事同步给棋盘。
+     *
+     * **字要倒、和双人档无关**：暗棋的红黑子混在一整张盘上，实物上
+     * 黑子朝黑方、红子朝红方，所以对面那家的字看着就是倒的。人机档同样。
+     *
+     * 暗棋不翻盘面（`flip` 保持 false）：4 行 8 列的宽盘、红黑又是打散摆的，
+     * 转 180° 只是把同一个散乱局面再转一遍，没有「自己的半场」可归位。
+     * 亮线仍然只在双人档画 —— 单人档屏幕对面没人，那只是噪音。
+     */
     private fun syncViewMode() {
-        view.twoPlayer = twoPlayer
+        view.awaySide = if (twoPlayer) Banqi.BLACK else aiSide
         view.turnSide = if (twoPlayer) game.turn else 0
     }
 

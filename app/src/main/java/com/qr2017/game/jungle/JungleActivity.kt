@@ -234,9 +234,23 @@ class JungleActivity : ThemedActivity() {
         maybeAiTurn()
     }
 
-    /** 双人同屏：对方棋子文字转 180° + 「该谁动」的边缘亮线。单人档一律关掉。 */
+    /**
+     * 把「谁坐在对面」这件事同步给棋盘。
+     *
+     * **字要倒、和双人档无关**：隔着棋盘看对手的子，本来就是倒的。
+     * 人机档也一样 —— AI 那半边的字正立反而像把两张小盘拼在一起。
+     *
+     * 判据只认阵营、不动盘面朝向：玩家的子无论在哪一半都正立（朝自己），
+     * 对面的子一律倒置（朝对面）。翻不翻盘面是另一回事，两者互不牵连。
+     *
+     * 亮线才是双人档专属：单人档屏幕对面没人，画一条「该谁动」只是噪音。
+     */
     private fun syncViewMode() {
-        view.twoPlayer = twoPlayer
+        // 单人档先把玩家换到屏幕下方：执蓝（后手）时若不翻，自己的兽穴在上半边、
+        // AI 的在下半边，再把 AI 那些字倒过来，就成了「对面坐在我一头」。
+        // 双人同屏不翻：两人轮流看同一块屏，翻了对面那位反而看不清。
+        view.flip = !twoPlayer && !playerFirst
+        view.awaySide = if (twoPlayer) Jungle.BLUE else aiSide
         view.turnSide = if (twoPlayer) game.turn else 0
     }
 
