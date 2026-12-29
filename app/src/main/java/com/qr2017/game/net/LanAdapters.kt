@@ -1,6 +1,8 @@
 package com.qr2017.game.net
 
+import com.qr2017.game.checkers.Checkers
 import com.qr2017.game.chess.Chess
+import com.qr2017.game.dots.Dots
 import com.qr2017.game.draughts.Draughts
 import com.qr2017.game.go.Go
 import com.qr2017.game.jungle.Jungle
@@ -264,6 +266,59 @@ class GoLanAdapter : LanGameAdapter {
     override fun reset() = game.reset()
 }
 
+// ---------- 点格棋 ----------
+
+class DotsLanAdapter : LanGameAdapter {
+    val game = Dots()
+    override val gameId = "dots"
+
+    /** `h{r},{c}` 横线 / `v{r},{c}` 竖线。 */
+    override fun play(token: String): Boolean {
+        val kind = token.firstOrNull() ?: return false
+        val p = token.drop(1).split(',')
+        if (p.size != 2) return false
+        val r = p[0].toIntOrNull() ?: return false
+        val c = p[1].toIntOrNull() ?: return false
+        return when (kind) {
+            'h' -> game.drawH(r, c) >= 0
+            'v' -> game.drawV(r, c) >= 0
+            else -> false
+        }
+    }
+
+    override fun replayAll(tokens: List<String>): Boolean {
+        val g = Dots()
+        for (t in tokens) {
+            val kind = t.firstOrNull() ?: return false
+            val p = t.drop(1).split(',')
+            if (p.size != 2) return false
+            val r = p[0].toIntOrNull() ?: return false
+            val c = p[1].toIntOrNull() ?: return false
+            val ok = when (kind) {
+                'h' -> g.drawH(r, c) >= 0
+                'v' -> g.drawV(r, c) >= 0
+                else -> return false
+            }
+            if (!ok) return false
+        }
+        return game.deserialize(g.serialize())
+    }
+
+    override fun isOver() = game.isOver
+    override fun isDraw() = game.isOver && game.winner == 0
+    override fun winnerSeat() = when (game.winner) {
+        Dots.P1 -> 0
+        Dots.P2 -> 1
+        else -> -1
+    }
+
+    /** 吃到格不换手 —— 同一个人连着画，只能问 turn。 */
+    override fun isMyTurn(seat: Int) =
+        !game.isOver && game.turn == (if (seat == 0) Dots.P1 else Dots.P2)
+
+    override fun reset() = game.reset()
+}
+
 // ---------- 播棋 ----------
 
 class MancalaLanAdapter : LanGameAdapter {
@@ -300,3 +355,46 @@ class MancalaLanAdapter : LanGameAdapter {
     override fun reset() = game.reset()
 }
 
+// ---------- 中国跳棋 ----------
+
+class CheckersLanAdapter : LanGameAdapter {
+    val game = Checkers()
+    override val gameId = "checkers"
+
+    override fun play(token: String): Boolean {
+        val (f, t) = two(token) ?: return false
+        return game.move(f, t)
+    }
+
+    override fun replayAll(tokens: List<String>): Boolean {
+        val g = Checkers()
+        for (t in tokens) {
+            val (f, to) = two(t) ?: return false
+            if (!g.move(f, to)) return false
+        }
+        return game.deserialize(g.serialize())
+    }
+
+    override fun isOver() = game.isOver
+    override fun isDraw() = false
+    override fun winnerSeat() = when (game.winner) {
+        Checkers.P1 -> 0
+        Checkers.P2 -> 1
+        else -> -1
+    }
+
+    override fun isMyTurn(seat: Int) =
+        !game.isOver && game.turn == (if (seat == 0) Checkers.P1 else Checkers.P2)
+
+    override fun reset() = game.reset()
+
+    private fun two(token: String): Pair<Int, Int>? {
+        val p = token.split(',')
+        if (p.size != 2) return null
+        val f = p[0].toIntOrNull() ?: return null
+        val t = p[1].toIntOrNull() ?: return null
+        if (f !in 0 until Checkers.HOLES) return null
+        if (t !in 0 until Checkers.HOLES) return null
+        return f to t
+    }
+}

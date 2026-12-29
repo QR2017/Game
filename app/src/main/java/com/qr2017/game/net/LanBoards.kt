@@ -2,9 +2,14 @@ package com.qr2017.game.net
 
 import android.content.Context
 import android.view.View
+import com.qr2017.game.army.Army
+import com.qr2017.game.army.ArmyLanAdapter
+import com.qr2017.game.army.ArmyView
 import com.qr2017.game.banqi.Banqi
 import com.qr2017.game.banqi.BanqiLanAdapter
 import com.qr2017.game.banqi.BanqiView
+import com.qr2017.game.checkers.Checkers
+import com.qr2017.game.checkers.CheckersView
 import com.qr2017.game.chess.Chess
 import com.qr2017.game.chess.ChessView
 import com.qr2017.game.connect4.Connect4
@@ -13,6 +18,7 @@ import com.qr2017.game.connect4.Connect4View
 import com.qr2017.game.connect6.Connect6
 import com.qr2017.game.connect6.Connect6LanAdapter
 import com.qr2017.game.connect6.Connect6View
+import com.qr2017.game.dots.DotsView
 import com.qr2017.game.draughts.Draughts
 import com.qr2017.game.draughts.DraughtsView
 import com.qr2017.game.go.GoView
@@ -84,9 +90,9 @@ interface LanBoard {
     /**
      * 这个棋盘需要的一条**额外操作栏**（没有就返回 null）。
      *
-     * 目前没有棋盘用到（陆战棋下线后暂时空着），但接口留着：
-     * 房间页不认识任何具体棋类（它同时伺候 12 个游戏），
-     * 将来哪个棋盘需要一排额外控件，自己建出来、自己刷新即可。
+     * 目前只有陆战棋用得上：联机开局要先各自布阵，需要「还剩哪些兵种 + 提交布阵」
+     * 这一排控件。房间页不认识军棋，也不该认识（它同时伺候 15 个游戏），
+     * 所以让棋盘自己把这条栏建出来、自己刷新。
      */
     fun extraBar(
         ctx: Context,
@@ -442,6 +448,32 @@ object GoBoard : LanBoard {
     override fun passToken(): String = "pass"
 }
 
+// ---------------------------------------------------------------- 点格棋
+
+object DotsBoard : LanBoard {
+    override val gameId = "dots"
+    override val displayName = "点格棋"
+
+    override fun newAdapter() = DotsLanAdapter()
+
+    override fun createView(ctx: Context) = DotsView(ctx)
+
+    override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
+        val v = view as DotsView
+        v.game = (adapter as DotsLanAdapter).game
+        v.interactive = true
+        v.onDrawH = { r, c -> submit("h$r,$c") }
+        v.onDrawV = { r, c -> submit("v$r,$c") }
+    }
+
+    override fun markLast(view: View, adapter: LanGameAdapter, token: String) {
+        // 点格棋没有「最近一手高亮」—— 线本身就是记录
+        view.invalidate()
+    }
+
+    override fun clearLast(view: View) = view.invalidate()
+}
+
 // ---------------------------------------------------------------- 播棋
 
 object MancalaBoard : LanBoard {
@@ -468,6 +500,36 @@ object MancalaBoard : LanBoard {
     }
 
     override fun clearLast(view: View) = view.invalidate()
+}
+
+// ---------------------------------------------------------------- 中国跳棋
+
+object CheckersBoard : LanBoard {
+    override val gameId = "checkers"
+    override val displayName = "中国跳棋"
+
+    override val flippable = true
+
+    override fun newAdapter() = CheckersLanAdapter()
+
+    override fun createView(ctx: Context) = CheckersView(ctx)
+
+    override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
+        val v = view as CheckersView
+        val g = (adapter as CheckersLanAdapter).game
+        v.game = g
+        v.flip = seat == 1
+        v.interactive = true
+        v.onMove = { from, to -> submit("$from,$to") }
+        // 选中逻辑 View 内部已经做完了（只允许选自己的子、只允许走合法落点）
+    }
+
+    override fun markLast(view: View, adapter: LanGameAdapter, token: String) {
+        (view as CheckersView).clearSelection()
+        view.invalidate()
+    }
+
+    override fun clearLast(view: View) = (view as CheckersView).clearSelection()
 }
 
 // ---------------------------------------------------------------- 目录
@@ -499,6 +561,145 @@ object Connect6Board : LanBoard {
     }
 
     override fun clearLast(view: View) = (view as Connect6View).clearLast()
+}
+
+// ---------------------------------------------------------------- 陆战棋
+
+/**
+ * 陆战棋的联机棋盘。
+ *
+ * ## 这里是「主机当裁判」，和其余 16 种不一样
+ *
+ * 其余棋盘都是「两边各自重放同一串 token，得到完全相同的局面」。
+ * 军棋不能这样：局面里含对方的暗子，全量重放等于双方布阵都摊开了。
+ *
+ * 目前的做法是**折中**：两边各自摆阵（布阵 token 见 `ArmyLanAdapter`），
+ * 局面本身仍是确定的、可重放；客户端那份 `Army` 里对方的子
+ * 在**界面上**画成暗子（`ArmyView` 按 `mySide` + `revealed` 判），
+ * 所以玩家看不见 —— 数据在内存里但不上屏。
+ *
+ * **真正的裁判模式（数据也不下发）留给 0.3.x**：那需要协议加
+ * `EXILE`/`VIEW` 消息按座位下发可见局面，是协议级改动。
+ * 现在这版能正常对弈，只是理论上可被改装客户端窥屏 ——
+ * 和朋友在同一个 Wi-Fi 里玩，这个风险可以接受，先把它做出来。
+ */
+object ArmyBoard : LanBoard {
+    /**
+     * 当前挂在屏幕上的布阵条。
+     *
+     * 棋盘上的点击（摆子 / 收子）发生在 [ArmyView] 内部，而「还剩几颗」显示在
+     * 布阵条上 —— 两者之间需要一个引用。放在 object 里是因为 `bind` 和
+     * `extraBar` 是两个分开的回调，房间里只有一块 ArmyView。
+     */
+    private var pendingBar: com.qr2017.game.army.ArmySetupBar? = null
+
+    override val gameId = "army"
+    override val displayName = "陆战棋"
+
+    /** 有朝向：12 行棋盘，后手必须倒过来。 */
+    override val flippable = true
+
+    override fun newAdapter() = ArmyLanAdapter()
+
+    override fun createView(ctx: Context) = ArmyView(ctx)
+
+    override fun bind(view: View, adapter: LanGameAdapter, seat: Int, submit: (String) -> Unit) {
+        val v = view as ArmyView
+        val a = adapter as ArmyLanAdapter
+        val g = a.game
+        v.game = g
+        v.mySide = if (seat == 0) Army.RED else Army.BLUE
+        v.flip = seat == 1
+        v.revealAll = false
+        v.interactive = true
+        // 摆子/收子之后抽屉要立刻跟着变（见 ArmyView.onSetupChanged 的注释）
+        v.onSetupChanged = { pendingBar?.refresh() }
+        v.onTap = { idx ->
+            // 布阵阶段：点格子是「摆子 / 收回」，点对面半场一律无效。
+            //
+            // 这个分支必须放在最前面 —— 布阵时 `g.turn` 还是 RED 没动过，
+            // 沿用下面的走子逻辑会把玩家的摆子点击当成「选了一颗不能走的子」。
+            if (g.inSetup) {
+                onSetupTap(a, v, idx)
+            } else {
+                val piece = g.at(idx)
+                val sel = v.selected
+                if (piece != 0 && Army.sideOf(piece) == g.turn) {
+                    if (sel == idx) v.select(-1) else v.select(idx)
+                } else if (sel >= 0) {
+                    v.select(-1)
+                    submit("$sel,$idx")
+                }
+            }
+        }
+    }
+
+    /**
+     * 布阵点击。
+     *
+     * 和单人档（`ArmyActivity.onSetupTap`）保持同一套手感：
+     * 点自己的子收回、点空格摆下手上选中的兵种。
+     *
+     * ## 这里允许改本地局面，走子阶段却不行
+     *
+     * 走子走的是 `submit(token)`、等主机回声 —— 因为一步棋的结果（吃子、翻明）
+     * 由双方共有的局面决定，本地先落再被拒就会闪一下缩回去。
+     *
+     * 布阵不一样：它是**本方半场的一次性提交**，提交之前主机那边这块地是空的，
+     * 玩家在本地怎么试都不会跟对方分叉。所以本地直接摆，玩家才看得见自己在摆什么；
+     * 「提交」那一刻才整包发出去（`s` + 阵营 + 30 字符），主机校验后叫两边重放。
+     */
+    private fun onSetupTap(a: ArmyLanAdapter, v: ArmyView, idx: Int) {
+        if (a.hasSetup(v.mySide)) return
+        val g = a.game
+        val cur = g.at(idx)
+        if (cur != 0 && Army.sideOf(cur) == v.mySide) {
+            if (g.unplace(v.mySide, idx)) {
+                v.select(-1)
+                v.invalidate()
+                v.onSetupChanged?.invoke()
+            }
+            return
+        }
+        val t = a.pickedType
+        if (t == 0) return
+        if (g.place(v.mySide, idx, t)) {
+            if (g.pendingFor(v.mySide).count { it == t } == 0) a.pickedType = 0
+            v.invalidate()
+            v.onSetupChanged?.invoke()
+        }
+    }
+
+    override fun extraBar(
+        ctx: Context,
+        view: View,
+        adapter: LanGameAdapter,
+        seat: Int,
+        submit: (String) -> Unit
+    ): LanExtras? {
+        val a = adapter as? ArmyLanAdapter ?: return null
+        val bar = com.qr2017.game.army.ArmySetupBar(ctx)
+        bar.bind(a, if (seat == 0) Army.RED else Army.BLUE) { token -> submit(token) }
+        // 让棋盘上的点击能立刻刷新这条抽屉
+        pendingBar = bar
+        return bar
+    }
+
+    override fun markLast(view: View, adapter: LanGameAdapter, token: String) {
+        val p = token.split(',')
+        if (p.size != 2) return
+        val f = p[0].toIntOrNull() ?: return
+        val t = p[1].toIntOrNull() ?: return
+        val v = view as ArmyView
+        v.select(-1)
+        v.markLast(f, t)
+    }
+
+    override fun clearLast(view: View) {
+        val v = view as ArmyView
+        v.select(-1)
+        v.clearLast()
+    }
 }
 
 object BanqiBoard : LanBoard {
@@ -608,8 +809,11 @@ object TicTacToeBoard : LanBoard {
         XiangqiBoard,
         ChessBoard,
         GoBoard,
+        DotsBoard,
         MancalaBoard,
+        CheckersBoard,
         Connect6Board,
+        ArmyBoard,
         BanqiBoard,
         TicTacToeBoard
     )

@@ -39,6 +39,12 @@ class LanAdaptersTest {
         // 中心点是空的、翻不到子，属于非法落子
         assertFalse(a.play("0,0"))
     }
+    /**
+     * 这条是关键回归：轮次必须跟着规则层的 `turn` 走。
+     *
+     * 直接把 turn 设成后手，着法数还是 0（偶数）。按 `tokens.size % 2` 判断的话
+     * 会认为「该先手走」，从而拒绝后手的合法着法。
+     */
     @Test
     fun `黑白棋轮次看 turn 不看着法奇偶`() {
         val a = OthelloLanAdapter()
@@ -107,6 +113,10 @@ class LanAdaptersTest {
         assertFalse(a.isMyTurn(0))
         assertTrue(a.isMyTurn(1))
     }
+    /**
+     * 所有游戏的 token 都不能含空格 —— 文本协议按空格切字段，
+     * 一个空格就会让 `MOVE` 解析成两半。这条约束没有编译期保证，只能靠测试兜。
+     */
     // ---------- 通用约束 ----------
     @Test
     fun `各游戏 token 都不含空格`() {

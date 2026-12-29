@@ -30,6 +30,7 @@ object Games {
     const val ID_DRAUGHTS = "draughts"
     const val ID_XIANGQI = "xiangqi"
     const val ID_CHESS = "chess"
+    const val ID_ARMY = "army"
     const val ID_BANQI = "banqi"
     const val ID_CONNECT6 = "connect6"
     const val ID_TICTACTOE = "tictactoe"
@@ -46,7 +47,9 @@ object Games {
     const val ID_SKYSCRAPER = "skyscraper"
     const val ID_FUTOSHIKI = "futoshiki"
     const val ID_KAKURO = "kakuro"
+    const val ID_DOTS = "dots"
     const val ID_GO = "go"
+    const val ID_CHECKERS = "checkers"
     const val ID_PIPES = "pipes"
 
     /**
@@ -189,7 +192,14 @@ object Games {
         Board("19", "19 路")
     )
 
-/** 关灯三档盘面，顺序必须和 LightsOutActivity.levels 一致。 */
+    /** 点格棋三档盘面，顺序必须和 DotsActivity.sizes 一致（双人用最后一档的尺寸，不占榜）。 */
+    val DOTS_BOARDS: List<Board> = listOf(
+        Board("3", "3×3"),
+        Board("4", "4×4"),
+        Board("5", "5×5")
+    )
+
+    /** 关灯三档盘面，顺序必须和 LightsOutActivity.levels 一致。 */
     val LIGHTS_BOARDS: List<Board> = listOf(
         Board("0", "3×3"),
         Board("1", "4×4"),
@@ -453,6 +463,13 @@ object Games {
             host.startActivity(Intent(host, com.qr2017.game.chess.ChessActivity::class.java))
         },
         Info(
+            ID_ARMY, "陆战棋", "布阵藏子，夺旗即胜", "🎖️", "步", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.army.ArmyActivity::class.java))
+        },
+        Info(
             ID_BANQI, "暗棋", "象棋扣着下，翻一张走一步", "🀄", "步", true, true,
             cat = Cat.BOARD,
             boards = AI_BOARDS
@@ -562,11 +579,25 @@ object Games {
             host.startActivity(Intent(host, com.qr2017.game.kakuro.KakuroActivity::class.java))
         },
         Info(
+            ID_DOTS, "点格棋", "画线围格，围满一格就归你", "🔲", "线", true, true,
+            cat = Cat.BOARD,
+            boards = DOTS_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.dots.DotsActivity::class.java))
+        },
+        Info(
             ID_GO, "迷你围棋", "9 / 13 / 19 路，提子围地", "⚫", "提", false, true,
             cat = Cat.BOARD,
             boards = GO_BOARDS
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.go.GoActivity::class.java))
+        },
+        Info(
+            ID_CHECKERS, "中国跳棋", "走一步或连跳，抢占对面三角", "✦", "步", true, true,
+            cat = Cat.BOARD,
+            boards = AI_BOARDS
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.checkers.CheckersActivity::class.java))
         },
         Info(
             ID_PIPES, "接水管", "转动管道全部接通，关卡无限", "🚰", "关", false, true,
@@ -575,7 +606,7 @@ object Games {
             host.startActivity(Intent(host, com.qr2017.game.pipes.PipesActivity::class.java))
         },
         Info(
-            ID_LAN, "局域网对战", "同一个 Wi-Fi 里两人对弈 · 12 种棋", "📶", "", false, true,
+            ID_LAN, "局域网对战", "同一个 Wi-Fi 里两人对弈 · 15 种棋", "📶", "", false, true,
             cat = Cat.BOARD
         ) { host ->
             // 0.2.18 起只有一个房间页：房间里的棋盘是可替换的，

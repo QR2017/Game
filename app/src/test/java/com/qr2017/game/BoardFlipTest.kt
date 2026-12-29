@@ -18,7 +18,6 @@ import org.junit.Test
  * 只会让后手的棋盘错一格，那是最容易漏过去的一类 bug。
  */
 class BoardFlipTest {
-
     @Test
     fun `不翻转时原样返回`() {
         for (i in 0..10) {
@@ -27,7 +26,6 @@ class BoardFlipTest {
             assertEquals(i, BoardFlip.x2(i, 10, false))
         }
     }
-
     @Test
     fun `翻转两次回到原处`() {
         // 对合性：绘制和触摸用的是同一个函数，正因为对合才敢两处复用同一个实现。
@@ -44,7 +42,6 @@ class BoardFlipTest {
             }
         }
     }
-
     @Test
     fun `翻转后首尾互换，不能差一`() {
         assertEquals(8, BoardFlip.row(0, 9, true))
@@ -54,7 +51,6 @@ class BoardFlipTest {
         // 奇数长度时，正中间那一格翻转后还是自己
         assertEquals(4, BoardFlip.row(4, 9, true))
     }
-
     @Test
     fun `跳棋 x2 按双倍跨度镜像`() {
         // 星形真实跨度 SPAN_X = 12，x2 ∈ 0..24。传真实跨度会把整盘压成一半。
@@ -62,34 +58,45 @@ class BoardFlipTest {
         assertEquals(0, BoardFlip.x2(24, 24, true))
         assertEquals(12, BoardFlip.x2(12, 24, true))
     }
-
     @Test
     fun `只有有方向的棋盘才翻转`() {
         val flippable = LanBoards.all.filter { it.flippable }.map { it.gameId }.toSet()
         assertEquals(
-            setOf("xiangqi", "chess", "draughts", "jungle", "mancala"),
+            setOf(
+                "xiangqi", "chess", "draughts", "jungle", "mancala", "checkers", "army"
+            ),
             flippable
         )
     }
-
     @Test
     fun `对称与重力棋盘不翻转`() {
-        // 四子棋有重力、倒过来规则就不成立；五子/黑白/围棋完全对称。
+        // 四子棋有重力、倒过来规则就不成立；五子/黑白/围棋/点格/井字/六子完全对称。
         val symmetric = LanBoards.all.filter { !it.flippable }.map { it.gameId }.toSet()
         assertTrue("gomoku" in symmetric)
         assertTrue("connect4" in symmetric)
         assertTrue("othello" in symmetric)
         assertTrue("go" in symmetric)
+        assertTrue("dots" in symmetric)
         // 暗棋 32 颗全随机扣满，没有"我的半场"，翻了只是把习惯方向拧过来
         assertTrue("banqi" in symmetric)
     }
-
     @Test
     fun `联机目录覆盖全部已知的翻转判断`() {
         // 防止以后加新棋盘时忘了决定它要不要翻转（默认 false 会悄悄按对称处理）。
-        assertEquals(12, LanBoards.all.size)
+        // 0.2.59：22 → 15（下线 7 种棋，保留中国跳棋 / 点格棋 / 陆战棋）。
+        assertEquals(15, LanBoards.all.size)
     }
-
+    /**
+     * 有朝向的才翻转，完全对称的不翻。
+     *
+     * - **陆战棋**：12 行棋盘、红蓝各有底线，后手必须倒过来才看得懂；
+     * - **六子棋**：19×19 完全对称，翻了纯属多此一举。
+     */
+    @Test
+    fun `陆战棋翻转六子棋不翻`() {
+        assertTrue("army 应翻转", LanBoards.byId("army")!!.flippable)
+        assertTrue("connect6 不该翻转", !LanBoards.byId("connect6")!!.flippable)
+    }
     /** 井字棋 3×3 完全对称，翻了只是让人找不到方向。 */
     @Test
     fun `井字棋不翻转`() {

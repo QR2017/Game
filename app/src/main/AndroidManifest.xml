@@ -153,6 +153,11 @@
             android:label="@string/game_chess"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
+        <activity
+            android:name=".army.ArmyActivity"
+            android:exported="false"
+            android:label="@string/game_army"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
             android:name=".banqi.BanqiActivity"
@@ -260,6 +265,11 @@
             android:label="@string/game_kakuro" />
 
 
+        <activity
+            android:name=".dots.DotsActivity"
+            android:exported="false"
+            android:label="@string/game_dots"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
             android:name=".go.GoActivity"
@@ -274,6 +284,11 @@
             android:label="@string/game_pipes"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
+        <activity
+            android:name=".checkers.CheckersActivity"
+            android:exported="false"
+            android:label="@string/game_checkers"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
 
 
 
