@@ -21,7 +21,6 @@ import org.junit.Test
  */
 class LanAdaptersTest {
     // ---------- 黑白棋 ----------
-
     @Test
     fun `黑白棋 token 走通并双方一致`() {
         val a = OthelloLanAdapter()
@@ -31,7 +30,6 @@ class LanAdaptersTest {
         assertTrue("合法点应能落子", a.play("$r,$c"))
         assertEquals("落完该换手", Othello.WHITE, a.game.turn)
     }
-
     @Test
     fun `黑白棋拒绝坏 token`() {
         val a = OthelloLanAdapter()
@@ -41,13 +39,6 @@ class LanAdaptersTest {
         // 中心点是空的、翻不到子，属于非法落子
         assertFalse(a.play("0,0"))
     }
-
-    /**
-     * 这条是关键回归：轮次必须跟着规则层的 `turn` 走。
-     *
-     * 直接把 turn 设成后手，着法数还是 0（偶数）。按 `tokens.size % 2` 判断的话
-     * 会认为「该先手走」，从而拒绝后手的合法着法。
-     */
     @Test
     fun `黑白棋轮次看 turn 不看着法奇偶`() {
         val a = OthelloLanAdapter()
@@ -60,7 +51,6 @@ class LanAdaptersTest {
         assertFalse("着法数是 0，但该白走了", a.isMyTurn(0))
         assertTrue("轮到后手", a.isMyTurn(1))
     }
-
     @Test
     fun `黑白棋终局时谁都不该走`() {
         val a = OthelloLanAdapter()
@@ -69,7 +59,6 @@ class LanAdaptersTest {
         assertFalse(a.isMyTurn(1))
         assertTrue(a.isOver())
     }
-
     @Test
     fun `黑白棋重放两个实例结果一致`() {
         val src = OthelloLanAdapter()
@@ -87,9 +76,7 @@ class LanAdaptersTest {
         assertTrue(dst.replayAll(tokens))
         assertEquals("重放后局面必须逐字节一致", src.game.serialize(), dst.game.serialize())
     }
-
     // ---------- 四子棋 ----------
-
     @Test
     fun `四子棋 token 就是列号`() {
         val a = Connect4LanAdapter()
@@ -98,7 +85,6 @@ class LanAdaptersTest {
         assertFalse("列号越界要拒绝", a.play("9"))
         assertFalse("不是数字要拒绝", a.play("x"))
     }
-
     @Test
     fun `四子棋重放一致`() {
         val src = Connect4LanAdapter()
@@ -111,12 +97,7 @@ class LanAdaptersTest {
         assertTrue(dst.isOver())
         assertEquals("先手胜", 0, dst.winnerSeat())
     }
-
-    @Test
-    @Test
-    @Test
     // ---------- 五子棋（回归，确认重构没弄坏） ----------
-
     @Test
     fun `五子棋适配器仍按 turn 判轮次`() {
         val a = GomokuLanAdapter()
@@ -126,13 +107,7 @@ class LanAdaptersTest {
         assertFalse(a.isMyTurn(0))
         assertTrue(a.isMyTurn(1))
     }
-
     // ---------- 通用约束 ----------
-
-    /**
-     * 所有游戏的 token 都不能含空格 —— 文本协议按空格切字段，
-     * 一个空格就会让 `MOVE` 解析成两半。这条约束没有编译期保证，只能靠测试兜。
-     */
     @Test
     fun `各游戏 token 都不含空格`() {
         val list = listOf(
@@ -145,7 +120,6 @@ class LanAdaptersTest {
             assertFalse("${a.gameId} 的 token 含换行", t.contains('\n'))
         }
     }
-
     /** gameId 必须和广播里报的一致，否则对面搜到的房间点进去会被 BYE。 */
     @Test
     fun `gameId 与房间名映射一致`() {

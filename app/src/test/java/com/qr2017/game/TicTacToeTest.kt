@@ -18,7 +18,6 @@ import org.junit.Test
  */
 class TicTacToeTest {
     // ---------------------------------------------------------------- 井字棋
-
     @Test
     fun `井字棋横竖斜都算赢`() {
         for (line in TicTacToe.LINES) {
@@ -34,13 +33,6 @@ class TicTacToeTest {
             assertEquals("赢的那三格要标出来", line.toList(), g.winCells!!.toList())
         }
     }
-
-    /**
-     * 60 手兜底判和。
-     *
-     * ⚠ 这条棋谱是**机器搜出来的**（双方都避开直接连三），不能用脑子编 ——
-     * 手写序列几乎必然在中途就成线，测试会变成「永远等不到判和」。
-     */
     @Test
     fun `井字棋六十手内没连成是和棋`() {
         val g = TicTacToe()
@@ -61,13 +53,6 @@ class TicTacToeTest {
         assertEquals("X 三子", 3, g.countOf(TicTacToe.X))
         assertEquals("O 三子", 3, g.countOf(TicTacToe.O))
     }
-
-    /**
-     * 每方最多 3 颗子：落第 4 颗时，自己**最早**那颗必须消失。
-     *
-     * 这条是本次改规则的核心 —— 旧版九格下满必和、永远赢不了，
-     * 就是因为它不允许「子离场」。
-     */
     @Test
     fun `井字棋第四子会挤掉自己最早那颗`() {
         val g = TicTacToe()
@@ -88,18 +73,6 @@ class TicTacToeTest {
         assertEquals("1 和 5 都还在", TicTacToe.X, g.board[5])
         assertEquals("这手没连成", 0, g.winner)
     }
-
-    /**
-     * 顺序硬规则：**先挤掉最早的子，再判胜**。
-     *
-     * 构造让两种顺序给出不同答案：
-     * X 盘上是 0、1、5（队列 [0,1,5]），再落 2 ——
-     *   · 先挤后判：0 离场，剩 1、2、5，没连成；
-     *   · 先判后挤：会看到 0、1、2 连成一条，误判 X 赢。
-     *
-     * 实测这条顺序差着 4 手杀距（先判后挤是先手 9 手杀，先挤后判是 13 手），
-     * 写反了不会崩，只会让先手更强 —— 所以必须显式钉住。
-     */
     @Test
     fun `井字棋先挤后判-被挤的子不参与判胜`() {
         val g = TicTacToe()
@@ -116,7 +89,6 @@ class TicTacToeTest {
         assertFalse("也不该终局", g.isOver)
         assertNull("没有赢线", g.winCells)
     }
-
     @Test
     fun `井字棋落子后不能改`() {
         val g = TicTacToe()
@@ -124,18 +96,6 @@ class TicTacToeTest {
         assertFalse("占位格要拒绝", g.place(1, 1))
         assertFalse("越界要拒绝", g.place(3, 0))
     }
-
-    /**
-     * 困难档**算得完**：当它执先手时，随机玩家一局都赢不了。
-     *
-     * 为什么把「不输」改成「执先手必胜」：
-     * 这套规则下**先手必胜**（杀距 13 手，两个独立算法互验过）。
-     * 所以「AI 执后手也不输」在数学上做不到 —— 玩家走对了就该赢。
-     * 能站得住脚的断言是：AI 执先（X）时对随机对手**全胜**。
-     *
-     * 这个测试同时兜住三件事：①求解表建得出来；②查表选点合法；
-     * ③AI 真能抓住随机玩家的每一个错。
-     */
     @Test
     fun `井字棋困难档执先手必胜`() {
         assertTrue("求解表应能建起来", com.qr2017.game.tictactoe.TicTacToeTable.ready())
@@ -162,14 +122,6 @@ class TicTacToeTest {
             assertEquals("AI 执先手应赢下每一局（第 $round 局）", TicTacToe.X, g.winner)
         }
     }
-
-    /**
-     * 存档往返。
-     *
-     * ⚠ 这里专门覆盖**已经有赢家**的局面：`winCells` 不是存档字段，
-     * 而是读档时按盘面重新推出来的。推错了不会崩，只会让高亮线消失，
-     * 所以必须显式断言它。
-     */
     @Test
     fun `井字棋存档往返一致`() {
         val g = TicTacToe()
@@ -186,7 +138,6 @@ class TicTacToeTest {
         assertEquals(g.serialize(), back.serialize())
         assertEquals("赢线要一起恢复", line!!.toList(), back.winCells!!.toList())
     }
-
     /** 没赢家的局面也要能往返（winCells 应为 null，不能崩）。 */
     @Test
     fun `井字棋存档往返-未分胜负`() {
@@ -197,7 +148,6 @@ class TicTacToeTest {
         assertEquals(g.serialize(), back.serialize())
         assertEquals("还没赢家", null, back.winCells)
     }
-
     @Test
     fun `井字棋读档拒绝不合法局面`() {
         val g = TicTacToe()
@@ -218,69 +168,6 @@ class TicTacToeTest {
         ok.place(0, 0); ok.place(1, 1)
         assertTrue("合法的要能读", TicTacToe().deserialize(ok.serialize()))
     }
-
-    /**
-     * 六角棋的六个邻居必须真的对称。
-     *
-     * 判据：`(r,c)` 的邻居里包含 `(x,y)` ⟺ `(x,y)` 的邻居里包含 `(r,c)`。
-     * 少一个方向不会崩溃，只会让某条斜线"看着连着却不通"。
-     */
-    @Test
-    /** 先手从上边一路通到下边就该赢。 */
-    @Test
-    /** 先手只连了一半，不能算赢。 */
-    @Test
-    @Test
-    @Test
-    /** 一行直走：射箭后箭成为永久障碍。 */
-    @Test
-    /**
-     * 失败的一手不能留副作用。
-     *
-     * 走子合法、射箭落在自己的子上 —— 必须整手回退。
-     */
-    @Test
-    /**
-     * 亚马逊不能穿过子。
-     *
-     * 从 (3,0) 往左下方 (0,3) 是一条对角线，路上经过 (2,1)、(1,2) ——
-     * 先把 (1,2) 用箭堵上，这条线就走不通了；同一条线上更远的 (0,3)
-     * 也必须判定不可达（不能"跳过"障碍落到后面）。
-     */
-    @Test
-    /** 被困死的一方判负。构造一个只剩一条路的 B，然后把它堵上。 */
-    @Test
-    @Test
-    /**
-     * 旋转的四条边必须闭合：同一象限顺时针转四次回到原样。
-     *
-     * 这条能同时抓住"方向写反"和"下标算错"两类错 ——
-     * 写反的话转四次会得到镜像，不是原样。
-     */
-    @Test
-    /** 顺时针一次 = 逆时针三次。 */
-    @Test
-    /** 四个象限互不重叠 —— 转一个不能动到别的。 */
-    @Test
-    /**
-     * 一回合不能只放子不转身：`play` 完成之后必须已经转过了。
-     *
-     * 用一颗孤子做示踪：放在 (0,0) 再转左上顺时针，
-     * 那颗子应该出现在 (0,2) 而不是原地。
-     */
-    @Test
-    @Test
-    @Test
-    @Test
-    // ---------------------------------------------------------------- 通用
-
-    /**
-     * 四款新游戏的 AI 都必须能在开局走出一手，且那一手是合法的。
-     *
-     * 「AI 返回了一个非法着法」在界面上表现为"想了半天什么也没发生"，
-     * 而这种错不会抛异常，只会静默卡住 —— 所以每个游戏都验一遍。
-     */
-    @Test
     /** 终局之后 AI 不能再出招（否则界面会卡在"AI 思考中"永远出不来）。 */
     @Test
     fun `终局后 AI 返回空`() {

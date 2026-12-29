@@ -18,7 +18,6 @@ import org.junit.Test
  * 实例化不了（`Canvas`/`Paint` 都要 Android 运行时），碰了就是白费。
  */
 class Connect6Test {
-
     @Test
     fun `六子棋黑先只落一子`() {
         val g = Connect6()
@@ -28,12 +27,6 @@ class Connect6Test {
         assertEquals("落完该换白", Connect6.WHITE, g.turn)
         assertEquals("之后每回合两颗", 2, g.stonesLeft)
     }
-
-    /**
-     * 一回合两颗不换手 —— 联机时最容易判错的地方。
-     *
-     * 如果哪一层偷懒数着法奇偶，这一步之后就会认为「该对方了」。
-     */
     @Test
     fun `六子棋一回合两颗不换手`() {
         val g = Connect6()
@@ -47,7 +40,6 @@ class Connect6Test {
         assertEquals("白落满两颗换黑", Connect6.BLACK, g.turn)
         assertEquals(2, g.stonesLeft)
     }
-
     @Test
     fun `六子棋连成六子判胜`() {
         val g = Connect6()
@@ -57,7 +49,6 @@ class Connect6Test {
         assertTrue(g.isOver)
         assertEquals("终局后配额清零", 0, g.stonesLeft)
     }
-
     /** 五子棋里五连就赢，这里五连**不算** —— 差一个就是差一个。 */
     @Test
     fun `六子棋五连不算赢`() {
@@ -67,7 +58,6 @@ class Connect6Test {
         assertEquals("五连不该判胜", 0, g.winner)
         assertFalse(g.isOver)
     }
-
     /** 四个方向都要能判胜，不能只测横的。 */
     @Test
     fun `六子棋斜向连六也判胜`() {
@@ -86,7 +76,6 @@ class Connect6Test {
         assertTrue("白应能斜向补到六连", g.place(8, 8))
         assertEquals(Connect6.WHITE, g.winner)
     }
-
     @Test
     fun `六子棋占位和越界都拒绝`() {
         val g = Connect6()
@@ -95,7 +84,6 @@ class Connect6Test {
         assertFalse("负数越界", g.place(-1, 0))
         assertFalse("上界越界", g.place(0, g.size))
     }
-
     @Test
     fun `六子棋存档往返`() {
         val g = Connect6()
@@ -108,7 +96,6 @@ class Connect6Test {
         assertEquals(g.placed, h.placed)
         for (i in g.board.indices) assertEquals("格 $i", g.board[i], h.board[i])
     }
-
     @Test
     fun `六子棋存档拒绝坏数据`() {
         val g = Connect6()
@@ -118,13 +105,6 @@ class Connect6Test {
         // 声明白 2 颗，实际一颗都没有 —— 计数对不上必须拒绝
         assertFalse("子数对不上", g.deserialize("19|1|2|0|0|1|2|" + "0".repeat(360) + "1"))
     }
-
-    /**
-     * 对手已经五连（差一颗成六）时必须堵。
-     *
-     * 这里顺手把黑子摆得**不连片**，否则黑自己也有五连、
-     * AI 会去连自己的 —— 那是对的，但会让这条用例测不到「堵」。
-     */
     @Test
     fun `六子棋 AI 会堵对手的六连`() {
         val g = Connect6()
@@ -146,7 +126,6 @@ class Connect6Test {
         val m = g.aiMove(2, Connect6.BLACK)
         assertTrue("AI 该堵在 (5,0) 或 (5,6)，实际 $m", m == 5 * 19 + 0 || m == 5 * 19 + 6)
     }
-
     @Test
     fun `六子棋 AI 会直接连六取胜`() {
         val g = Connect6()
@@ -166,55 +145,4 @@ class Connect6Test {
         val m = g.aiMove(0, Connect6.BLACK)
         assertEquals("能连六就一定要连", 5 * 19 + 5, m)
     }
-
-    @Test
-    @Test
-    @Test
-    /**
-     * 把对手彻底封死的墙必须被拒。
-     *
-     * 这是 Quoridor 唯一一条「有全局性质」的规则，也是新手最容易漏的：
-     * 只看「这块墙的位置有没有重叠」，不查连通性，就能一路砌过去把人闷死。
-     */
-    @Test
-    @Test
-    @Test
-    @Test
-    @Test
-    @Test
-    @Test
-    @Test
-    @Test
-    @Test
-    @Test
-    @Test
-    @Test
-    @Test
-    /** 把某一方的两个工人四周全封成穹顶。 */
-    @Test
-    @Test
-    @Test
-    @Test
-    @Test
-    /**
-     * 0.2.22 的崩溃防线：任何合法高度算出来的台阶下标都不能越界。
-     *
-     * 真机表现是「圣托里尼突然退回游戏页」—— 进程被
-     * ArrayIndexOutOfBoundsException 打死，系统重新拉起 App。
-     * 当时 View 里 `for (t in 0 until h)` + `if (t >= DOME)` 而 TIER 只有 3 档，
-     * 4 层的穹顶格子读到 TIER[3] 就崩。穹顶在正常对局里必然出现（AI 会主动封顶堵人），
-     * 所以这不是罕见 corner case，是每局迟早会踩到的。
-     */
-    @Test
-    @Test
-    @Test
-    /**
-     * 真打一整局，每走一手都验一次「当前所有格子的台阶都能画」。
-     *
-     * 上面那条只测了 0..4 五个静态值；这条是把真实对局跑一遍 ——
-     * 只要哪一手造出了绘制层算不出来的高度，这里就红。
-     */
-    @Test
-    /** 别人的回合不许插手。 */
-    @Test
 }

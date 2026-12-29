@@ -18,7 +18,6 @@ import org.junit.Test
  */
 class NewGamesTest {
     // ==================== 24 点 ====================
-
     @Test
     fun `twentyfour frac keeps exactness`() {
         // 1 - 5/6 用 Double 是 0.16666666666666663，4 除它会得到 23.999999999999986。
@@ -30,7 +29,6 @@ class NewGamesTest {
         val total = TwentyFour.Frac.of(4).div(inner)!!
         assertTrue("4÷(1−5÷6) 必须等于 24，实际 $total", total.is24())
     }
-
     @Test
     fun `twentyfour unsolvable set is detected`() {
         // 1 1 1 1 怎么算都到不了 24。如果这个判成可解，
@@ -38,14 +36,12 @@ class NewGamesTest {
         assertFalse(TwentyFour.solvable(listOf(1, 1, 1, 1)))
         assertFalse(TwentyFour.solvable(listOf(13, 13, 13, 13)))
     }
-
     @Test
     fun `twentyfour classic puzzle is solvable`() {
         // 「4 1 5 6」是唯一需要中间分数的经典题，是必测的一条
         assertTrue(TwentyFour.solvable(listOf(4, 1, 5, 6)))
         assertNotNull(TwentyFour.solution(listOf(4, 1, 5, 6)))
     }
-
     @Test
     fun `twentyfour generated puzzles are always solvable`() {
         // 100 把随机出题，每把都必须可解 —— 这是「不发死题」的唯一保证
@@ -57,16 +53,8 @@ class NewGamesTest {
             cards.forEach { assertTrue("牌值越界：$it", it in 1..13) }
         }
     }
-
     // ==================== 打砖块 ====================
-
-    @Test
-    @Test
-    @Test
-    @Test
-    @Test
     // ==================== 数方 ====================
-
     @Test
     fun `akari generated board is always solvable`() {
         // 出题方式是「先摆灯再数数字」，所以构造解一定合法。
@@ -82,7 +70,6 @@ class NewGamesTest {
             }
         }
     }
-
     @Test
     fun `akari rejects wrong boards`() {
         val g = Akari(5, 5, 7)
@@ -98,7 +85,6 @@ class NewGamesTest {
         // 尺寸不对
         assertFalse(g.isSolved(BooleanArray(10)))
     }
-
     @Test
     fun `akari lights conflict is detected`() {
         // 「两盏灯不能互照」是数方最容易漏的一条。
@@ -116,7 +102,6 @@ class NewGamesTest {
         board[g.idx(row, 4)] = true
         assertFalse("同一行两盏灯互照，不该判成已解", g.isSolved(board))
     }
-
     @Test
     fun `akari serialize roundtrip`() {
         val a = Akari(7, 7, 42)
@@ -134,16 +119,13 @@ class NewGamesTest {
         assertArrayEqualsInt(a.clue, b.clue)
         assertArrayEqualsBool(a.wall, b.wall)
     }
-
     @Test
     fun `akari rejects wrong sized save`() {
         val g = Akari(7, 7, 1)
         assertFalse(g.deserialize("5|5|0|wwwww|00000"))
         assertFalse(g.deserialize(""))
     }
-
     // ==================== 空当接龙 / 纸牌接龙 ====================
-
     @Test
     fun `freecell deals 52 distinct cards`() {
         // 注意：构造函数里会 autoCollect（A 一上来就进基础堆），
@@ -161,7 +143,6 @@ class NewGamesTest {
             g.cols.forEach { assertTrue("列里牌太多：${it.size}", it.size <= 7) }
         }
     }
-
     @Test
     fun `freecell max move counts empty target correctly`() {
         // (空闲+1)*2^空列，空列当目标时那一列不能算进容量。
@@ -177,7 +158,6 @@ class NewGamesTest {
         }
         assertTrue("容量至少为 1", withEmptyTarget >= 1)
     }
-
     @Test
     fun `freecell serialize roundtrip`() {
         val a = FreeCell(4)
@@ -191,14 +171,12 @@ class NewGamesTest {
             b.cols.map { it.toList() }
         )
     }
-
     @Test
     fun `freecell rejects corrupt save`() {
         val g = FreeCell(1)
         assertFalse(g.deserialize(""))
         assertFalse("牌数不守恒却读成功了", g.deserialize("1|0|0,0,0,0|1,2;3;4;5;6;7;8|-1,-1,-1,-1"))
     }
-
     @Test
     fun `klondike deals correct shape`() {
         for (seed in Klondike.SEEDS) {
@@ -213,7 +191,6 @@ class NewGamesTest {
             assertEquals("seed=$seed 牌堆张数不对", 24, g.dealsLeft())
         }
     }
-
     @Test
     fun `klondike empty column only accepts king`() {
         // 这是和空当接龙最大的区别，写错就会出现「随便什么牌都能放空列」
@@ -231,7 +208,6 @@ class NewGamesTest {
         assertTrue("空列应当收 K", g.fitsOnCol(king, 6))
         assertFalse("空列不该收非 K", g.fitsOnCol(notKing, 6))
     }
-
     @Test
     fun `klondike draw cycles stock and waste`() {
         // 牌堆翻完必须能倒回重来，否则 24 张牌翻完就彻底卡死
@@ -242,7 +218,6 @@ class NewGamesTest {
         assertTrue("牌堆空后必须能重洗", g.draw())
         assertEquals("重洗后废牌堆应为空", 0, g.waste.size)
     }
-
     @Test
     fun `klondike serialize roundtrip`() {
         val a = Klondike(9)
@@ -256,18 +231,13 @@ class NewGamesTest {
         assertEquals(a.dealsLeft(), b.dealsLeft())
         assertEquals(a.faceDown.toList(), b.faceDown.toList())
     }
-
     @Test
     fun `klondike rejects corrupt save`() {
         val g = Klondike(1)
         assertFalse(g.deserialize(""))
         assertFalse(g.deserialize("1|0|0,0,0,0|1,2|3,4|0:1,2;0:;0:;0:;0:;0:;0:"))
     }
-
     // ==================== 注册表 ====================
-
-    @Test
-    @Test
     @Test
     fun `akari boards match activity sizes`() {
         // 界面里三档 5/7/9，榜单也必须三档，否则有一段成绩无处可存
@@ -276,15 +246,11 @@ class NewGamesTest {
         assertEquals(listOf("5×5", "7×7", "9×9"), g.boards.map { it.label })
         assertEquals(listOf("akari/0", "akari/1", "akari/2"), Games.keysOf(g))
     }
-
-    @Test
     // ---------- 辅助 ----------
-
     private fun assertArrayEqualsInt(a: IntArray, b: IntArray) {
         assertEquals(a.size, b.size)
         for (i in a.indices) assertEquals("下标 $i 不同", a[i], b[i])
     }
-
     private fun assertArrayEqualsBool(a: BooleanArray, b: BooleanArray) {
         assertEquals(a.size, b.size)
         for (i in a.indices) assertEquals("下标 $i 不同", a[i], b[i])
