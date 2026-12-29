@@ -100,6 +100,32 @@ jobs:
       #
       # 注意 `:app:testDebugUnitTest` 那一步仍然要保留：单元测试跑在 debug 变体上，
       # 和成不生成 debug APK 是两件事，别顺手把它也删了。
+      - name: 从 Secrets 恢复签名库
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # 签名库与密码都不在仓库里，全部来自 Repository Secrets。
+          # 四个 secret 缺任何一个就直接失败——绝不悄悄退回 debug 签名：
+          # 那样每个包的证书都不同，用户只能一遍遍卸载重装（diag1~diag5 就是这么来的）。
+          [ -n "${KEYSTORE_BASE64:-}" ] || { echo "::error::缺少 secret RELEASE_KEYSTORE_BASE64"; exit 1; }
+          [ -n "${KEYSTORE_PASSWORD:-}" ] || { echo "::error::缺少 secret RELEASE_KEYSTORE_PASSWORD"; exit 1; }
+          [ -n "${KEY_ALIAS:-}" ] || { echo "::error::缺少 secret RELEASE_KEY_ALIAS"; exit 1; }
+          [ -n "${KEY_PASSWORD:-}" ] || { echo "::error::缺少 secret RELEASE_KEY_PASSWORD"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/signing"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > "$RUNNER_TEMP/signing/release.p12"
+          chmod 600 "$RUNNER_TEMP/signing/release.p12"
+          echo "keystore_bytes=$(stat -c%s "$RUNNER_TEMP/signing/release.p12")"
+          {
+            echo "RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/signing/release.p12"
+            echo "RELEASE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "RELEASE_KEY_ALIAS=$KEY_ALIAS"
+            echo "RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
       - name: Build APK
         run: |
           set -o pipefail

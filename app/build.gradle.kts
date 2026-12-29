@@ -3,6 +3,24 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// ## 签名：密钥不随仓库走，由 CI 从 Secrets 注入
+//
+// p12 与密码都不入库（公开仓库里放私钥等于把签名权交给所有人）。
+// CI 在构建前把 `RELEASE_KEYSTORE_BASE64` 还原成文件，并导出四个环境变量：
+//   RELEASE_KEYSTORE_PATH / RELEASE_KEYSTORE_PASSWORD / RELEASE_KEY_ALIAS / RELEASE_KEY_PASSWORD
+// 本地缺这些变量时 release 任务直接报错，而不是悄悄产出 debug 签名的包
+// （那种失败没人会发现，用户只会看到每个版本都装不上、必须卸载重装）。
+val signingKeystorePath = providers.environmentVariable("RELEASE_KEYSTORE_PATH").orNull
+val signingKeystorePassword = providers.environmentVariable("RELEASE_KEYSTORE_PASSWORD").orNull
+val signingKeyAlias = providers.environmentVariable("RELEASE_KEY_ALIAS").orNull
+val signingKeyPassword = providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull
+val signingReady = listOf(signingKeystorePath, signingKeystorePassword, signingKeyAlias, signingKeyPassword)
+    .all { !it.isNullOrBlank() }
+val releaseBuildRequested = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+if (releaseBuildRequested && !signingReady) {
+    error("Release 构建需要 RELEASE_KEYSTORE_PATH / RELEASE_KEYSTORE_PASSWORD / RELEASE_KEY_ALIAS / RELEASE_KEY_PASSWORD（CI 由 Secrets 注入）")
+}
+
 android {
     namespace = "com.qr2017.game"
     compileSdk = 35
@@ -15,27 +33,22 @@ android {
         versionName = "0.2.60"
     }
 
-    // ## 签名（0.1.39）
+    // 签名：只在 CI 注入密钥时才创建，密钥与密码都来自 Secrets。
     //
-    // 签名库放在 `signing/game-release.p12`，**跟仓库一起走**，密码也写在下面。
-    // 这是有意的取舍，不是疏忽：
-    //   - 仓库是私有的，能读代码的人本来就能改代码，拿走签名库也只是同一权限级别；
-    //   - 不用 GitHub Secrets，是因为创建 Secret 需要 `admin` 权限的 token，
-    //     而 CI 里只有 `GITHUB_TOKEN`（读不了 Secrets 管理接口），
-    //     换成每次手工去网页配一遍，迟早会漏配、然后构建悄悄退回未签名。
-    //
-    // **换掉这个文件 = 换 App 身份**：Android 只允许同签名的包覆盖安装，
-    // 换了签名，所有老用户必须卸载重装，而且应用数据全丢。
-    // 所以这个文件一旦发出去就不能再动，别随手动。
+    // **换掉密钥 = 换 App 身份**：Android 只允许同签名覆盖安装，
+    // 换钥后所有老用户必须卸载重装、应用数据全丢。
     signingConfigs {
-        create("app") {
-            storeFile = file("../signing/game-release.p12")
-            storeType = "PKCS12"
-            storePassword = "game-release-2026"
-            keyAlias = "game"
-            keyPassword = "game-release-2026"
+        if (signingReady) {
+            create("app") {
+                storeFile = file(requireNotNull(signingKeystorePath))
+                storeType = "PKCS12"
+                storePassword = requireNotNull(signingKeystorePassword)
+                keyAlias = requireNotNull(signingKeyAlias)
+                keyPassword = requireNotNull(signingKeyPassword)
+            }
         }
     }
+
 
     // debug 和 release 签同一把钥匙。
     //
@@ -46,11 +59,11 @@ android {
     buildTypes {
         getByName("debug") {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("app")
+            signingConfig = signingConfigs.findByName("app")
         }
         getByName("release") {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("app")
+            signingConfig = signingConfigs.findByName("app")
         }
     }
 
