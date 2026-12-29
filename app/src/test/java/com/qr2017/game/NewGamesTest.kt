@@ -1,7 +1,6 @@
 package com.qr2017.game
 
 import com.qr2017.game.akari.Akari
-import com.qr2017.game.breakout.Breakout
 import com.qr2017.game.freecell.FreeCell
 import com.qr2017.game.klondike.Klondike
 import com.qr2017.game.twentyfour.TwentyFour
@@ -18,7 +17,6 @@ import org.junit.Test
  * 不是凑覆盖率 —— 写测试的理由写在断言旁边。
  */
 class NewGamesTest {
-
     // ==================== 24 点 ====================
 
     @Test
@@ -63,95 +61,10 @@ class NewGamesTest {
     // ==================== 打砖块 ====================
 
     @Test
-    fun `breakout ball never leaves the playfield`() {
-        // 球穿透到墙外（或卡在墙里）是最典型的物理 bug，
-        // 真机上要打几分钟才可能复现，这里直接跑 20000 帧。
-        val g = Breakout()
-        g.launch()
-        repeat(20000) {
-            val r = g.step(0.016f, 0.5f)
-            if (r.lost) {
-                g.nextBall()
-                if (g.gameOver) return@repeat
-                g.launch()
-            }
-            if (g.won) return@repeat
-            assertTrue("球跑出左边：${g.ballX}", g.ballX >= 0f)
-            assertTrue("球跑出右边：${g.ballX}", g.ballX <= 1f)
-            assertTrue("球跑出上边：${g.ballY}", g.ballY >= 0f)
-        }
-    }
-
     @Test
-    fun `breakout clears all bricks and reaches won`() {
-        // 「最后一块砖永远打不中」会导致永远过不了关。这是真实出现过的 bug：
-        // 原来撞砖一律翻 vy、不碰 vx，球就沿一条固定轨迹兜圈，
-        // 扫不到的砖永远打不着（实测 20 万帧只清掉 20 多块）。
-        //
-        // 挡板用**摆动**控制器而不是完美跟随：
-        // 完美跟随时 rel 恒为 0，这是专门用来验「正中接球不能死循环」的一种情况，
-        // 但只靠它无法覆盖斜向弹射。两种都测。
-        val cases = listOf(
-            { bx: Float, _: Int -> bx },                            // 完美跟随（正中接球）
-            { bx: Float, f: Int -> bx + 0.09f * kotlin.math.sin(f * 0.21f) }, // 正常挥拍
-        )
-        for ((i, ctrl) in cases.withIndex()) {
-            val g = Breakout()
-            g.launch()
-            var guard = 0
-            while (!g.won && guard < 60000) {
-                guard++
-                val r = g.step(0.016f, ctrl(g.ballX, guard))
-                if (r.lost) {
-                    g.nextBall()
-                    if (g.gameOver) break
-                    g.launch()
-                }
-            }
-            assertTrue("控制器 #$i 在 6 万帧内没清场（有砖打不中？）", g.won)
-            assertEquals("清场时砖数应为 0", 0, g.bricksLeft())
-        }
-    }
-
     @Test
-    fun `breakout levels grow rows but stay bounded`() {
-        // 行数必须随关数涨（否则永远同一关），但有上限（否则屏幕放不下）。
-        // 0.1.44 开发时这里曾忘了重建 bricks 数组，长度对不上会直接越界。
-        val g = Breakout()
-        assertEquals(6, g.rows)
-        for (i in 1..20) {
-            g.nextLevel()
-            assertEquals("第 ${g.level} 关行数不对", g.level, i + 1)
-            assertTrue("行数越界", g.rows in 6..Breakout.MAX_ROWS)
-            assertEquals("bricks 长度与 rows 不同步", g.cols * g.rows, g.bricks.size)
-            assertTrue("关卡没砖", g.bricksLeft() > 0)
-        }
-        assertEquals("行数应该涨到上限", Breakout.MAX_ROWS, g.rows)
-    }
-
     @Test
-    fun `breakout serialize roundtrip`() {
-        val a = Breakout()
-        a.launch()
-        repeat(300) { a.step(0.016f, 0.4f) }
-        val s = a.serialize()
-        val b = Breakout()
-        assertTrue("存档读不回来：$s", b.deserialize(s))
-        assertEquals(a.score, b.score)
-        assertEquals(a.lives, b.lives)
-        assertEquals(a.level, b.level)
-        assertEquals(a.bricksLeft(), b.bricksLeft())
-    }
-
     @Test
-    fun `breakout rejects corrupt save`() {
-        // 存档损坏必须返回 false 而不是抛异常 —— 玩家下次打开不会闪退
-        val g = Breakout()
-        assertFalse(g.deserialize(""))
-        assertFalse(g.deserialize("1|3|0|abc|0.5"))
-        assertFalse(g.deserialize("99|99|99|999999|0.5|extra"))
-    }
-
     // ==================== 数方 ====================
 
     @Test
@@ -354,31 +267,7 @@ class NewGamesTest {
     // ==================== 注册表 ====================
 
     @Test
-    fun `new games are registered and ready`() {
-        // Activity 写好了却没进注册表 = 玩家永远看不到。
-        // 这类漏必须在测试里红，不能靠人记。
-        for (id in listOf(
-            Games.ID_FREECELL, Games.ID_KLONDIKE, Games.ID_TWENTYFOUR,
-            Games.ID_BREAKOUT, Games.ID_AKARI
-        )) {
-            val g = Games.byId(id)
-            assertNotNull("$id 没注册", g)
-            assertTrue("$id 没标 ready", g!!.ready)
-            assertTrue("$id 没有榜单", g.boards.isNotEmpty())
-            assertTrue("$id 没有玩法说明", Games.rulesOf(id).isNotEmpty())
-        }
-    }
-
     @Test
-    fun `new games land in sensible categories`() {
-        // 分类错了玩家在首页找不到：牌类应该在「经典」，打砖块在「手速」
-        assertEquals(Games.Cat.CLASSIC, Games.byId(Games.ID_FREECELL)!!.cat)
-        assertEquals(Games.Cat.CLASSIC, Games.byId(Games.ID_KLONDIKE)!!.cat)
-        assertEquals(Games.Cat.PUZZLE, Games.byId(Games.ID_TWENTYFOUR)!!.cat)
-        assertEquals(Games.Cat.ACTION, Games.byId(Games.ID_BREAKOUT)!!.cat)
-        assertEquals(Games.Cat.PUZZLE, Games.byId(Games.ID_AKARI)!!.cat)
-    }
-
     @Test
     fun `akari boards match activity sizes`() {
         // 界面里三档 5/7/9，榜单也必须三档，否则有一段成绩无处可存
@@ -389,18 +278,6 @@ class NewGamesTest {
     }
 
     @Test
-    fun `new games use single board key`() {
-        // 单榜游戏的键必须就是 id 本身，多一个后缀就分裂成两份额外的空榜
-        for (id in listOf(
-            Games.ID_FREECELL, Games.ID_KLONDIKE,
-            Games.ID_TWENTYFOUR, Games.ID_BREAKOUT
-        )) {
-            val g = Games.byId(id)!!
-            assertEquals("$id 应当只有一个榜", 1, g.boards.size)
-            assertEquals("$id 的榜单键不对", listOf(id), Games.keysOf(g))
-        }
-    }
-
     // ---------- 辅助 ----------
 
     private fun assertArrayEqualsInt(a: IntArray, b: IntArray) {

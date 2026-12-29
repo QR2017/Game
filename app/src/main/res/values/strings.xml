@@ -19,7 +19,6 @@
     <string name="game_draughts">西洋跳棋</string>
     <string name="game_xiangqi">中国象棋</string>
     <string name="game_chess">国际象棋</string>
-    <string name="game_army">陆战棋</string>
     <string name="game_banqi">暗棋</string>
     <string name="game_bridges">数桥</string>
     <string name="game_peg">独立钻石</string>
@@ -30,7 +29,6 @@
     <string name="game_mancala">播棋</string>
     <string name="game_tangram">七巧板</string>
     <string name="game_twentyfour">24 点</string>
-    <string name="game_breakout">打砖块</string>
     <string name="game_akari">数方</string>
     <string name="game_skyscraper">摩天楼</string>
     <string name="game_futoshiki">不等式</string>
@@ -38,18 +36,8 @@
     <string name="game_lightsout">关灯</string>
     <string name="game_maze">走迷宫</string>
     <string name="game_nonogram">数织</string>
-    <string name="game_morris">米字棋</string>
-    <string name="game_dots">点格棋</string>
     <string name="game_go">迷你围棋</string>
-    <string name="game_checkers">中国跳棋</string>
-    <string name="game_ataxx">同化棋</string>
     <string name="game_pipes">接水管</string>
-    <string name="game_space">太空侵略者</string>
     <string name="game_connect6">六子棋</string>
-    <string name="game_quoridor">步步围</string>
-    <string name="game_santorini">圣托里尼</string>
     <string name="game_tictactoe">井字棋</string>
-    <string name="game_hex">六角棋</string>
-    <string name="game_amazons">亚马逊棋</string>
-    <string name="game_pentago">五格棋</string>
 </resources>

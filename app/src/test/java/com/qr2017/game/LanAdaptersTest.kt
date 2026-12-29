@@ -1,7 +1,5 @@
 package com.qr2017.game
 
-import com.qr2017.game.ataxx.Ataxx
-import com.qr2017.game.ataxx.AtaxxLanAdapter
 import com.qr2017.game.connect4.Connect4LanAdapter
 import com.qr2017.game.gomoku.GomokuLanAdapter
 import com.qr2017.game.othello.Othello
@@ -22,7 +20,6 @@ import org.junit.Test
  * 用奇偶判断的实现会在那一刻报「还没轮到你」，而玩家看到的是「轮到我但下不了」。
  */
 class LanAdaptersTest {
-
     // ---------- 黑白棋 ----------
 
     @Test
@@ -115,46 +112,9 @@ class LanAdaptersTest {
         assertEquals("先手胜", 0, dst.winnerSeat())
     }
 
-    // ---------- 同化棋 ----------
-
     @Test
-    fun `同化棋 token 是 from,to`() {
-        val a = AtaxxLanAdapter()
-        val mv = a.game.movesFor(Ataxx.P1).first()
-        assertTrue(a.play("${mv[0]},${mv[1]}"))
-        assertFalse("格式不对要拒绝", a.play("3"))
-        assertFalse("越界要拒绝", a.play("16,999"))
-    }
-
     @Test
-    fun `同化棋轮次跟着 turn 走`() {
-        val a = AtaxxLanAdapter()
-        assertTrue(a.isMyTurn(0))
-        assertFalse(a.isMyTurn(1))
-        // `Ataxx.turn` 是 private set（外部不该凭空改局面），所以这里
-        // 用**真实走一步**来达成换手 —— 这也更接近线上实际路径。
-        val mv = a.game.movesFor(Ataxx.P1).first()
-        assertTrue("合法走法应能落子", a.play("${mv[0]},${mv[1]}"))
-        assertEquals("走完该换手", Ataxx.P2, a.game.turn)
-        assertFalse(a.isMyTurn(0))
-        assertTrue(a.isMyTurn(1))
-    }
-
     @Test
-    fun `同化棋重放一致`() {
-        val src = AtaxxLanAdapter()
-        val tokens = ArrayList<String>()
-        repeat(4) {
-            val mv = src.game.movesFor(src.game.turn)
-            if (mv.isEmpty()) return@repeat
-            val t = "${mv[0][0]},${mv[0][1]}"
-            if (src.play(t)) tokens.add(t)
-        }
-        val dst = AtaxxLanAdapter()
-        assertTrue(dst.replayAll(tokens))
-        assertEquals(src.game.serialize(), dst.game.serialize())
-    }
-
     // ---------- 五子棋（回归，确认重构没弄坏） ----------
 
     @Test
@@ -178,8 +138,7 @@ class LanAdaptersTest {
         val list = listOf(
             GomokuLanAdapter() to "7,7",
             OthelloLanAdapter() to "2,3",
-            Connect4LanAdapter() to "3",
-            AtaxxLanAdapter() to "16,17"
+            Connect4LanAdapter() to "3"
         )
         for ((a, t) in list) {
             assertFalse("${a.gameId} 的 token 含空格", t.contains(' '))
@@ -193,8 +152,7 @@ class LanAdaptersTest {
         val ids = listOf(
             GomokuLanAdapter().gameId,
             OthelloLanAdapter().gameId,
-            Connect4LanAdapter().gameId,
-            AtaxxLanAdapter().gameId
+            Connect4LanAdapter().gameId
         )
         for (id in ids) {
             val name = com.qr2017.game.net.LanDiscovery.gameName(id)

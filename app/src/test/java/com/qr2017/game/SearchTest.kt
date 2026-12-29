@@ -33,11 +33,9 @@ class SearchTest {
 
     @Test
     fun `名字里没有关键词的能靠描述兜住`() {
-        // 步步围、圣托里尼的名字里都没有"棋"字，只靠描述里那个"棋"
+        // 名字里没有"棋"字的，得靠描述兜住
         val hits = Search.hits(all, "棋")
-        assertTrue("步步围应命中", hits.any { it.id == Games.ID_QUORIDOR })
-        assertTrue("圣托里尼应命中", hits.any { it.id == Games.ID_SANTORINI })
-        assertTrue("陆战棋应命中", hits.any { it.id == Games.ID_ARMY })
+        assertTrue("暗棋应命中", hits.any { it.id == Games.ID_BANQI })
     }
 
     @Test

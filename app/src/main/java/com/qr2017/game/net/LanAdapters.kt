@@ -1,13 +1,10 @@
 package com.qr2017.game.net
 
-import com.qr2017.game.checkers.Checkers
 import com.qr2017.game.chess.Chess
-import com.qr2017.game.dots.Dots
 import com.qr2017.game.draughts.Draughts
 import com.qr2017.game.go.Go
 import com.qr2017.game.jungle.Jungle
 import com.qr2017.game.mancala.Mancala
-import com.qr2017.game.morris.Morris
 import com.qr2017.game.xiangqi.Xiangqi
 
 /**
@@ -267,124 +264,6 @@ class GoLanAdapter : LanGameAdapter {
     override fun reset() = game.reset()
 }
 
-// ---------- 米字棋 ----------
-
-class MorrisLanAdapter : LanGameAdapter {
-    val game = Morris()
-    override val gameId = "morris"
-
-    /**
-     * 三个阶段共用一条通道：`p5` 摆子 / `m5,6` 走子 / `c5` 吃子。
-     *
-     * 用一个字母开头而不是按「当前阶段自己推」：摆子阶段也可能在吃子
-     * （成三后必须先吃），靠状态推断会把这两种搞混。
-     */
-    override fun play(token: String): Boolean {
-        // 用块体而不是 `= when { ... }`：表达式体里不能写 `return`，
-        // Kotlin 会直接报「Returns are prohibited for functions with an expression body」
-        // （CI run 47361035078 就是这个）。
-        return when {
-            token.startsWith("p") -> game.place(token.drop(1).toIntOrNull() ?: return false)
-            token.startsWith("c") -> game.capture(token.drop(1).toIntOrNull() ?: return false)
-            token.startsWith("m") -> {
-                val p = token.drop(1).split(',')
-                if (p.size != 2) return false
-                val f = p[0].toIntOrNull() ?: return false
-                val t = p[1].toIntOrNull() ?: return false
-                game.move(f, t)
-            }
-            else -> false
-        }
-    }
-
-    override fun replayAll(tokens: List<String>): Boolean {
-        val g = Morris()
-        for (t in tokens) {
-            val ok = when {
-                t.startsWith("p") -> g.place(t.drop(1).toIntOrNull() ?: return false)
-                t.startsWith("c") -> g.capture(t.drop(1).toIntOrNull() ?: return false)
-                t.startsWith("m") -> {
-                    val p = t.drop(1).split(',')
-                    if (p.size != 2) return false
-                    val f = p[0].toIntOrNull() ?: return false
-                    val to = p[1].toIntOrNull() ?: return false
-                    g.move(f, to)
-                }
-                else -> return false
-            }
-            if (!ok) return false
-        }
-        return game.deserialize(g.serialize())
-    }
-
-    override fun isOver() = game.isOver
-    override fun isDraw() = false
-    override fun winnerSeat() = when (game.winner) {
-        Morris.P1 -> 0
-        Morris.P2 -> 1
-        else -> -1
-    }
-
-    /** 成三后 `pending` 不变、`turn` 也不变 —— 问 turn 才准。 */
-    override fun isMyTurn(seat: Int) =
-        !game.isOver && game.turn == (if (seat == 0) Morris.P1 else Morris.P2)
-
-    override fun reset() = game.reset()
-}
-
-// ---------- 点格棋 ----------
-
-class DotsLanAdapter : LanGameAdapter {
-    val game = Dots()
-    override val gameId = "dots"
-
-    /** `h{r},{c}` 横线 / `v{r},{c}` 竖线。 */
-    override fun play(token: String): Boolean {
-        val kind = token.firstOrNull() ?: return false
-        val p = token.drop(1).split(',')
-        if (p.size != 2) return false
-        val r = p[0].toIntOrNull() ?: return false
-        val c = p[1].toIntOrNull() ?: return false
-        return when (kind) {
-            'h' -> game.drawH(r, c) >= 0
-            'v' -> game.drawV(r, c) >= 0
-            else -> false
-        }
-    }
-
-    override fun replayAll(tokens: List<String>): Boolean {
-        val g = Dots()
-        for (t in tokens) {
-            val kind = t.firstOrNull() ?: return false
-            val p = t.drop(1).split(',')
-            if (p.size != 2) return false
-            val r = p[0].toIntOrNull() ?: return false
-            val c = p[1].toIntOrNull() ?: return false
-            val ok = when (kind) {
-                'h' -> g.drawH(r, c) >= 0
-                'v' -> g.drawV(r, c) >= 0
-                else -> return false
-            }
-            if (!ok) return false
-        }
-        return game.deserialize(g.serialize())
-    }
-
-    override fun isOver() = game.isOver
-    override fun isDraw() = game.isOver && game.winner == 0
-    override fun winnerSeat() = when (game.winner) {
-        Dots.P1 -> 0
-        Dots.P2 -> 1
-        else -> -1
-    }
-
-    /** 吃到格不换手 —— 同一个人连着画，只能问 turn。 */
-    override fun isMyTurn(seat: Int) =
-        !game.isOver && game.turn == (if (seat == 0) Dots.P1 else Dots.P2)
-
-    override fun reset() = game.reset()
-}
-
 // ---------- 播棋 ----------
 
 class MancalaLanAdapter : LanGameAdapter {
@@ -421,46 +300,3 @@ class MancalaLanAdapter : LanGameAdapter {
     override fun reset() = game.reset()
 }
 
-// ---------- 中国跳棋 ----------
-
-class CheckersLanAdapter : LanGameAdapter {
-    val game = Checkers()
-    override val gameId = "checkers"
-
-    override fun play(token: String): Boolean {
-        val (f, t) = two(token) ?: return false
-        return game.move(f, t)
-    }
-
-    override fun replayAll(tokens: List<String>): Boolean {
-        val g = Checkers()
-        for (t in tokens) {
-            val (f, to) = two(t) ?: return false
-            if (!g.move(f, to)) return false
-        }
-        return game.deserialize(g.serialize())
-    }
-
-    override fun isOver() = game.isOver
-    override fun isDraw() = false
-    override fun winnerSeat() = when (game.winner) {
-        Checkers.P1 -> 0
-        Checkers.P2 -> 1
-        else -> -1
-    }
-
-    override fun isMyTurn(seat: Int) =
-        !game.isOver && game.turn == (if (seat == 0) Checkers.P1 else Checkers.P2)
-
-    override fun reset() = game.reset()
-
-    private fun two(token: String): Pair<Int, Int>? {
-        val p = token.split(',')
-        if (p.size != 2) return null
-        val f = p[0].toIntOrNull() ?: return null
-        val t = p[1].toIntOrNull() ?: return null
-        if (f !in 0 until Checkers.HOLES) return null
-        if (t !in 0 until Checkers.HOLES) return null
-        return f to t
-    }
-}
