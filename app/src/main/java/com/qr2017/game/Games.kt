@@ -45,9 +45,6 @@ object Games {
     const val ID_SPIDER = "spider"
     const val ID_FREECELL = "freecell"
     const val ID_KLONDIKE = "klondike"
-    const val ID_PYRAMID = "pyramid"
-    const val ID_GOLF = "golf"
-    const val ID_DOUBLE_KLONDIKE = "doubleklondike"
     const val ID_MANCALA = "mancala"
     const val ID_TANGRAM = "tangram"
     const val ID_TWENTYFOUR = "twentyfour"
@@ -55,10 +52,6 @@ object Games {
     const val ID_AKARI = "akari"
     const val ID_SKYSCRAPER = "skyscraper"
     const val ID_FUTOSHIKI = "futoshiki"
-    const val ID_GUESS = "guessnumber"
-    const val ID_WHACK = "whackamole"
-    const val ID_MEMORYSEQ = "memoryseq"
-    const val ID_BATTLESHIP = "battleship"
     const val ID_KAKURO = "kakuro"
     const val ID_MORRIS = "morris"
     const val ID_DOTS = "dots"
@@ -66,10 +59,7 @@ object Games {
     const val ID_CHECKERS = "checkers"
     const val ID_PIPES = "pipes"
     const val ID_ATAXX = "ataxx"
-    const val ID_JUMP = "jump"
     const val ID_SPACE = "space"
-    const val ID_BLACKJACK = "blackjack"
-    const val ID_MATCH3 = "match3"
 
     /**
      * 局域网联机入口。
@@ -251,20 +241,8 @@ object Games {
         Board("2", "9×9")
     )
 
-    /** 播棋三档 AI，与其余棋类共用 `AI_BOARDS`。 */
-
     /** 七巧板只有一档 —— 七块板拼一个正方形，没有难度可调。 */
     val TANGRAM_BOARDS: List<Board> = listOf(Board("", ""))
-
-    /** 金字塔纸牌只有一档 —— 没有难度可选，牌是随机的。 */
-    val PYRAMID_BOARDS: List<Board> = listOf(Board("", ""))
-
-    /** 高尔夫纸牌只有一档。 */
-    val GOLF_BOARDS: List<Board> = listOf(Board("", ""))
-
-    /** 双牌接龙只有一档 —— 两副牌本身就是难度。 */
-    val DOUBLE_KLONDIKE_BOARDS: List<Board> = listOf(Board("", ""))
-
     /** 蜘蛛纸牌两档花色。key 必须和 SpiderActivity 里的 `"s$suits"` 对齐。
      *
      * 四花色**不做**（实测 6 种求解算法 0 命中），故只摆两档。
@@ -303,19 +281,8 @@ object Games {
 
     /** 打砖块只有一个榜（累计得分，跨关累计）。 */
     val BREAKOUT_BOARDS: List<Board> = listOf(Board("", ""))
-
-    /** 跳一跳只有一个榜（单局最高分）。 */
-    val JUMP_BOARDS: List<Board> = listOf(Board("", ""))
-
     /** 太空侵略者只有一个榜（累计得分，跨关累计）。 */
     val SPACE_BOARDS: List<Board> = listOf(Board("", ""))
-
-    /** 21 点只有一个榜（留在桌上的筹码峰值）。 */
-    val BLACKJACK_BOARDS: List<Board> = listOf(Board("", ""))
-
-    /** 三消只有一个榜（无限模式累计分）。 */
-    val MATCH3_BOARDS: List<Board> = listOf(Board("", ""))
-
     /** 摩天楼 / 不等式：三档边长，顺序必须和对应 Activity 的 levels 一致。 */
     val SKYSCRAPER_BOARDS: List<Board> = listOf(
         Board("0", "4×4"),
@@ -326,33 +293,6 @@ object Games {
         Board("0", "4×4"),
         Board("1", "5×5"),
         Board("2", "6×6")
-    )
-
-    /** 猜数字三档位数，顺序必须和 GuessNumberActivity.levels 一致。 */
-    val GUESS_BOARDS: List<Board> = listOf(
-        Board("0", "3 位"),
-        Board("1", "4 位"),
-        Board("2", "5 位")
-    )
-
-    /** 打地鼠三档，顺序必须和 WhackAMoleActivity.levels 一致。 */
-    val WHACK_BOARDS: List<Board> = listOf(
-        Board("0", "3×3"),
-        Board("1", "4×4"),
-        Board("2", "5×5")
-    )
-
-    /** 记忆序列两档，顺序必须和 MemorySequenceActivity.levels 一致。 */
-    val MEMORYSEQ_BOARDS: List<Board> = listOf(
-        Board("0", "4 块"),
-        Board("1", "6 块")
-    )
-
-    /** 战舰三档边长，顺序必须和 BattleshipActivity.levels 一致。 */
-    val BATTLESHIP_BOARDS: List<Board> = listOf(
-        Board("0", "6×6"),
-        Board("1", "8×8"),
-        Board("2", "10×10")
     )
 
     /** 数谜三档边长，顺序必须和 KakuroActivity.levels 一致。 */
@@ -373,7 +313,7 @@ object Games {
      * 某个游戏的玩法说明；没有就返回空表。
      *
      * 文案本体在 [com.qr2017.game.core.RuleBook]，不在这里 ——
-     * 它占一千三百多行，夹在 57 个 `Info(...)` 中间会让"加一个游戏"变成在大段文案里找插入点。
+     * 它占一千三百多行，夹在五十多个 `Info(...)` 中间会让"加一个游戏"变成在大段文案里找插入点。
      *
      * 这个转发留着是为了别处的调用点（[com.qr2017.game.core.Rules]、[HomeActivity]）
      * 不用改：它们关心的是"有没有说明"，不是"说明用什么结构存的"。
@@ -641,29 +581,6 @@ object Games {
             host.startActivity(Intent(host, com.qr2017.game.klondike.KlondikeActivity::class.java))
         },
         Info(
-            ID_PYRAMID, "金字塔纸牌", "两张凑 13 就消，清空三角", "🔺", "秒", true, true,
-            cat = Cat.CLASSIC,
-            boards = PYRAMID_BOARDS
-        ) { host ->
-            host.startActivity(Intent(host, com.qr2017.game.pyramid.PyramidActivity::class.java))
-        },
-        Info(
-            ID_GOLF, "高尔夫纸牌", "只接点数相邻的牌，清空 7 列", "⛳", "秒", true, true,
-            cat = Cat.CLASSIC,
-            boards = GOLF_BOARDS
-        ) { host ->
-            host.startActivity(Intent(host, com.qr2017.game.golf.GolfActivity::class.java))
-        },
-        Info(
-            ID_DOUBLE_KLONDIKE, "双牌接龙", "两副牌 9 列，8 垛基础堆", "🂠", "秒", true, true,
-            cat = Cat.CLASSIC,
-            boards = DOUBLE_KLONDIKE_BOARDS
-        ) { host ->
-            host.startActivity(
-                Intent(host, com.qr2017.game.doubleklondike.DoubleKlondikeActivity::class.java)
-            )
-        },
-        Info(
             ID_MANCALA, "播棋", "抓一把撒一圈，撒到自己大坑再来一次", "🌰", "分", false, true,
             cat = Cat.BOARD,
             boards = AI_BOARDS
@@ -709,30 +626,6 @@ object Games {
             boards = FUTOSHIKI_BOARDS, cat = Cat.PUZZLE
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.futoshiki.FutoshikiActivity::class.java))
-        },
-        Info(
-            ID_GUESS, "猜数字", "猜一个不重复的数，靠 A/B 缩小范围", "🎯", "次", true, true,
-            boards = GUESS_BOARDS, cat = Cat.PUZZLE
-        ) { host ->
-            host.startActivity(Intent(host, com.qr2017.game.guessnumber.GuessNumberActivity::class.java))
-        },
-        Info(
-            ID_WHACK, "打地鼠", "地鼠冒头就点，限时内打中越多越好", "🔨", "只", false, true,
-            boards = WHACK_BOARDS, cat = Cat.ACTION
-        ) { host ->
-            host.startActivity(Intent(host, com.qr2017.game.whackamole.WhackAMoleActivity::class.java))
-        },
-        Info(
-            ID_MEMORYSEQ, "记忆序列", "看它闪的顺序点回去，越往后越长", "🧠", "位", false, true,
-            boards = MEMORYSEQ_BOARDS, cat = Cat.ACTION
-        ) { host ->
-            host.startActivity(Intent(host, com.qr2017.game.memoryseq.MemorySequenceActivity::class.java))
-        },
-        Info(
-            ID_BATTLESHIP, "战舰", "按行列数字摆出一支互不相邻的舰队", "🚢", "步", true, true,
-            boards = BATTLESHIP_BOARDS, cat = Cat.PUZZLE
-        ) { host ->
-            host.startActivity(Intent(host, com.qr2017.game.battleship.BattleshipActivity::class.java))
         },
         Info(
             ID_KAKURO, "数谜", "每段填不重复的 1..9，和要等于线索", "➕", "步", true, true,
@@ -782,28 +675,10 @@ object Games {
             host.startActivity(Intent(host, com.qr2017.game.pipes.PipesActivity::class.java))
         },
         Info(
-            ID_JUMP, "跳一跳", "按住蓄力，松手跳到下一块", "🦘", "分", false, true,
-            cat = Cat.ACTION
-        ) { host ->
-            host.startActivity(Intent(host, com.qr2017.game.jump.JumpActivity::class.java))
-        },
-        Info(
             ID_SPACE, "太空侵略者", "打下所有敌机，别被压到底", "🛸", "分", false, true,
             cat = Cat.ACTION
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.space.SpaceActivity::class.java))
-        },
-        Info(
-            ID_BLACKJACK, "21点", "点数接近 21，别超", "🃏", "筹", false, true,
-            cat = Cat.CLASSIC
-        ) { host ->
-            host.startActivity(Intent(host, com.qr2017.game.blackjack.BlackjackActivity::class.java))
-        },
-        Info(
-            ID_MATCH3, "三消", "三个同色连一线就消", "💎", "分", false, true,
-            cat = Cat.PUZZLE
-        ) { host ->
-            host.startActivity(Intent(host, com.qr2017.game.match3.Match3Activity::class.java))
         },
         Info(
             ID_LAN, "局域网对战", "同一个 Wi-Fi 里两人对弈 · 17 种棋", "📶", "", false, true,

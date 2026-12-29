@@ -11,8 +11,8 @@ android {
         applicationId = "com.qr2017.game"
         minSdk = 23
         targetSdk = 34
-        versionCode = 107
-        versionName = "0.2.57"
+        versionCode = 108
+        versionName = "0.2.58"
     }
 
     // ## 签名（0.1.39）

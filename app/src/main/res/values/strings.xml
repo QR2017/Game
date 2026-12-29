@@ -27,9 +27,6 @@
     <string name="game_spider">蜘蛛纸牌</string>
     <string name="game_freecell">空当接龙</string>
     <string name="game_klondike">纸牌接龙</string>
-    <string name="game_pyramid">金字塔纸牌</string>
-    <string name="game_golf">高尔夫纸牌</string>
-    <string name="game_doubleklondike">双牌接龙</string>
     <string name="game_mancala">播棋</string>
     <string name="game_tangram">七巧板</string>
     <string name="game_twentyfour">24 点</string>
@@ -37,10 +34,6 @@
     <string name="game_akari">数方</string>
     <string name="game_skyscraper">摩天楼</string>
     <string name="game_futoshiki">不等式</string>
-    <string name="game_guessnumber">猜数字</string>
-    <string name="game_whackamole">打地鼠</string>
-    <string name="game_memoryseq">记忆序列</string>
-    <string name="game_battleship">战舰</string>
     <string name="game_kakuro">数谜</string>
     <string name="game_lightsout">关灯</string>
     <string name="game_maze">走迷宫</string>
@@ -51,10 +44,7 @@
     <string name="game_checkers">中国跳棋</string>
     <string name="game_ataxx">同化棋</string>
     <string name="game_pipes">接水管</string>
-    <string name="game_jump">跳一跳</string>
     <string name="game_space">太空侵略者</string>
-    <string name="game_blackjack">21点</string>
-    <string name="game_match3">三消</string>
     <string name="game_connect6">六子棋</string>
     <string name="game_quoridor">步步围</string>
     <string name="game_santorini">圣托里尼</string>

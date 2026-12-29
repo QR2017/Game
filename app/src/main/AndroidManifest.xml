@@ -237,23 +237,8 @@
             android:label="@string/game_klondike"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
-        <activity
-            android:name=".pyramid.PyramidActivity"
-            android:exported="false"
-            android:label="@string/game_pyramid"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
 
-        <activity
-            android:name=".golf.GolfActivity"
-            android:exported="false"
-            android:label="@string/game_golf"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
 
-        <activity
-            android:name=".doubleklondike.DoubleKlondikeActivity"
-            android:exported="false"
-            android:label="@string/game_doubleklondike"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
             android:name=".mancala.MancalaActivity"
@@ -290,19 +275,6 @@
         <activity
             android:name=".futoshiki.FutoshikiActivity"
             android:label="@string/game_futoshiki" />
-        <activity
-            android:name=".guessnumber.GuessNumberActivity"
-            android:label="@string/game_guessnumber"
-            android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".whackamole.WhackAMoleActivity"
-            android:label="@string/game_whackamole" />
-        <activity
-            android:name=".memoryseq.MemorySequenceActivity"
-            android:label="@string/game_memoryseq" />
-        <activity
-            android:name=".battleship.BattleshipActivity"
-            android:label="@string/game_battleship" />
         <activity
             android:name=".kakuro.KakuroActivity"
             android:label="@string/game_kakuro" />
@@ -343,11 +315,6 @@
             android:label="@string/game_checkers"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
-        <activity
-            android:name=".jump.JumpActivity"
-            android:exported="false"
-            android:label="@string/game_jump"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
             android:name=".space.SpaceActivity"
@@ -355,17 +322,7 @@
             android:label="@string/game_space"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
-        <activity
-            android:name=".blackjack.BlackjackActivity"
-            android:exported="false"
-            android:label="@string/game_blackjack"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
 
-        <activity
-            android:name=".match3.Match3Activity"
-            android:exported="false"
-            android:label="@string/game_match3"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
             android:name=".tictactoe.TicTacToeActivity"
