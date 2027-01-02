@@ -196,10 +196,11 @@ class MergeFallTest {
 
     @Test
     fun `合并后的空洞沉到下面 数字贴着顶部`() {
-        val g = boardOf(listOf(2, 2, 8), cand = 64L to 64L)
+        // 同列三颗 2 → 落点那组一次合出 8，占过的三格只留一颗，
+        // 空出来的两格必须沉到最下面，8 贴到顶部
+        val g = boardOf(listOf(2, 2), cand = 2L to 2L)
         g.place(0)
-        // 两个 2 合成 4，剩下的往上贴：4、8、64 占满上面三格
-        assertEquals(listOf(4L, 8L, 64L, 0L, 0L, 0L, 0L, 0L, 0L), column(g, 0))
+        assertEquals(listOf(8L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L), column(g, 0))
     }
 
     // ==================== 淘汰 ====================
@@ -362,8 +363,10 @@ class MergeFallTest {
 
     @Test
     fun `刷新最大数字奖励一把锤子 可以累计`() {
+        // 只在第 0 列摆一颗：第 1 列如果也有 2，它会和落点那颗**水平相邻**，
+        // 连成三颗一起合出 8 —— 连通的判定是全方向的，摆盘面时要想着旁边
         val g = boardOf(
-            listOf(2), listOf(2), cand = 2L to 2L, hammers = 0
+            listOf(2), cand = 2L to 2L, hammers = 0
         )
         g.place(0)   // 2 + 2 = 4，刷新最大值
         assertEquals(4L, g.maxEver)
@@ -371,7 +374,7 @@ class MergeFallTest {
 
         // 再推一颗 4 进来合掉 → 8，又刷新一次
         val script = boardOf(
-            listOf(4), listOf(4), cand = 4L to 4L, maxEver = 4, hammers = 1
+            listOf(4), cand = 4L to 4L, maxEver = 4, hammers = 1
         )
         script.place(0)
         assertEquals(8L, script.maxEver)
