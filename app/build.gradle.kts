@@ -1,3 +1,9 @@
+// `java.security.KeyStore` / `java.io.FileInputStream` 必须显式 import：
+// Kotlin DSL 脚本里裸写 `java.xxx` 会被解析成 Gradle 的 `java` 扩展
+// （CI run 53290939201 就是 `Unresolved reference: security`）。
+import java.io.FileInputStream
+import java.security.KeyStore
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -32,8 +38,8 @@ if (releaseBuildRequested && !signingReady) {
 //
 // 这不是「悄悄降级」：密钥库本身没变，签名身份不变，老用户照常覆盖升级。
 fun keyStoreAliases(path: String, storePass: String): List<String> = runCatching {
-    val ks = java.security.KeyStore.getInstance("PKCS12")
-    java.io.FileInputStream(path).use { ks.load(it, storePass.toCharArray()) }
+    val ks = KeyStore.getInstance("PKCS12")
+    FileInputStream(path).use { ks.load(it, storePass.toCharArray()) }
     ks.aliases().toList().filter { ks.isKeyEntry(it) }
 }.getOrElse { emptyList<String>() }
 
@@ -59,8 +65,8 @@ val effectiveKeyPassword: String? = if (signingReady) {
     val alias = effectiveKeyAlias!!
     val given = signingKeyPassword!!
     runCatching {
-        val ks = java.security.KeyStore.getInstance("PKCS12")
-        java.io.FileInputStream(path).use { ks.load(it, storePass.toCharArray()) }
+        val ks = KeyStore.getInstance("PKCS12")
+        FileInputStream(path).use { ks.load(it, storePass.toCharArray()) }
         ks.getKey(alias, given.toCharArray())
     }.fold({ given }, { storePass })
 } else null
