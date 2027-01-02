@@ -61,6 +61,22 @@ class MergeFall(
         /** 数值上限。再往上 Long 就要溢出了，且屏幕上也放不下。 */
         private const val CAP = 4611686018427387904L // 2^62
 
+        /**
+         * 候补最多铺开几档（`minTile` 的 1、2、4、8… 倍）。
+         *
+         * 太少（例如只有两档）就会像以前那样反复出同一个数、两张卡经常一模一样；
+         * 太多又会把很大的数漏给刚开局的玩家。七档够用。
+         */
+        private const val MAX_TIERS = 7
+
+        /**
+         * 各档的权重（%），下标 0 是最小档。和 = 100。
+         *
+         * 越小的档越常见，但**相邻档之间只差一档**，不会出现
+         * 「七成都是同一个数」那种“不像随机”的手感。
+         */
+        private val TIER_WEIGHTS = intArrayOf(26, 22, 18, 14, 10, 6, 4)
+
         // 数字缩写（2048 → 2K）是公共能力，放在 core/NumberLabel 里 ——
         // 2048 和这个游戏都要用同一套口径，各写一份迟早会不一致。
 
@@ -159,15 +175,60 @@ class MergeFall(
     }
 
     /**
-     * 发一个候补数字。
+     * 发一个候补数字：**多档加权随机**。
      *
-     * 偏向小档（七成）：全都发大档的话，棋盘上堆满合不掉的大数，
-     * 一局很快就卡死；全都发小档又攒不出新数。三七开是能同时喂饱
-     * 「有东西可合」和「往上爬」的比例。
+     * 用户要求「跟俄罗斯方块一样随机」—— 也就是说两张卡应该是两个独立抽出来的数，
+     * 而不是同一个数反复出现。
+     *
+     * ## 以前为什么不像随机
+     *
+     * 老写法只有两档：`minTile` 七成、`minTile * 2` 三成。于是两张卡有
+     * 0.7² + 0.3² = **58%** 的概率完全一样 —— 玩家连点几下都在推同一个数，
+     * 看起来就是「根本是固定的」。
+     *
+     * ## 现在的取法
+     *
+     * 从 `minTile` 起往上铺几档（最多 [MAX_TIERS] 档），按 [TIER_WEIGHTS]
+     * 加权抽一个。档位上限由 `maxEver` 控住（不超过历史最大的 2 倍），
+     * 否则刚开局就可能漏一颗 1024 下来。
+     *
+     * 两档权重差不超过一档，所以「小数字偏多」和「不会老出同一个数」同时成立。
      */
     private fun pick(): Long {
         scripted?.removeFirstOrNull()?.let { return it }
-        return if (rng.nextInt(100) < 70) minTile else minTile * 2
+        val tiers = tierCount()
+        var total = 0
+        for (i in 0 until tiers) total += TIER_WEIGHTS[i]
+        var roll = rng.nextInt(total)
+        var v = minTile
+        for (i in 0 until tiers) {
+            if (roll < TIER_WEIGHTS[i]) return v.coerceAtMost(CAP)
+            roll -= TIER_WEIGHTS[i]
+            // 再往上翻就要溢出 CAP 了，直接停在最高档
+            if (v >= CAP / 2) return CAP
+            v *= 2
+        }
+        return minTile
+    }
+
+    /** 候补要铺开几档（1..[MAX_TIERS]）。 */
+    private fun tierCount(): Int {
+        // 档位上限：不超过历史最大数的 2 倍；还没开始玩时给到 minTile*8 就够。
+        // maxEver 接近 CAP 时 `* 2` 会溢出成负数，所以先除、再比。
+        val top = when {
+            maxEver <= 0L -> if (minTile <= CAP / 8) minTile * 8 else CAP
+            maxEver >= CAP / 2 -> CAP
+            else -> maxEver * 2
+        }
+        val floor = if (minTile <= CAP / 4) minTile * 4 else CAP
+        var n = 1
+        var t = minTile
+        val limit = if (top < floor) floor else top
+        while (n < MAX_TIERS && t < limit && t <= CAP / 2) {
+            t *= 2
+            n++
+        }
+        return n
     }
 
     // ---------- 落子 ----------

@@ -102,6 +102,59 @@ class MergeFallTest {
         assertEquals("0", NumberLabel.short(0))
     }
 
+    // ==================== 候补发牌 ====================
+
+    @Test
+    fun `候补会出好几个不同档位 不是反复同一个数`() {
+        // 用户要的「跟俄罗斯方块一样随机」。旧写法只有两档（minTile 七成、它的 2 倍三成），
+        // 所以两张卡 58% 的概率一模一样 —— 玩家连点几下都在推同一个数。
+        val g = MergeFall(5, 9, kotlin.random.Random(7))
+        val seen = HashSet<Long>()
+        repeat(300) {
+            g.reset()
+            seen.add(g.candidate(0))
+        }
+        assertTrue("候补太单调，300 次只出了 $seen", seen.size >= 4)
+    }
+
+    @Test
+    fun `两张候补同值的比例明显低于一半`() {
+        val g = MergeFall(5, 9, kotlin.random.Random(11))
+        var same = 0
+        val n = 400
+        repeat(n) {
+            g.reset()
+            if (g.candidate(0) == g.candidate(1)) same++
+        }
+        // 四档权重下理论值约 26%；旧写法的 58% 会在这里直接被抓住
+        assertTrue("同值 $same/$n 次，还是老样子", same < n * 45 / 100)
+    }
+
+    @Test
+    fun `开局候补只在最小档到它的 8 倍之间`() {
+        // 不能一开局就漏一颗 1024 下来
+        val g = MergeFall(5, 9, kotlin.random.Random(3))
+        val allowed = setOf(2L, 4L, 8L, 16L)
+        repeat(200) {
+            g.reset()
+            assertTrue("候补出了 ${g.candidate(0)}", g.candidate(0) in allowed)
+            assertTrue("候补出了 ${g.candidate(1)}", g.candidate(1) in allowed)
+        }
+    }
+
+    @Test
+    fun `历史最大越大 候补里能出现更大的数`() {
+        // 档位上限跟着 maxEver 走：最大才 16 的局不该出 128
+        val g = boardOf(cand = 2L to 2L, maxEver = 64)
+        val seen = HashSet<Long>()
+        for (i in 0 until 80) {
+            g.place(i % 5)
+            seen.add(g.candidate(0))
+            seen.add(g.candidate(1))
+        }
+        assertTrue("最大 64 的局里还是只出 $seen", seen.any { it > 16 })
+    }
+
     // ==================== 合并公式 ====================
 
     @Test
