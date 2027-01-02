@@ -42,12 +42,14 @@ class MergeFallTest {
         maxEver: Long = 0,
         minTile: Long = 2,
         score: Long = 0,
+        hammers: Int = 0,
         script: List<Long>? = null
     ): MergeFall {
         val g = MergeFall()
-        val sb = StringBuilder("MF2")
+        val sb = StringBuilder("MF3")
         sb.append("|5|9")
         sb.append('|').append(score).append('|').append(maxEver).append('|').append(minTile)
+        sb.append('|').append(hammers)
         sb.append("|0|").append(cand.first).append(',').append(cand.second).append('|')
         for (c in 0 until 5) {
             if (c > 0) sb.append('/')
@@ -146,20 +148,34 @@ class MergeFallTest {
     @Test
     fun `三个相同的数一次合出 8 不是先合 4 再合 4`() {
         // 用户明确说的：「3 个 2 会直接合成 8」
-        val g = boardOf(listOf(2, 2, 2), cand = 64L to 64L)
-        g.place(4)
+        // 注意落点：既然是「只合落点那一组」，这三颗必须在**同一列**里
+        val g = boardOf(listOf(2, 2), cand = 2L to 2L)
+        g.place(0)
         assertEquals(8L, g.score)
-        assertEquals(listOf(8L, 64L), occupied(g).sorted())
+        assertEquals(listOf(8L), occupied(g))
     }
 
     @Test
-    fun `连锁合并且新数继续和邻居合`() {
-        // 2 2 4 + 推入 4 → 两个 4 合 8，剩下两个 2 再合 4
+    fun `连锁只从落点出发 远处的同值不会被顺手合掉`() {
+        // 这一条是 0.2.63 的回归点。早期版本「落点没得合就扫全盘找一对」，
+        // 于是往第 0 列丢一颗 4，列里上面那两个 2 自己合成了 4 ——
+        // 玩家根本没碰它们，看到的就是「小数字莫名其妙没了」。
+        //
+        // 现在只有合出来的数正好和邻居相等才继续，所以两个 2 必须原样留着。
         val g = boardOf(listOf(2, 2, 4), cand = 4L to 4L, maxEver = 4)
         g.place(0)
-        // 8（落点合出来的）+ 4（两个 2 收尾合出来的）
-        assertEquals(12L, g.score)
-        assertEquals(listOf(4L, 8L, 0L, 0L, 0L, 0L, 0L, 0L, 0L), column(g, 0))
+        assertEquals("只合了落点那一组 4+4", 8L, g.score)
+        assertEquals(listOf(2L, 2L, 8L, 0L, 0L, 0L, 0L, 0L, 0L), column(g, 0))
+    }
+
+    @Test
+    fun `合出来的新数和邻居相等时继续连锁`() {
+        // 落点合出 8，而上面正好还有一颗 8 —— 这种连锁必须发生
+        val g = boardOf(listOf(4, 4, 4), cand = 4L to 4L, maxEver = 4)
+        g.place(0)
+        // 三颗 4 + 推入的 4 = 一组 4 颗 → 4 * 2^3 = 32，一次到底
+        assertEquals(32L, g.score)
+        assertEquals(listOf(32L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L), column(g, 0))
     }
 
     @Test
@@ -206,6 +222,25 @@ class MergeFallTest {
     }
 
     @Test
+    fun `一手棋最多抬一档 不会连环清光小数字`() {
+        // 0.2.63 的回归点。早期版本一次多合把 maxEver 直接顶高好几档，
+        // 同一步里 minTile 连抬 2→4→8→16，盘上小数字一次性被清空 ——
+        // 玩家反馈「明显小数字也没了」。
+        //
+        // 摆一个会合出很大数的盘面：两颗 64 合 128，128/8 = 16，
+        // 按公式一次就该抬到 16，但现在只允许抬一档到 4。
+        val g = boardOf(
+            listOf(64), listOf(2), listOf(2), cand = 64L to 64L, maxEver = 64
+        )
+        g.place(0)
+        assertEquals(128L, g.maxEver)
+        // 128/8 = 16，按公式该抬到 16；现在只允许抬一档 → 4
+        assertEquals("一手只抬一档：2 → 4", 4L, g.minTile)
+        // minTile=4 时盘上的 2 仍小于它，会被清 —— 关键是**只抬一档**，不是不清
+        assertFalse(occupied(g).any { it == 2L })
+    }
+
+    @Test
     fun `最大数没到 8 倍不抬档`() {
         val g = boardOf(listOf(4), cand = 4L to 4L)
         g.place(0)
@@ -218,13 +253,31 @@ class MergeFallTest {
 
     @Test
     fun `满盘但还能合就不算结束`() {
-        // 5 列 × 9 行全满，左右两列同值 —— 能合就不算死
+        // 满盘时推入只落在**最下面一行**（最早的被挤掉了），所以「还能合」
+        // 必须是底部那一行有同值邻居 —— 摆满盘面顶部有同值是合不上的，
+        // 因为连锁只从落点出发，碰不到它们。
         val g = boardOf(
-            List(9) { 2L }, List(9) { 2L }, List(9) { 4L }, List(9) { 8L }, List(9) { 16L },
-            cand = 32L to 32L, maxEver = 16
+            listOf(4L, 8L, 16L, 32L, 64L, 128L, 256L, 512L, 2L),
+            listOf(8L, 16L, 32L, 64L, 128L, 256L, 512L, 1024L, 4096L),
+            listOf(16L, 32L, 64L, 128L, 256L, 512L, 1024L, 2048L, 8192L),
+            listOf(32L, 64L, 128L, 256L, 512L, 1024L, 2048L, 4096L, 16384L),
+            listOf(64L, 128L, 256L, 512L, 1024L, 2048L, 4096L, 8192L, 32768L),
+            cand = 2L to 2L, maxEver = 32768, minTile = 2
         )
         assertEquals(45, occupied(g).size)
-        assertFalse("满盘但盘上有相邻同值，不该判死", g.over)
+        assertFalse("底行 2 旁边还有 2，推进去能合，不该判死", g.over)
+
+        // 对照：同样满盘，但底下那两颗 2 换成别的数就真死了
+        val dead = boardOf(
+            listOf(4L, 8L, 16L, 32L, 64L, 128L, 256L, 512L, 4096L),
+            listOf(8L, 16L, 32L, 64L, 128L, 256L, 512L, 1024L, 8192L),
+            listOf(16L, 32L, 64L, 128L, 256L, 512L, 1024L, 2048L, 16384L),
+            listOf(32L, 64L, 128L, 256L, 512L, 1024L, 2048L, 4096L, 32768L),
+            listOf(64L, 128L, 256L, 512L, 1024L, 2048L, 4096L, 8192L, 65536L),
+            cand = 2L to 2L, maxEver = 65536, minTile = 2
+        )
+        assertEquals(45, occupied(dead).size)
+        assertTrue("底行没有同值邻居、候补也合不上，应该判死", dead.over)
     }
 
     @Test
@@ -284,10 +337,13 @@ class MergeFallTest {
     fun `坏存档不认 由上层开新局`() {
         for (bad in listOf(
             "", "garbage", "MF1|5|9|0|0|2|0|2,2|",
-            "MF2|9|5|0|0|2|0|2,2|",   // 旧版尺寸（9 列 5 行），必须拒
-            "MF2|4|9|0|0|2|0|2,2|",   // 列数对不上
-            "MF2|5|9|-1|0|2|0|2,2|",  // 负分
-            "MF2|5|9|0|0|2|0|2,0|"    // 候补为 0
+            "MF1|5|9|0|0|2|0|2,2|",
+            "MF2|5|9|0|0|2|0|2,2|",   // 0.2.62 及以前的存档格式，没有锤子段
+            "MF3|9|5|0|0|2|0|0|2,2|", // 旧尺寸（9 列 5 行），必须拒
+            "MF3|4|9|0|0|2|0|0|2,2|", // 列数对不上
+            "MF3|5|9|-1|0|2|0|0|2,2|", // 负分
+            "MF3|5|9|0|0|2|-1|0|2,2|", // 锤子数不能是负的
+            "MF3|5|9|0|0|2|0|0|2,0|"  // 候补为 0
         )) {
             assertFalse("坏存档不该被接受：$bad", MergeFall().deserialize(bad))
         }
@@ -300,5 +356,89 @@ class MergeFallTest {
         assertTrue(h.deserialize(g.serialize()))
         h.place(0)
         assertEquals(16L, h.score)
+    }
+
+    // ==================== 锤子 ====================
+
+    @Test
+    fun `刷新最大数字奖励一把锤子 可以累计`() {
+        val g = boardOf(
+            listOf(2), listOf(2), cand = 2L to 2L, hammers = 0
+        )
+        g.place(0)   // 2 + 2 = 4，刷新最大值
+        assertEquals(4L, g.maxEver)
+        assertEquals("刷新最大值给一把", 1, g.hammers)
+
+        // 再推一颗 4 进来合掉 → 8，又刷新一次
+        val script = boardOf(
+            listOf(4), listOf(4), cand = 4L to 4L, maxEver = 4, hammers = 1
+        )
+        script.place(0)
+        assertEquals(8L, script.maxEver)
+        assertEquals("第二次刷新再给一把，累计到 2", 2, script.hammers)
+    }
+
+    @Test
+    fun `没刷新最大数字不给锤子`() {
+        val g = boardOf(listOf(2, 2), cand = 2L to 2L, maxEver = 64, hammers = 0)
+        g.place(0)
+        assertEquals("合出 8 没超过历史最大 64", 64L, g.maxEver)
+        assertEquals(0, g.hammers)
+    }
+
+    @Test
+    fun `锤子敲掉一颗棋 数量减一 格子变空`() {
+        val g = boardOf(listOf(2, 4, 8), cand = 2L to 2L, hammers = 2)
+        assertTrue(g.smash(0, 1))
+        assertEquals(1, g.hammers)
+        // 敲掉中间的 4：2 和 8 贴顶补位，**相对顺序不变**（2 仍在 8 上面）
+        assertEquals(listOf(2L, 8L, 0L, 0L, 0L, 0L, 0L, 0L, 0L), column(g, 0))
+    }
+
+    @Test
+    fun `锤子敲掉之后不自动合并`() {
+        // 敲棋是「主动清掉一颗」，不是「顺便再合一把」。
+        // 否则玩家敲掉一颗 2、旁边两颗 4 自己合了，会觉得工具不受控制。
+        val g = boardOf(listOf(4, 4, 8), cand = 2L to 2L, hammers = 1)
+        val before = g.score
+        assertTrue(g.smash(0, 2))   // 敲掉 8
+        assertEquals(before, g.score)
+        assertEquals("两颗 4 必须原样留着", listOf(4L, 4L, 0L, 0L, 0L, 0L, 0L, 0L, 0L), column(g, 0))
+    }
+
+    @Test
+    fun `没锤子敲不动 空格子敲不动`() {
+        val g = boardOf(listOf(2), cand = 2L to 2L, hammers = 0)
+        assertFalse("没锤子不许敲", g.smash(0, 0))
+        assertEquals(listOf(2L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L), column(g, 0))
+
+        val h = boardOf(listOf(2), cand = 2L to 2L, hammers = 3)
+        assertFalse("空格子不该消耗锤子", h.smash(1, 0))
+        assertEquals(3, h.hammers)
+    }
+
+    @Test
+    fun `锤子能把死局敲活`() {
+        // 满盘且没得合 → 死局。敲掉一颗就空出一格，可以继续了。
+        val low = listOf(2L, 4L, 8L, 16L, 32L, 64L, 128L, 256L, 512L)
+        val high = listOf(
+            1024L, 2048L, 4096L, 8192L, 16384L, 32768L, 65536L, 131072L, 262144L
+        )
+        val g = boardOf(
+            low, high, low, high, low,
+            cand = 32768L to 65536L, maxEver = 262144, minTile = 32768,
+            hammers = 1
+        )
+        assertTrue(g.over)
+        assertTrue(g.smash(0, 0))
+        assertFalse("敲开一格就不该再是死局", g.over)
+    }
+
+    @Test
+    fun `锤子数量能存能读`() {
+        val g = boardOf(listOf(8), cand = 8L to 8L, hammers = 3)
+        val h = MergeFall()
+        assertTrue(h.deserialize(g.serialize()))
+        assertEquals(3, h.hammers)
     }
 }

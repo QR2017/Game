@@ -102,6 +102,18 @@ class MergeFall(
     var moves: Int = 0
         private set
 
+    /**
+     * 锤子数量。**刷新全场最大值奖励一把，可以攒着**。
+     *
+     * 用在哪：敲掉盘上任意一颗不想要的棋子，不参与合并、不加分。
+     * 上限是防止存档被改出一个荒唐值；正常一局十几把已经很多了。
+     */
+    var hammers: Int = 0
+        private set
+
+    /** 锤子上限。攒到这么多就不再给了，免得玩家靠攒锤子躺过难关。 */
+    private val maxHammers = 99
+
     /** 当前选中的候补（点击候补卡片可切换）。 */
     var active: Int = 0
         private set
@@ -139,6 +151,7 @@ class MergeFall(
         over = false
         moves = 0
         active = 0
+        hammers = 0
         cand[0] = pick()
         cand[1] = pick()
     }
@@ -201,19 +214,26 @@ class MergeFall(
     private fun resolve(lc: Int, lr: Int): Boolean {
         var merged = false
         var guard = 0
-        // 每次合并都会让盘上的子变少（>=2 合 1），所以这个循环一定收敛。
-        // guard 只是防止逻辑写错时把界面卡死，正常一局几轮就停。
+        // 连锁**只从落点出发**：合出来的数正好和它的邻居相等，才算下一轮。
+        //
+        // 这里曾经写成「落点没得合就 findAnyGroup() 扫全盘」——
+        // 结果是往第 3 列丢一颗，第 1 列和第 5 列上毫不相干的相同数字自己合掉了，
+        // 玩家看到的就是「小数字莫名其妙没了」。
+        // 远处那些格子他根本没碰，凭什么动它。
+        //
+        // 每次合并至少吃掉两颗、只留一颗，所以循环一定收敛；
+        // guard 只是逻辑写错时不把界面卡死。
         while (guard++ < 1000) {
-            val landing = groupAt(lc, lr)
-            val grp = if (landing.size >= 2) landing else findAnyGroup()
-            if (grp.isEmpty()) {
-                // 没得合了：淘汰一次（清小牌可能又把相同的挤到一起），还抬不起档就收工
-                if (!cull()) return merged
-                continue
-            }
-            val prefer = if (grp === landing) lr * cols + lc else -1
-            mergeGroup(grp, prefer)
+            val grp = groupAt(lc, lr)
+            if (grp.size < 2) break
+            mergeGroup(grp, lr * cols + lc)
             merged = true
+        }
+        // 淘汰和重排各做一次，放在这一手的最末尾：
+        // 合并途中不重排，落点坐标才一直有效（连锁要一直用它）。
+        if (merged) {
+            cull()
+            repack()
         }
         return merged
     }
@@ -246,19 +266,12 @@ class MergeFall(
         return out
     }
 
-    /** 随便找一个能合的组（连锁用）。按列优先、再按行扫，结果稳定可测。 */
-    private fun findAnyGroup(): List<Int> {
-        for (c in 0 until cols) {
-            for (r in 0 until rows) {
-                if (g[c][r] == EMPTY) continue
-                val grp = groupAt(c, r)
-                if (grp.size >= 2) return grp
-            }
-        }
-        return emptyList()
-    }
-
-    /** 合成一颗。`prefer` 是落点（`r * cols + c`），不在组里就取组里最靠上的那格。 */
+    /**
+     * 合成一颗。`prefer` 是落点（`r * cols + c`），不在组里就取组里最靠上的那格。
+     *
+     * **这里不 cull、不 repack**：连锁要一直用落点坐标，重排会把坐标冲掉。
+     * 两件事都挪到 [resolve] 收尾做一次，顺带避免"一手棋淘汰好几轮"。
+     */
     private fun mergeGroup(cells: List<Int>, prefer: Int) {
         val k0 = cells[0]
         val v = g[k0 % cols][k0 / cols]
@@ -267,9 +280,11 @@ class MergeFall(
         val tgt = if (prefer >= 0 && cells.contains(prefer)) prefer else k0
         g[tgt % cols][tgt / cols] = nv
         score += nv
-        if (nv > maxEver) maxEver = nv
-        cull()
-        repack()
+        if (nv > maxEver) {
+            maxEver = nv
+            // 刷新全场最大值 → 奖励一把锤子，可以攒着一次用几把
+            if (hammers < maxHammers) hammers++
+        }
     }
 
     // ---------- 重排与淘汰 ----------
@@ -284,14 +299,23 @@ class MergeFall(
     }
 
     /**
-     * 抬一档最小数并把更小的清掉。
+     * 抬一档最小数并把更小的清掉。**一手棋最多抬一档**。
      *
-     * @return 档位有没有真的抬起来。抬了说明盘面可能变了，外面要再扫一遍合并。
+     * ## 为什么必须限一档
+     *
+     * 早期版本一次多合会把 maxEver 直接顶上去好几档，于是同一步里
+     * `minTile` 连抬三次（2 → 4 → 8 → 16），盘上所有小数字一次性被清空。
+     * 玩家看到的就是「明显小数字也没了」—— 合并本身是好事，不该有这种副作用。
+     *
+     * 限一档之后，一手棋最多清掉一档小数字，节奏是玩家能跟上的。
+     * 下一手还会继续尝试往上抬（`minTile` 已经落后于 maxEver），所以不会漏掉。
+     *
+     * @return 档位有没有真的抬起来。
      */
     private fun cull(): Boolean {
         val want = maxOf(START_MIN, pow2Floor(maxEver / CULL_DIV))
         if (want <= minTile) return false
-        minTile = want
+        minTile = minTile * 2
         var removed = false
         for (c in 0 until cols) {
             for (r in 0 until rows) {
@@ -345,18 +369,50 @@ class MergeFall(
         return s
     }
 
+    // ---------- 锤子 ----------
+
+    /**
+     * 用一把锤子敲掉 `(c, r)` 那颗棋。
+     *
+     * ## 为什么敲掉之后要重排但**不合并**
+     *
+     * 锤子是「我主动清掉一个碍事的东西」，不是「顺便再合一把」。
+     * 敲完自动合的话，玩家敲掉一颗 2 结果旁边两颗 4 自己合了，
+     * 会觉得工具不受自己控制。所以这里只挖空 + 贴顶重排。
+     *
+     * 敲掉之后盘面可能从满变不满，`over` 要重算 —— 否则玩家敲开一格
+     * 却还是死局弹窗。
+     *
+     * @return 真的敲掉了（没锤子 / 格子是空的 / 坐标非法 返回 false）。
+     */
+    fun smash(c: Int, r: Int): Boolean {
+        if (hammers <= 0) return false
+        if (c !in 0 until cols || r !in 0 until rows) return false
+        if (g[c][r] == EMPTY) return false
+        g[c][r] = EMPTY
+        hammers--
+        repack()
+        over = computeOver()
+        moves++
+        return true
+    }
+
     // ---------- 存档 ----------
 
     /**
-     * 格式：`MF2|cols|rows|score|maxEver|minTile|active|候选1,候选2|列0/列1/.../列N`
+     * 格式：`MF3|cols|rows|score|maxEver|minTile|hammers|active|候选1,候选2|列0/列1/.../列N`
      *
      * 列里放的是**从上往下**的非零值，逗号分隔，空格子直接省略。
      * 全空列就是空串 —— `"a//b".split('/')` 在 Kotlin 里保留中间的空段，读得回来。
+     *
+     * 从 MF2 升到 MF3 是为了装 `hammers`（锤子）。**老存档直接不认**，
+     * 由上层开新局 —— 那时候锤子还不存在，硬读出来等于给玩家白送或白扣道具。
      */
     fun serialize(): String {
-        val sb = StringBuilder("MF2")
+        val sb = StringBuilder("MF3")
         sb.append('|').append(cols).append('|').append(rows)
         sb.append('|').append(score).append('|').append(maxEver).append('|').append(minTile)
+        sb.append('|').append(hammers)
         sb.append('|').append(active)
         sb.append('|').append(cand[0]).append(',').append(cand[1])
         sb.append('|')
@@ -377,23 +433,24 @@ class MergeFall(
     /** 读档。尺寸对不上、字段坏了一律返回 false，由调用方开新局。 */
     fun deserialize(s: String): Boolean {
         val parts = s.split('|')
-        // 8 个头部字段 + 1 个把所有列用 `/` 连起来的字段 = 9 段。
-        // 这里曾经写成 `8 + cols`，于是任何合法存档都读不回来（cols=9 时要求 17 段）。
-        if (parts.size != 9 || parts[0] != "MF2") return false
+        // 9 个头部字段 + 1 个把所有列用 `/` 连起来的字段 = 10 段。
+        // 这里曾经写成 `8 + cols`，于是任何合法存档都读不回来（cols=5 时要求 13 段）。
+        if (parts.size != 10 || parts[0] != "MF3") return false
         if (parts[1].toIntOrNull() != cols || parts[2].toIntOrNull() != rows) return false
         val sc = parts[3].toLongOrNull() ?: return false
         val me = parts[4].toLongOrNull() ?: return false
         val mt = parts[5].toLongOrNull() ?: return false
-        val ac = parts[6].toIntOrNull() ?: return false
-        if (sc < 0 || me < 0 || mt < 2 || ac !in 0..1) return false
+        val hm = parts[6].toIntOrNull() ?: return false
+        val ac = parts[7].toIntOrNull() ?: return false
+        if (sc < 0 || me < 0 || mt < 2 || hm < 0 || ac !in 0..1) return false
 
-        val cv = parts[7].split(',')
+        val cv = parts[8].split(',')
         if (cv.size != 2) return false
         val c0 = cv[0].toLongOrNull() ?: return false
         val c1 = cv[1].toLongOrNull() ?: return false
         if (c0 <= 0 || c1 <= 0) return false
 
-        val colsData = parts[8].split('/')
+        val colsData = parts[9].split('/')
         if (colsData.size != cols) return false
         val loaded = Array(cols) { LongArray(rows) }
         for (c in 0 until cols) {
@@ -412,6 +469,7 @@ class MergeFall(
         score = sc
         maxEver = me
         minTile = mt
+        hammers = hm.coerceIn(0, maxHammers)
         active = ac
         cand[0] = c0
         cand[1] = c1

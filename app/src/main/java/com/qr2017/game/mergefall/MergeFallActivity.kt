@@ -48,6 +48,11 @@ class MergeFallActivity : ThemedActivity() {
     private lateinit var tvMax: TextView
     private lateinit var candBox: LinearLayout
     private lateinit var candCards: List<TextView>
+    private lateinit var tvHammer: TextView
+    private lateinit var tvHint: TextView
+
+    /** 锤子模式开没开。开着时点格子是敲棋，不是落子。 */
+    private var hammerMode = false
 
     private val sp by lazy { getSharedPreferences(SP, Context.MODE_PRIVATE) }
     private val prefs by lazy { Prefs(this) }
@@ -85,6 +90,8 @@ class MergeFallActivity : ThemedActivity() {
             gravity = Gravity.CENTER
         }
         head.addView(tvScore, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        tvHammer = textBtn("🔨 0") { toggleHammer() }
+        head.addView(tvHammer)
         head.addView(textBtn("撤销") { undo() })
         head.addView(textBtn("重开") { confirmRestart() })
         head.addView(textBtn("?") { Rules.show(this, GAME_ID) })
@@ -121,14 +128,14 @@ class MergeFallActivity : ThemedActivity() {
         )
 
         // ---------- 候选 ----------
-        val hintRow = TextView(this).apply {
+        tvHint = TextView(this).apply {
             text = "点一列，把这个数字推上去 · 点下面两张卡换数字"
             setTextColor(Palette.p("#9A98A6"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, dp(6))
         }
-        root.addView(hintRow)
+        root.addView(tvHint)
 
         candBox = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -156,6 +163,12 @@ class MergeFallActivity : ThemedActivity() {
             }
         }
         view.onOver = { showOver() }
+        view.onSmashed = {
+            // 敲完之后关掉锤子模式：一把一把点，避免连续误敲
+            setHammerMode(false)
+            refresh()
+            fx.buzz(12)
+        }
 
         restoreOrNew()
     }
@@ -183,6 +196,9 @@ class MergeFallActivity : ThemedActivity() {
         roundRecorded = false
         view.game = g
         view.resetAnim()
+        // 换局/读档后必须退出敲击状态：旧局里开着的锤子模式带到新盘上，
+        // 玩家第一次点列就会变成"敲棋"，白瞎一把锤子。
+        setHammerMode(false)
         refresh()
     }
 
@@ -215,6 +231,11 @@ class MergeFallActivity : ThemedActivity() {
         tvBest.text = "最高 ${NumberLabel.short(best())}"
         tvMin.text = "最小出 ${NumberLabel.short(game.minTile)}"
         tvMax.text = "最大 ${NumberLabel.short(game.maxEver)}"
+        tvHammer.text = "🔨 ${game.hammers}"
+        // 没锤子的时候按钮变暗：点它只会 toast 一句，不如先让玩家看出来
+        tvHammer.setTextColor(
+            if (game.hammers > 0) Palette.p("#F2F1F5") else Palette.p("#5A5866")
+        )
         for (i in 0..1) {
             val card = candCards[i]
             card.text = NumberLabel.short(game.candidate(i))
@@ -233,6 +254,36 @@ class MergeFallActivity : ThemedActivity() {
 
     // ---------- 操作 ----------
 
+    /**
+     * 开关锤子模式。
+     *
+     * 为什么要单独一个模式、而不是「长按敲棋」：这个游戏里点列的频率极高，
+     * 长按误触的代价是把辛辛苦苦攒的锤子敲在一颗不该敲的棋上。
+     * 一个显式的开关，点错了再点一下关掉就行，不会动用道具。
+     */
+    private fun toggleHammer() {
+        if (game.hammers <= 0) {
+            toast("还没有锤子 —— 刷新最大数字才奖励一把")
+            return
+        }
+        setHammerMode(!hammerMode)
+    }
+
+    private fun setHammerMode(on: Boolean) {
+        hammerMode = on && game.hammers > 0
+        view.hammerMode = hammerMode
+        tvHammer.setTextColor(
+            if (hammerMode) Palette.accent
+            else if (game.hammers > 0) Palette.p("#F2F1F5") else Palette.p("#5A5866")
+        )
+        tvHint.text = if (hammerMode) {
+            "点一颗棋敲掉它 · 再点一次 🔨 取消"
+        } else {
+            "点一列，把这个数字推上去 · 点下面两张卡换数字"
+        }
+        if (hammerMode) fx.buzz(6)
+    }
+
     private fun undo() {
         val snap = undoSnap
         if (snap == null) {
@@ -248,6 +299,7 @@ class MergeFallActivity : ThemedActivity() {
         undoSnap = null
         view.game = g
         view.resetAnim()
+        setHammerMode(false)
         refresh()
     }
 

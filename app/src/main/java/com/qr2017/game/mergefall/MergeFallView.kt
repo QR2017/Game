@@ -77,7 +77,27 @@ class MergeFallView(ctx: Context) : View(ctx) {
     /** 死局。上层负责弹「再来一局」。 */
     var onOver: (() -> Unit)? = null
 
+    /** 敲掉一颗之后通知上层（刷新锤子数、可能解除了死局）。 */
+    var onSmashed: ((used: Boolean) -> Unit)? = null
+
+    /**
+     * 锤子模式。
+     *
+     * 开着的时候**点格子**是敲掉那颗，不是往那一列推数字 ——
+     * 两种操作都以「点」为入口，所以必须靠这个开关区分，
+     * 否则玩家想敲棋子会变成落子、想落子会变成敲棋子。
+     *
+     * 开着的时候整块盘压一层淡色遮罩 + 可敲的格子描边，
+     * 让玩家一眼看出「现在点下去是敲不是放」。
+     */
+    var hammerMode: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     private val pTile = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pStroke = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.DEFAULT_BOLD
@@ -158,6 +178,33 @@ class MergeFallView(ctx: Context) : View(ctx) {
             )
         }
 
+        // 锤子模式：整块盘压一层淡色 + 每颗棋描边。
+        // 玩家一眼能看出「现在点下去是敲，不是放」——
+        // 两种操作同样都是"点"，没有这个视觉区分一定误触。
+        if (hammerMode) {
+            pTile.color = 0x55FF7A45
+            canvas.drawRoundRect(
+                RectF(0f, boardTop, width.toFloat(), boardBottom), radius, radius, pTile
+            )
+            pStroke.color = 0xFFFF9A6A.toInt()
+            pStroke.style = Paint.Style.STROKE
+            pStroke.strokeWidth = min(cellW, cellH) * 0.05f
+            for (c in 0 until g.cols) {
+                for (r in 0 until g.rows) {
+                    if (g.at(c, r) == MergeFall.EMPTY) continue
+                    val cx = cellX(c) + cellW / 2f
+                    val cy = cellY(r) + cellH / 2f
+                    val hw = cellW / 2f - min(cellW, cellH) * 0.02f
+                    val hh = cellH / 2f - min(cellW, cellH) * 0.045f
+                    canvas.drawRoundRect(
+                        RectF(cx - hw, cy - hh, cx + hw, cy + hh),
+                        min(cellW, cellH) * 0.16f, min(cellW, cellH) * 0.16f, pStroke
+                    )
+                }
+            }
+            pStroke.style = Paint.Style.FILL
+        }
+
         // 数字
         for (c in 0 until g.cols) {
             for (r in 0 until g.rows) {
@@ -202,10 +249,39 @@ class MergeFallView(ctx: Context) : View(ctx) {
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked != MotionEvent.ACTION_UP) return true
+        if (animating) return true
+        if (hammerMode) {
+            val hit = tileAt(event.x, event.y)
+            if (hit != null) smashAt(hit.first, hit.second)
+            return true
+        }
         val c = columnAt(event.x, event.y)
         if (c < 0) return true
         place(c)
         return true
+    }
+
+    /** 点到了哪颗棋（列, 行）。空格子返回 null —— 敲空气不消耗锤子。 */
+    private fun tileAt(x: Float, y: Float): Pair<Int, Int>? {
+        val g = game ?: return null
+        for (c in 0 until g.cols) {
+            if (x < cellX(c) - gap / 2f || x > cellX(c) + cellW + gap / 2f) continue
+            for (r in 0 until g.rows) {
+                if (y < cellY(r) - gap / 2f || y > cellY(r) + cellH + gap / 2f) continue
+                return if (g.at(c, r) == MergeFall.EMPTY) null else c to r
+            }
+        }
+        return null
+    }
+
+    /** 敲掉一颗：真的敲掉了才回上层，避免"锤子没少但界面闪一下"。 */
+    private fun smashAt(c: Int, r: Int) {
+        val g = game ?: return
+        if (!g.smash(c, r)) return
+        pop.clear()
+        invalidate()
+        onSmashed?.invoke(true)
+        if (g.over) onOver?.invoke()
     }
 
     /** 点在这一列的竖条范围内就算点了这列 —— 包括列内的空白，别让玩家非点准格子。 */
