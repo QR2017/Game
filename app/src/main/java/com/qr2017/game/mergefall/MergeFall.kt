@@ -98,8 +98,6 @@ class MergeFall(
     /** `g[c][r]`，第 0 行在最上面，0 表示空格。 */
     private val g: Array<LongArray> = Array(cols) { LongArray(rows) }
 
-    private val cand = LongArray(2)
-
     /** 当前分数（每次合并加的是**合出来的那个数**）。 */
     var score: Long = 0L
         private set
