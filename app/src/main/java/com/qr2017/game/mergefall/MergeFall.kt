@@ -11,12 +11,10 @@ package com.qr2017.game.mergefall
  * 每列里第 0 行是**最上面**，第 `rows-1` 行是**最下面**（也就是数字进来的那一头）。
  * 数字从下面推进来，整列往上顶；推满 9 个之后再推，最上面那颗被挤掉。
  *
- * 合完之后往回收：剩下的数字**贴着底部**排，空位浮在上面。
- * 所以一列永远是「下面密、上面空」，下一颗从下面推进来，把这摞整体顶高一格。
+ * 合完之后往回收（用户原话「下面的上移」）：空位沉到下面，剩下的数字贴着顶部排。
+ * 所以一列永远是「上面密、下面空」，下一颗从下面的空位推进来。
  *
- * ⚠ 这个方向反过一次（当时写成"空位沉底、数字贴顶"），后果是
- * 点一个空列时新数字出现在屏幕最顶上、和谁都不挨着，**永远合不了**。
- * 玩家看到的就是「现在都不合成了」。
+ * ⚠ 方向被改反过一次（0.2.64 改成"贴底堆叠"），细节见 [push]。
  *
  * ## 合并规则
  *
@@ -191,19 +189,19 @@ class MergeFall(
     }
 
     /**
-     * 从下面推进一颗，返回它落在第几行（恒定是最后一行 `rows - 1`）。
+     * 从下面推进一颗，返回它落在第几行（列里现在有几颗，它就落在第几行）。
      *
-     * ## 数字沉在底部，空位留在上面
+     * ## 数字贴顶，空位沉底
      *
-     * 第 0 行是最上面，第 `rows-1` 行是最下面。列里的数字**贴着底部堆叠**，
-     * 空位浮在上面 ——「从下面推进来」就是这个意思：新数字落在最下面一行，
-     * 把它上面那摞整体顶高一格。
+     * 第 0 行是最上面，第 `rows-1` 行是最下面。列里的数字**贴着顶部堆叠**，
+     * 空位永远留在下面 ——「从下面推进来」= 把这颗接在栈尾，整列往上顶一格。
      *
-     * ⚠ 这里曾经反过来写（贴着顶部堆叠、空位沉底），后果是
-     * **点一个空列，新数字会出现在屏幕最顶上、和谁都不挨着，于是永远合不了**。
-     * 玩家看到的就是「现在都不合成了」。重力方向反了，整局都是废的。
+     * 接完超过 `rows` 颗时，栈头那颗（第 0 行、最早放进来的）被挤掉 ——
+     * 挤掉不算输，这是玩法的一部分。
      *
-     * 接完超过 `rows` 颗时，最上面那颗（最早进来的）被挤掉 —— 挤掉不算输。
+     * ⚠ 这里被改成「贴着底部堆叠」过一次（0.2.64），玩家立刻报
+     * 「也没有位移到最上面」—— 数字积在下面、上面空一片，跟这个游戏的
+     * 长相完全不同。改方向时**以用户看到的为准**，不要凭"从下往上推"字面推断。
      */
     private fun push(c: Int, v: Long): Int {
         val col = g[c]
@@ -212,10 +210,8 @@ class MergeFall(
         for (i in 0 until rows) if (col[i] != EMPTY) stack.add(col[i])
         stack.add(v)
         if (stack.size > rows) stack.removeAt(0)
-        // 贴着底部填：stack 的最后一颗落在第 rows-1 行
-        val pad = rows - stack.size
-        for (i in 0 until rows) col[i] = if (i >= pad) stack[i - pad] else EMPTY
-        return rows - 1
+        for (i in 0 until rows) col[i] = if (i < stack.size) stack[i] else EMPTY
+        return stack.size - 1
     }
 
     /**
@@ -228,6 +224,7 @@ class MergeFall(
     private fun resolve(lc: Int, lr: Int): Boolean {
         var merged = false
         var guard = 0
+        var row = lr
         // 连锁**只从落点出发**：合出来的数正好和它的邻居相等，才算下一轮。
         //
         // 这里曾经写成「落点没得合就 findAnyGroup() 扫全盘」——
@@ -235,20 +232,29 @@ class MergeFall(
         // 玩家看到的就是「小数字莫名其妙没了」。
         // 远处那些格子他根本没碰，凭什么动它。
         //
+        // ## 每合一次就收拢一次（"没有连续合成"就是缺这一步）
+        //
+        // 合并会把组里几颗清空、只留一颗，**留下空洞**。贴着顶部排的列里，
+        // 空洞下方那颗和结果之间隔着一格空白 —— 上下左右不通，连不出第二组。
+        // 于是「合出 8，上面还有一颗 8」这种最常见的连锁永远不发生。
+        //
+        // 所以每合一次立刻 [repack]，结果掉到第 0 行（贴顶），上面那颗紧挨着它，
+        // 下一轮就能继续合 —— 这才是玩家要的连续合成。
+        //
         // 每次合并至少吃掉两颗、只留一颗，所以循环一定收敛；
         // guard 只是逻辑写错时不把界面卡死。
         while (guard++ < 1000) {
-            val grp = groupAt(lc, lr)
+            val grp = groupAt(lc, row)
             if (grp.size < 2) break
-            mergeGroup(grp, lr * cols + lc)
+            mergeGroup(grp, row * cols + lc)
             merged = true
-        }
-        // 淘汰和重排各做一次，放在这一手的最末尾：
-        // 合并途中不重排，落点坐标才一直有效（连锁要一直用它）。
-        if (merged) {
-            cull()
             repack()
+            // 收拢之后这一列剩下的数字全部贴着顶部，结果就在最下面那颗
+            row = countIn(lc) - 1
+            if (row < 0) break
         }
+        // 淘汰放在最后做一次，保证"一手最多抬一档"
+        if (merged) cull()
         return merged
     }
 
@@ -283,8 +289,8 @@ class MergeFall(
     /**
      * 合成一颗。`prefer` 是落点（`r * cols + c`），不在组里就取组里最靠上的那格。
      *
-     * **这里不 cull、不 repack**：连锁要一直用落点坐标，重排会把坐标冲掉。
-     * 两件事都挪到 [resolve] 收尾做一次，顺带避免"一手棋淘汰好几轮"。
+     * **这里不 cull**：淘汰挪到 [resolve] 收尾做一次，保证一手最多抬一档。
+     * 但 repack 由 [resolve] 每合一次调一次 —— 不收拢就连锁不起来。
      */
     private fun mergeGroup(cells: List<Int>, prefer: Int) {
         val k0 = cells[0]
@@ -304,18 +310,23 @@ class MergeFall(
     // ---------- 重排与淘汰 ----------
 
     /**
-     * 每列都把数字贴着**底部**排，空位浮到上面。
+     * 每列都把数字贴着**顶部**排，空位沉到下面（用户原话「下面的上移」）。
      *
-     * 和 [push] 同一个重力方向。两边必须一致 —— 一边贴底一边贴顶，
-     * 就会出现「刚推进来的数字下一手又飘到屏幕顶上」这种鬼现象。
+     * 和 [push] 同一个重力方向，两边必须一致。合并会留下空洞，全靠这一步收拢。
      */
     private fun repack() {
         for (c in 0 until cols) {
             val tiles = ArrayList<Long>(rows)
             for (r in 0 until rows) if (g[c][r] != EMPTY) tiles.add(g[c][r])
-            val pad = rows - tiles.size
-            for (r in 0 until rows) g[c][r] = if (r >= pad) tiles[r - pad] else EMPTY
+            for (r in 0 until rows) g[c][r] = if (r < tiles.size) tiles[r] else EMPTY
         }
+    }
+
+    /** 第 [c] 列现在有几颗（贴顶排，所以最下面那颗就在 `数量-1` 行）。 */
+    private fun countIn(c: Int): Int {
+        var n = 0
+        for (r in 0 until rows) if (g[c][r] != EMPTY) n++
+        return n
     }
 
     /**

@@ -121,8 +121,8 @@ class MergeFallView(ctx: Context) : View(ctx) {
     /**
      * 这一手在动的一颗棋。行号用 Float：动画中间是 3.4 这种，取整就会一顿一顿。
      *
-     * `fromRow` 等于 `rows` 表示「从棋盘下面滑进来」，只给刚推进来的那颗用。
-     * 合出来的新数不是滑进来的，它在原位弹出（`fromRow == toRow`）。
+     * `fromRow` = `toRow + 1` 表示「从下面一格滑上来」，只给这一手新出现的棋用。
+     * `pop` 表示同时由小放大 —— 新合出来的那颗用这个。
      */
     private class Move(
         val value: Long,
@@ -395,56 +395,46 @@ class MergeFallView(ctx: Context) : View(ctx) {
     /**
      * 把「旧列」和「新列」对起来。
      *
-     * 两列都按**自下而上**排（行号大的先），逐个配对同值的：
-     * 配上的从旧行滑到新行；配不上的新棋子从棋盘下方（行 `rows`）冒上来；
-     * 剩下的旧棋子是这一手消失的（被合掉或被顶出去），淡出。
+     * 列里的数字**贴着顶部**排（`push` / `repack` 都保证），所以第 i 颗就在第 i 行。
+     * 从上往下逐个配对同值的：
+     *
+     * - 配上的从旧行滑到新行 —— **合并后整列收拢，它们就是在这往上移**；
+     * - 配不上的（刚推进来的、刚合出来的）从它下面一格滑上来；
+     * - 剩下的旧棋子是这一手消失的（被合掉或被顶出去），淡出。
      */
     private fun buildMoves(before: List<Long>, g: MergeFall, c: Int) {
-        // 每一列永远"贴着底部"排（push / repack 都保证），所以行号可以数出来：
-        // 自下而上第 i 颗就在第 rows-1-i 行。两列都用同一套算法。
-        val beforeBottomUp = ArrayList<Pair<Long, Int>>(before.size)
-        for (i in before.indices.reversed()) {
-            beforeBottomUp.add(before[i] to g.rows - 1 - (before.size - 1 - i))
-        }
+        val beforeTopDown = ArrayList<Pair<Long, Int>>(before.size)
+        for ((i, v) in before.withIndex()) beforeTopDown.add(v to i)
 
-        val afterBottomUp = ArrayList<Pair<Long, Int>>(g.rows)
-        for (r in g.rows - 1 downTo 0) {
+        val afterTopDown = ArrayList<Pair<Long, Int>>(g.rows)
+        for (r in 0 until g.rows) {
             val v = g.at(c, r)
             if (v == MergeFall.EMPTY) continue
-            afterBottomUp.add(v to r)
+            afterTopDown.add(v to r)
         }
 
-        val used = BooleanArray(beforeBottomUp.size)
-        for ((v, toRow) in afterBottomUp) {
+        val used = BooleanArray(beforeTopDown.size)
+        for ((v, toRow) in afterTopDown) {
             var matched = -1
-            for (k in beforeBottomUp.indices) {
-                if (!used[k] && beforeBottomUp[k].first == v) {
+            for (k in beforeTopDown.indices) {
+                if (!used[k] && beforeTopDown[k].first == v) {
                     matched = k
                     break
                 }
             }
             if (matched >= 0) {
                 used[matched] = true
-                val from = beforeBottomUp[matched].second
+                val from = beforeTopDown[matched].second
                 moves.add(Move(v, from.toFloat(), toRow.toFloat(), pop = false))
             } else {
-                // 没配上的都是这一手"新出现"的棋：
-                // · 落在最下面一行 → 是刚推进来的那颗，从棋盘下方滑进来；
-                // · 落在别的行 → 是合出来的新数，原地弹出
-                //   （让它也从下面滑进来会一路穿过上面的棋子，看着像穿模）
-                val fromBelow = toRow == g.rows - 1
-                moves.add(
-                    Move(
-                        v,
-                        if (fromBelow) g.rows.toFloat() else toRow.toFloat(),
-                        toRow.toFloat(),
-                        pop = !fromBelow
-                    )
-                )
+                // 新出现的：从它下面一格滑上来，看着像“从盘底推进来”。
+                // 行号用 toRow+1 而不是写死 rows：写死的话新棋一眼从第 8 行
+                // 飞到第 0 行，中间穿过所有棋子，像穿模。
+                moves.add(Move(v, (toRow + 1).toFloat(), toRow.toFloat(), pop = true))
             }
         }
-        for (k in beforeBottomUp.indices) {
-            if (!used[k]) fades.add(Fade(beforeBottomUp[k].first, beforeBottomUp[k].second.toFloat()))
+        for (k in beforeTopDown.indices) {
+            if (!used[k]) fades.add(Fade(beforeTopDown[k].first, beforeTopDown[k].second.toFloat()))
         }
     }
 

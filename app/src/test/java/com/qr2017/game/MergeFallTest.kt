@@ -11,18 +11,19 @@ import org.junit.Test
  * 「爱合成」规则层测试。
  *
  * 断言写的是**玩家看到的东西**：3 个 2 合出 8、做出 32 之后盘上不再有 2、
- * 满盘但还能合就不算结束。这些都不是从实现反推的，是从玩法反推的。
+ * 满盘还能合就不算结束。这些都不是从实现反推的，是从玩法反推的。
  *
  * ## 盘面方向（和实现同一套坐标）
  *
  * **5 列 × 9 行**，`g[列][行]`，第 0 行是**最上面**，第 8 行是最下面。
  *
- * 数字**贴着底部堆叠，空位浮在上面**：新数字落在最下面一行，
- * 把它上面那摞整体顶高一格；推满 9 格再推，最上面那颗（最早的）被挤掉。
+ * 数字**贴着顶部堆叠，空位沉在下面**：新数字接在栈尾，整列往上顶一格；
+ * 推满 9 格再推，最上面那颗（最早的）被挤掉。合并后的空洞也往上收，
+ * 这就是用户说的「下面的上移」。
  *
- * ⚠ 这个方向反过一次：早期版本写成「贴着顶部堆叠、空位沉底」，
- * 结果点空列时新数字直接出现在屏幕最顶上、和谁都不挨着，**永远合不了** ——
- * 玩家看到的就是「现在都不合成了」。所以测试里每一条关于位置的断言都是在钉重力方向。
+ * ⚠ 这个方向被改反过一次（0.2.64 改成"贴底"），玩家立刻报
+ * 「也没有位移到最上面」—— 数字全积在下面，跟这游戏该有的样子完全不同。
+ * 所以测试里每一条位置断言都同时在钉这个方向。
  *
  * ## 摆盘面的两个坑（都踩过）
  *
@@ -71,10 +72,10 @@ class MergeFallTest {
     private fun occupied(g: MergeFall) =
         (0 until g.cols).flatMap { c -> column(g, c) }.filter { it > 0 }
 
-    /** 9 个 0，后面拼上自下而上的值。写断言时比一堆 0 好读。 */
-    private fun bottom(vararg upFromBottom: Long): List<Long> {
+    /** 9 个 0，开头填上给定值。写断言时比一堆 0 好读。 */
+    private fun top(vararg vals: Long): List<Long> {
         val a = MutableList(9) { 0L }
-        for ((i, v) in upFromBottom.withIndex()) a[8 - i] = v
+        for ((i, v) in vals.withIndex()) a[i] = v
         return a
     }
 
@@ -120,12 +121,12 @@ class MergeFallTest {
     // ==================== 重力方向（回归点） ====================
 
     @Test
-    fun `空列推入落在最下面一行`() {
-        // 这一条是「现在都不合成了」那个 bug 的回归点。
-        // 早期版本把新数字放在第 0 行（屏幕最上面），它和谁都不挨着，永远合不了。
+    fun `空列推入落在最上面一行`() {
+        // 「也没有位移到最上面」就是这么来的：0.2.64 把重力改成了贴底，
+        // 推进来的数字积在屏幕最下面，上面一片空 —— 看着跟没动一样。
         val g = game(8, 8, 8)
         g.place(3)
-        assertEquals(bottom(8L), column(g, 3))
+        assertEquals(top(8L), column(g, 3))
     }
 
     @Test
@@ -135,7 +136,7 @@ class MergeFallTest {
             cand = 1024L to 1024L
         )
         g.place(0)
-        // 整列往上顶一格，新的 1024 落在最下面，最早的 2 掉出去
+        // 整列往上顶一格，新的 1024 接在栈尾，最早的 2 被挤出去
         assertEquals(
             listOf(4L, 8L, 16L, 32L, 64L, 128L, 256L, 512L, 1024L),
             column(g, 0)
@@ -148,9 +149,9 @@ class MergeFallTest {
     fun `两个相同的数合起来`() {
         val g = game(2, 2, 2, 2)
         g.place(4)
-        assertEquals(bottom(2L), column(g, 4))
+        assertEquals(top(2L), column(g, 4))
         g.place(4)
-        assertEquals(bottom(4L), column(g, 4))
+        assertEquals(top(4L), column(g, 4))
         assertEquals(4L, g.score)
     }
 
@@ -160,7 +161,7 @@ class MergeFallTest {
         val g = boardOf(listOf(2, 2), cand = 2L to 2L)
         g.place(0)
         assertEquals(8L, g.score)
-        assertEquals(bottom(8L), column(g, 0))
+        assertEquals(top(8L), column(g, 0))
         assertEquals(listOf(8L), occupied(g))
     }
 
@@ -169,14 +170,24 @@ class MergeFallTest {
         // 早期版本「落点没得合就扫全盘找一对」，于是往第 0 列丢一颗，
         // 别的列上两个 2 自己合成了 4 —— 玩家根本没碰它们，
         // 看到的就是「小数字莫名其妙没了」。
-        //
-        // 这里第 0 列推入 4 后和上面的 4 合出 8；第 1 列那两个 2 必须原样留着。
         val g = boardOf(listOf(4), listOf(2, 2), cand = 4L to 4L, maxEver = 4)
         g.place(0)
         assertEquals("只合了落点那一组 4+4", 8L, g.score)
-        assertEquals(bottom(8L), column(g, 0))
-        // 第 1 列原封不动（重排后贴着底部）
-        assertEquals(bottom(2L, 2L), column(g, 1))
+        assertEquals(top(8L), column(g, 0))
+        assertEquals("第 1 列原封不动", top(2L, 2L), column(g, 1))
+    }
+
+    @Test
+    fun `连续合成 合出来的数和上面同值就接着合`() {
+        // 用户报的「没有连续合成」：合出 8 之后上面正好有一颗 8，
+        // 但中间隔着空洞、上下不相邻，于是永远不再合。
+        // 现在每合一次就收拢一次，8 掉到第 0 行，和上面的 8 挨着 → 16。
+        //
+        // 盘面（第 0 列，从上往下）：32, 8, 8；推入一颗 8。
+        val g = boardOf(listOf(32, 8, 8), cand = 8L to 8L, maxEver = 32)
+        g.place(0)
+        assertEquals("8+8+8 先合 32，再和上面的 32 合 64", top(64L), column(g, 0))
+        assertEquals("32 + 64", 96L, g.score)
     }
 
     @Test
@@ -185,33 +196,30 @@ class MergeFallTest {
         val g = boardOf(listOf(4, 4, 4), cand = 4L to 4L, maxEver = 4)
         g.place(0)
         assertEquals(32L, g.score)
-        assertEquals(bottom(32L), column(g, 0))
+        assertEquals(top(32L), column(g, 0))
     }
 
     @Test
     fun `合出来的数留在落点那一格`() {
         // 先垫一颗 4，再连推两个 8：合出来的 16 应该留在落点（最下面），
-        // 4 被顶到它上面一格 —— 这就是「留着落点那格」
+        // 4 被收拢到它上面一格 —— 这就是「留在落点那格」
         val g = boardOf(
             emptyList(), emptyList(), listOf(4L),   // 4 摆在第 2 列
             cand = 8L to 8L, script = listOf(8L)
         )
         g.place(2)
         g.place(2)
-        // bottom(...) 是自下而上写的：16 在落点（最下面那格），4 被顶上去一格
-        assertEquals(bottom(16L, 4L), column(g, 2))
+        assertEquals(top(4L, 16L), column(g, 2))
         assertEquals(16L, g.score)
     }
 
     // ==================== 重排 ====================
 
     @Test
-    fun `合并后的空洞浮到上面 数字贴着底部`() {
-        // 同列两颗 2 + 推一颗 2 → 一次合出 8，占过的三格只留一颗，
-        // 空出来的两格浮到上面，8 贴到最底下
+    fun `合并后的空洞往下收 数字贴着顶部`() {
         val g = boardOf(listOf(2, 2), cand = 2L to 2L)
         g.place(0)
-        assertEquals(bottom(8L), column(g, 0))
+        assertEquals(top(8L), column(g, 0))
     }
 
     // ==================== 淘汰 ====================
@@ -262,9 +270,8 @@ class MergeFallTest {
 
     @Test
     fun `满盘但还能合就不算结束`() {
-        // 满盘时推入只落在**最下面一行**，所以「还能合」必须是底行有同值邻居 ——
-        // 顶部有同值是合不上的（连锁只从落点出发，碰不到它们）。
-        // 这里第 0 列底行是 2，推进一颗 2 就和它上下相邻。
+        // 满盘时推入接在栈尾（第 8 行），所以「还能合」必须是**每一列最下面那颗**
+        // 与左右邻居同值 —— 贴顶排法下，新数字只挨着本列最下面那颗和左右两列最下面那颗。
         val g = boardOf(
             listOf(4L, 8L, 16L, 32L, 64L, 128L, 256L, 512L, 2L),
             listOf(8L, 16L, 32L, 64L, 128L, 256L, 512L, 1024L, 4096L),
@@ -279,8 +286,6 @@ class MergeFallTest {
 
     @Test
     fun `满盘且两个候补放哪都没得合才算结束`() {
-        // 相邻列错开一整轮，每列自上而下严格递增，底行两两不同；
-        // 候补 2 推进任何一列都只落在底行、和左右邻居都不同值 —— 合不出东西
         val dead = deadBoard()
         assertEquals(45, occupied(dead).size)
         assertTrue("满盘 + 没得合，应该判死", dead.over)
@@ -327,12 +332,12 @@ class MergeFallTest {
     }
 
     @Test
-    fun `锤子敲掉一颗棋 数量减一 上面的沉下来`() {
+    fun `锤子敲掉一颗棋 数量减一 上面的整体上移`() {
         val g = boardOf(listOf(2, 4, 8), cand = 2L to 2L, hammers = 2)
         assertTrue(g.smash(0, 1))   // 敲掉中间的 4
         assertEquals(1, g.hammers)
-        // 2 和 8 贴着底部补位，**相对顺序不变**（2 仍在上）
-        assertEquals(bottom(8L, 2L), column(g, 0))
+        // 2 和 8 贴着顶部补位，**相对顺序不变**（2 仍在上）
+        assertEquals(top(2L, 8L), column(g, 0))
     }
 
     @Test
@@ -343,7 +348,7 @@ class MergeFallTest {
         val before = g.score
         assertTrue(g.smash(0, 2))   // 敲掉 8
         assertEquals(before, g.score)
-        assertEquals("两颗 4 必须原样留着", bottom(4L, 4L), column(g, 0))
+        assertEquals("两颗 4 必须原样留着", top(4L, 4L), column(g, 0))
     }
 
     @Test
@@ -399,9 +404,9 @@ class MergeFallTest {
         val g = boardOf(listOf(8), emptyList(), listOf(16, 32), cand = 2L to 2L)
         val h = MergeFall()
         assertTrue(h.deserialize(g.serialize()))
-        assertEquals(listOf(8L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L), column(h, 0))
+        assertEquals(top(8L), column(h, 0))
         assertEquals(List(9) { 0L }, column(h, 1))
-        assertEquals(listOf(16L, 32L, 0L, 0L, 0L, 0L, 0L, 0L, 0L), column(h, 2))
+        assertEquals(top(16L, 32L), column(h, 2))
     }
 
     @Test
@@ -427,6 +432,6 @@ class MergeFallTest {
         assertTrue(h.deserialize(g.serialize()))
         h.place(0)
         assertEquals(16L, h.score)
-        assertEquals(bottom(16L), column(h, 0))
+        assertEquals(top(16L), column(h, 0))
     }
 }
