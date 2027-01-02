@@ -36,8 +36,11 @@ class MergeFall(
     val cols: Int = COLS,
     val rows: Int = ROWS,
     private val rng: kotlin.random.Random = kotlin.random.Random.Default,
-    private val scripted: ArrayDeque<Long>? = null
+    scripted: ArrayDeque<Long>? = null
 ) {
+
+    /** 发牌脚本。开局 [reset] 就会取走两张，所以中途要钉死后续发什么得用 [useScript] 重新灌。 */
+    private var scripted: ArrayDeque<Long>? = scripted
 
     companion object {
         const val COLS = 9
@@ -110,6 +113,17 @@ class MergeFall(
 
     fun setActive(i: Int) {
         if (i in 0..1) active = i
+    }
+
+    /**
+     * 测试用：重新灌发牌脚本。
+     *
+     * 为什么不能只靠构造参数：开局 [reset] 要发两张候补，脚本头两个值当场就被取走了。
+     * 「摆一个盘面再从中间接着走」的测试，如果不重新灌，第二步拿到的是随机数，
+     * 断言就会时红时绿。生产代码不调这个。
+     */
+    fun useScript(vararg v: Long) {
+        scripted = ArrayDeque(v.toList())
     }
 
     // ---------- 开局 ----------

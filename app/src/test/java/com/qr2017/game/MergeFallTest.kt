@@ -38,7 +38,7 @@ class MergeFallTest {
         score: Long = 0,
         script: List<Long>? = null
     ): MergeFall {
-        val g = MergeFall(scripted = script?.let { ArrayDeque(it) })
+        val g = MergeFall()
         val sb = StringBuilder("MF2")
         sb.append("|9|5")
         sb.append('|').append(score).append('|').append(maxEver).append('|').append(minTile)
@@ -48,6 +48,8 @@ class MergeFallTest {
             sb.append((cols.getOrNull(c) ?: emptyList()).filter { it > 0 }.joinToString(","))
         }
         assertTrue("测试盘面本身要能读回来", g.deserialize(sb.toString()))
+        // 脚本要在读档**之后**灌：构造函数里开局那一次会把头两个值吃掉
+        if (script != null) g.useScript(*script.toLongArray())
         return g
     }
 
@@ -139,7 +141,10 @@ class MergeFallTest {
     fun `合出来的数留在落点那一格`() {
         // 先垫一颗 4，再连推两个 8：合出来的 16 应该留在 4 的**下面**，
         // 而不是跳到上面去 —— 「留着落点那格」就是这么体现的
-        val g = boardOf(listOf(4), cand = 8L to 8L, script = listOf(8L))
+        val g = boardOf(
+            emptyList(), emptyList(), listOf(4L),   // 4 摆在第 2 列
+            cand = 8L to 8L, script = listOf(8L)
+        )
         g.place(2)
         g.place(2)
         assertEquals(4L, g.at(2, 0))
