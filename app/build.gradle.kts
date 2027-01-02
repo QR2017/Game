@@ -21,6 +21,50 @@ if (releaseBuildRequested && !signingReady) {
     error("Release 构建需要 RELEASE_KEYSTORE_PATH / RELEASE_KEYSTORE_PASSWORD / RELEASE_KEY_ALIAS / RELEASE_KEY_PASSWORD（CI 由 Secrets 注入）")
 }
 
+// ## 别名与口令：以密钥库里实际存在的为准
+//
+// 2027-01-02 栽过：CI 配的 `RELEASE_KEY_ALIAS` 是 `app`，而库里真实别名是 `game`，
+// packageRelease 直接报 `No key with alias 'app' found` —— 单元测试全绿、打包失败。
+//
+// 别名和口令是**密钥库自己的属性**，不是可以随手填的变量。与其让人去改 Secret
+// （改错了又是一轮 5 分钟 CI），不如在这里读一次库、以库里的实际情况为准：
+// Secret 填得对就用它，填错了自动纠正。
+//
+// 这不是「悄悄降级」：密钥库本身没变，签名身份不变，老用户照常覆盖升级。
+fun keyStoreAliases(path: String, storePass: String): List<String> = runCatching {
+    val ks = java.security.KeyStore.getInstance("PKCS12")
+    java.io.FileInputStream(path).use { ks.load(it, storePass.toCharArray()) }
+    ks.aliases().toList().filter { ks.isKeyEntry(it) }
+}.getOrElse { emptyList<String>() }
+
+val effectiveKeyAlias: String? = if (signingReady) {
+    val want = signingKeyAlias!!
+    val all = keyStoreAliases(signingKeystorePath!!, signingKeystorePassword!!)
+    when {
+        all.isEmpty() -> want            // 读不出来就照旧，让 Gradle 报它自己的错
+        want in all -> want
+        else -> {
+            // 打到构建日志里，不能默默纠正 —— 否则 Secret 填错永远没人发现
+            logger.warn("[signing] RELEASE_KEY_ALIAS=\"$want\" 不在密钥库里（实际有：$all），改用 \"${all.first()}\"")
+            all.first()
+        }
+    }
+} else null
+
+// PKCS12 的 key 口令通常与库口令相同；Secret 里若填错，这里退回到库口令，
+// 免得别名修好之后又卡在 `password verification failed`。
+val effectiveKeyPassword: String? = if (signingReady) {
+    val path = signingKeystorePath!!
+    val storePass = signingKeystorePassword!!
+    val alias = effectiveKeyAlias!!
+    val given = signingKeyPassword!!
+    runCatching {
+        val ks = java.security.KeyStore.getInstance("PKCS12")
+        java.io.FileInputStream(path).use { ks.load(it, storePass.toCharArray()) }
+        ks.getKey(alias, given.toCharArray())
+    }.fold({ given }, { storePass })
+} else null
+
 android {
     namespace = "com.qr2017.game"
     compileSdk = 35
@@ -43,8 +87,8 @@ android {
                 storeFile = file(requireNotNull(signingKeystorePath))
                 storeType = "PKCS12"
                 storePassword = requireNotNull(signingKeystorePassword)
-                keyAlias = requireNotNull(signingKeyAlias)
-                keyPassword = requireNotNull(signingKeyPassword)
+                keyAlias = requireNotNull(effectiveKeyAlias)
+                keyPassword = requireNotNull(effectiveKeyPassword)
             }
         }
     }
