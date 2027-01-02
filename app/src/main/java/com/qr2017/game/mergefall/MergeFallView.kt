@@ -14,14 +14,25 @@ import com.qr2017.game.core.Palette
 import kotlin.math.min
 
 /**
- * 「爱合成」的棋盘。
+ * 「爱合成」的棋盘：**5 列 × 9 行**。
  *
- * 9 列 × 5 行，**第 0 行在最上面**（和 [MergeFall] 的坐标一致）：
- * 数字从底部推进来，整列往上顶，顶出去的那颗消失。
+ * ## 为什么不画行线
  *
- * 为什么自绘而不用 45 个格子拼 View：一列推入时整列要一起移动，
- * 用容器做要么卡要么抖；而且 45 个格子 + 每次重排都要重新摆位置，
- * 摆 View 的开销比一次 draw 大一整圈。
+ * 用户原话：「9 行的线不需要画，只要显示 5 列格子」。
+ * 所以每一列画成**一条连续的竖条**，格位之间只有很细的缝，没有横线格网。
+ * 数字从上往下堆叠，玩家看到的是 5 条竖直的柱子 —— 这才和原版对得上。
+ *
+ * ## 坐标
+ *
+ * 第 0 行是**最上面**，第 8 行是**最下面**（数字进来的那一头），
+ * 和 [MergeFall] 的坐标一致。数字从底部推进来，整列往上顶。
+ *
+ * ## 为什么格子不是正方形
+ *
+ * 5 列铺满屏宽、9 行铺满可用高度时，格子必然是**宽大于高**的扁矩形。
+ * 硬要正方形就只能牺牲宽度（两边留白），那样 5 列会缩在屏幕中间一小块，
+ * 手指点不准。所以按「宽度均分 5 列、高度均分 9 行」拉满，
+ * 上限是 `cellH <= cellW`（再高就不像格子了）。
  */
 class MergeFallView(ctx: Context) : View(ctx) {
 
@@ -29,14 +40,14 @@ class MergeFallView(ctx: Context) : View(ctx) {
         private const val POP_MS = 150L
 
         /**
-         * 数字配色。按 2 的幂一档一档往上走，颜色从蓝到紫 —
-         * 玩家余光扫一眼就能靠颜色判断盘面上哪些数在"一个档"。
+         * 数字配色，按 2 的幂一档一档往上走，从蓝到紫。
+         * 玩家余光扫一眼就能靠颜色判断哪些数在同一个档。
          *
          * 用 [Palette.solid]：这是方块自己的颜色，浅色模式下不该被翻掉。
          * 白字压在上面，所有色都按 ≥ 4.5:1 挑过。
          */
         private fun colorOf(v: Long): Int {
-            val e = java.lang.Long.numberOfTrailingZeros(v)
+            val e = v.countTrailingZeroBits()
             return when {
                 e <= 1 -> 0xFF4A6FA5.toInt()   // 2 / 4
                 e == 2 -> 0xFF3F7CAC.toInt()   // 8
@@ -60,7 +71,7 @@ class MergeFallView(ctx: Context) : View(ctx) {
             invalidate()
         }
 
-    /** 落子之后告诉上层：有没有合成、这一手拿了多少分。 */
+    /** 落子之后告诉上层：这一手有没有合并、拿了多少分。 */
     var onChanged: ((merged: Boolean, gain: Long) -> Unit)? = null
 
     /** 死局。上层负责弹「再来一局」。 */
@@ -72,7 +83,9 @@ class MergeFallView(ctx: Context) : View(ctx) {
         typeface = Typeface.DEFAULT_BOLD
     }
 
-    private var cell = 0f
+    /** 格子宽 / 格位高。两者不等 —— 见类注释「为什么格子不是正方形」。 */
+    private var cellW = 0f
+    private var cellH = 0f
     private var gap = 0f
     private var originX = 0f
     private var originY = 0f
@@ -83,48 +96,66 @@ class MergeFallView(ctx: Context) : View(ctx) {
     private var animating = false
     private var animator: ValueAnimator? = null
 
+    private val colsX: Int get() = game?.cols ?: MergeFall.COLS
+    private val rowsY: Int get() = game?.rows ?: MergeFall.ROWS
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        val g = game
-        val cols = g?.cols ?: MergeFall.COLS
-        val rows = g?.rows ?: MergeFall.ROWS
-        // 格子是正方形：先按宽度定格子，再按格子算总高。
-        // 9 列比 5 行宽得多，所以这里永远是被宽度夹住的那一侧，不需要再考虑高度上限。
-        val g0 = w * 0.010f
-        val c0 = (w - g0 * (cols + 1)) / cols
-        val h = (c0 * rows + g0 * (rows + 1)).toInt()
-        // 高度不够时才让步；UNSPECIFIED / 0 一律按算出来的 h
+        val cols = colsX
+        val rows = rowsY
+        val g0 = w * 0.012f
+        val cw = (w - g0 * (cols + 1)) / cols
+        // 先按正方形算总高；放不下就把格位压低，绝不因此缩窄棋盘
+        val wantH = cw * rows + g0 * (rows + 1)
         val avail = MeasureSpec.getSize(heightMeasureSpec)
-        setMeasuredDimension(w, if (avail in 1 until h) avail else h)
+        val h = if (avail in 1 until wantH.toInt()) {
+            avail
+        } else {
+            wantH.toInt()
+        }
+        setMeasuredDimension(w, h)
     }
 
     private fun layoutGrid() {
         val g = game ?: return
-        gap = width * 0.010f
-        cell = (width - gap * (g.cols + 1)) / g.cols
+        gap = width * 0.012f
+        cellW = (width - gap * (g.cols + 1)) / g.cols
+        // 格位高按实际拿到的高度均分 —— 父容器可能没给够正方形所需的高度
+        cellH = (height - gap * (g.rows + 1)) / g.rows
+        cellH = min(cellH, cellW)
+        // 压过之后总高会变小，重新居中
+        val usedH = cellH * g.rows + gap * (g.rows + 1)
+        originY = (height - usedH) / 2f + gap
         originX = gap
-        originY = gap
     }
 
-    private fun cellX(c: Int) = originX + c * (cell + gap)
-    private fun cellY(r: Int) = originY + r * (cell + gap)
+    private fun cellX(c: Int) = originX + c * (cellW + gap)
+    private fun cellY(r: Int) = originY + r * (cellH + gap)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val g = game ?: return
-        if (cell == 0f) layoutGrid()
+        if (cellW == 0f || cellH == 0f) layoutGrid()
+
+        val radius = min(cellW, cellH) * 0.18f
+        val boardTop = originY - gap
+        val boardBottom = originY + g.rows * (cellH + gap)
 
         // 底板
         pTile.color = Palette.i(0xFF241F2B.toInt())
-        val radius = cell * 0.18f
         canvas.drawRoundRect(
-            RectF(0f, 0f, width.toFloat(), height.toFloat()), radius * 1.4f, radius * 1.4f, pTile
+            RectF(0f, boardTop, width.toFloat(), boardBottom),
+            radius, radius, pTile
         )
 
-        // 空格子
+        // 5 条竖列：每条是一块**连续的**底，中间不画横线 ——
+        // 用户明确说 9 行的线不要画，只显示 5 列
         pTile.color = Palette.i(0xFF2C2A33.toInt())
-        for (r in 0 until g.rows) for (c in 0 until g.cols) {
-            canvas.drawRoundRect(cellRect(c, r), radius, radius, pTile)
+        for (c in 0 until g.cols) {
+            canvas.drawRoundRect(
+                RectF(cellX(c), boardTop + gap, cellX(c) + cellW, boardBottom - gap),
+                radius, radius, pTile
+            )
         }
 
         // 数字
@@ -133,36 +164,35 @@ class MergeFallView(ctx: Context) : View(ctx) {
                 val v = g.at(c, r)
                 if (v == MergeFall.EMPTY) continue
                 val key = r * g.cols + c
-                val scale = if (key in pop && animating) 0.78f + 0.22f * animT else 1f
+                val scale = if (key in pop && animating) 0.80f + 0.20f * animT else 1f
                 drawTile(canvas, v, c, r, scale)
             }
         }
     }
 
-    private fun cellRect(c: Int, r: Int) =
-        RectF(cellX(c), cellY(r), cellX(c) + cell, cellY(r) + cell)
-
     private fun drawTile(canvas: Canvas, v: Long, c: Int, r: Int, scale: Float) {
-        val rect = cellRect(c, r)
-        val cx = rect.centerX()
-        val cy = rect.centerY()
-        val half = cell * scale / 2f
-        val rr = RectF(cx - half, cy - half, cx + half, cy + half)
-        val radius = cell * 0.18f
+        val cx = cellX(c) + cellW / 2f
+        val cy = cellY(r) + cellH / 2f
+        // 只有很细的缝，不是格子线：让上下两颗读得出是两块，但整列仍是完整一条
+        val innerX = min(cellW, cellH) * 0.02f
+        val innerY = min(cellW, cellH) * 0.045f
+        val halfW = (cellW / 2f - innerX) * scale
+        val halfH = (cellH / 2f - innerY) * scale
+        val rr = RectF(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+        val radius = min(cellW, cellH) * 0.16f
 
         pTile.color = Palette.solid(colorOf(v))
         canvas.drawRoundRect(rr, radius, radius, pTile)
 
-        // 数字用缩写（2048 显示成 2K），所以位数不会超过 5 个字符，
-        // 只按字符数分两档就够了
+        // 数字是缩写（2048 → 2K），最多 5 个字符，按字符数分三档字号
         val s = NumberLabel.short(v)
+        val base = min(cellW, cellH)
         pText.textSize = when {
-            s.length <= 2 -> cell * 0.46f
-            s.length == 3 -> cell * 0.38f
-            else -> cell * 0.32f
+            s.length <= 2 -> base * 0.62f
+            s.length == 3 -> base * 0.50f
+            else -> base * 0.40f
         }
-        // 方块是实体色，不管深浅主题都压白字 —— 不能走 i()/p()，
-        // 那两个在浅色模式下会把白字翻成深色，压在深蓝块上就看不见了
+        // 方块是实体色，深浅主题下都压白字 —— 走 i()/p() 会把白字翻成深色，压在深蓝块上看不见
         pText.color = Palette.white
         val fm = pText.fontMetrics
         canvas.drawText(s, cx, cy - (fm.ascent + fm.descent) / 2f, pText)
@@ -172,19 +202,20 @@ class MergeFallView(ctx: Context) : View(ctx) {
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked != MotionEvent.ACTION_UP) return true
-        val g = game ?: return true
         val c = columnAt(event.x, event.y)
         if (c < 0) return true
         place(c)
         return true
     }
 
-    /** 只要点在这一列的竖条范围内就算点了这列 —— 上下留白也算，别让玩家非点准格子。 */
+    /** 点在这一列的竖条范围内就算点了这列 —— 包括列内的空白，别让玩家非点准格子。 */
     fun columnAt(x: Float, y: Float): Int {
         val g = game ?: return -1
-        if (y < 0 || y > height) return -1
+        val top = originY - gap
+        val bottom = originY + g.rows * (cellH + gap)
+        if (y < top || y > bottom) return -1
         for (c in 0 until g.cols) {
-            if (x >= cellX(c) - gap / 2f && x <= cellX(c) + cell + gap / 2f) return c
+            if (x >= cellX(c) - gap / 2f && x <= cellX(c) + cellW + gap / 2f) return c
         }
         return -1
     }
@@ -192,9 +223,8 @@ class MergeFallView(ctx: Context) : View(ctx) {
     /**
      * 往第 [col] 列推一颗。
      *
-     * 动画只做"变大的格子弹一下"：整列上移的那 100ms 需要记住旧盘面逐个插值，
-     * 而合成之后行号会重排，插值很容易错位 —— 手感和错位的动画比起来，
-     * 错位更难接受。
+     * 动画只做「变大过的格子弹一下」：整列上移那 100ms 需要记住旧盘面逐个插值，
+     * 而合并之后行号会重排，插值很容易错位 —— 错位的动画比没有动画更难受。
      */
     fun place(col: Int) {
         val g = game ?: return
@@ -209,10 +239,9 @@ class MergeFallView(ctx: Context) : View(ctx) {
         pop.clear()
         for (c in 0 until g.cols) {
             for (r in 0 until g.rows) {
-                val now = g.at(c, r)
-                // 只有"变大"的格子才弹：推入的新数和合成出的结果。
-                // 重排导致的位移不算 —— 45 格一起闪看着像报错。
-                if (now > before[r * g.cols + c]) pop.add(r * g.cols + c)
+                // 只有「变大了」的格子才弹：推入的新数和合成出的结果。
+                // 重排造成的位移不算 —— 45 格一起闪看着像报错。
+                if (g.at(c, r) > before[r * g.cols + c]) pop.add(r * g.cols + c)
             }
         }
         startPop()
@@ -243,13 +272,14 @@ class MergeFallView(ctx: Context) : View(ctx) {
         }
     }
 
-    /** 换局/读档后把动画状态清干净，否则新盘面会带着上一局的弹跳。 */
+    /** 换局/读档后把动画和布局状态清干净。 */
     fun resetAnim() {
         animator?.cancel()
         animating = false
         animT = 1f
         pop.clear()
-        cell = 0f
+        cellW = 0f
+        cellH = 0f
         invalidate()
     }
 }

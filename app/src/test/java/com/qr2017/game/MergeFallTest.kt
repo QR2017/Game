@@ -15,9 +15,15 @@ import org.junit.Test
  *
  * ## 盘面方向（和实现同一套坐标）
  *
- * 每列 5 格，第 0 行是**最上面**。列里的数字贴着顶部连成一段，空位沉到下面；
- * 新数字从下面推进来，整列往上顶，满 5 格再推就把第 0 行那颗挤掉。
- * 合并之后整列继续往顶部靠拢，所以空位永远在最下面。
+ * **5 列 × 9 行**，`g[列][行]`，第 0 行是**最上面**，第 8 行是最下面。
+ * 列里的数字贴着顶部连成一段，空位沉到下面；新数字从下面推进来，整列往上顶，
+ * 满 9 格再推就把第 0 行那颗挤掉。合并之后整列继续往顶部靠拢，空位永远在最下面。
+ *
+ * ## 尺寸改过一次
+ *
+ * 第一版按「9 列 × 5 行」实现（把用户说的「9 行 5 列」读反了），
+ * 所以这里所有跟列数/行数有关的断言都重算过一遍 —— 不是把 9 改成 5 就算完：
+ * 每列的格数从 5 变 9，挤顶、重排、满盘（45 格）的断言全都要重摆。
  */
 class MergeFallTest {
 
@@ -40,10 +46,10 @@ class MergeFallTest {
     ): MergeFall {
         val g = MergeFall()
         val sb = StringBuilder("MF2")
-        sb.append("|9|5")
+        sb.append("|5|9")
         sb.append('|').append(score).append('|').append(maxEver).append('|').append(minTile)
         sb.append("|0|").append(cand.first).append(',').append(cand.second).append('|')
-        for (c in 0 until 9) {
+        for (c in 0 until 5) {
             if (c > 0) sb.append('/')
             sb.append((cols.getOrNull(c) ?: emptyList()).filter { it > 0 }.joinToString(","))
         }
@@ -54,6 +60,20 @@ class MergeFallTest {
     }
 
     private fun column(g: MergeFall, c: Int) = (0 until g.rows).map { g.at(c, it) }
+
+    private fun occupied(g: MergeFall) =
+        (0 until g.cols).flatMap { c -> column(g, c) }.filter { it > 0 }
+
+    // ==================== 尺寸 ====================
+
+    @Test
+    fun `棋盘是 5 列 9 行`() {
+        val g = MergeFall()
+        assertEquals(5, g.cols)
+        assertEquals(9, g.rows)
+        // 满盘是 5 × 9 = 45 格（这个数在结束判定和玩法说明里都用到）
+        assertEquals(45, g.cols * g.rows)
+    }
 
     // ==================== 数字缩写 ====================
 
@@ -88,11 +108,17 @@ class MergeFallTest {
     // ==================== 推入与挤顶 ====================
 
     @Test
-    fun `数字从下面推进来 满 5 格后最上面那颗被挤掉`() {
-        val g = boardOf(listOf(2, 4, 8, 16, 32), cand = 64L to 64L)
+    fun `数字从下面推进来 满 9 格后最上面那颗被挤掉`() {
+        val g = boardOf(
+            listOf(2, 4, 8, 16, 32, 64, 128, 256, 512),
+            cand = 1024L to 1024L
+        )
         g.place(0)
-        // 整列往上顶一格，新的 64 落在最下面，最早的 2 掉出去
-        assertEquals(listOf(4L, 8L, 16L, 32L, 64L), column(g, 0))
+        // 整列往上顶一格，新的 1024 落在最下面，最早的 2 掉出去
+        assertEquals(
+            listOf(4L, 8L, 16L, 32L, 64L, 128L, 256L, 512L, 1024L),
+            column(g, 0)
+        )
     }
 
     @Test
@@ -102,7 +128,7 @@ class MergeFallTest {
         // 「从下面推上来」+「空位沉到最底部」两条合起来就是这个结果：
         // 整列往顶部靠拢，所以第一颗在最上面一行
         assertEquals(8L, g.at(3, 0))
-        assertEquals(MergeFall.EMPTY, g.at(3, 4))
+        assertEquals(MergeFall.EMPTY, g.at(3, 8))
     }
 
     // ==================== 合并 ====================
@@ -121,10 +147,9 @@ class MergeFallTest {
     fun `三个相同的数一次合出 8 不是先合 4 再合 4`() {
         // 用户明确说的：「3 个 2 会直接合成 8」
         val g = boardOf(listOf(2, 2, 2), cand = 64L to 64L)
-        g.place(8)
+        g.place(4)
         assertEquals(8L, g.score)
-        val left = (0 until 9).flatMap { c -> column(g, c) }.filter { it > 0 }
-        assertEquals(listOf(8L, 64L), left.sorted())
+        assertEquals(listOf(8L, 64L), occupied(g).sorted())
     }
 
     @Test
@@ -134,7 +159,7 @@ class MergeFallTest {
         g.place(0)
         // 8（落点合出来的）+ 4（两个 2 收尾合出来的）
         assertEquals(12L, g.score)
-        assertEquals(listOf(4L, 8L, 0L, 0L, 0L), column(g, 0))
+        assertEquals(listOf(4L, 8L, 0L, 0L, 0L, 0L, 0L, 0L, 0L), column(g, 0))
     }
 
     @Test
@@ -158,7 +183,7 @@ class MergeFallTest {
         val g = boardOf(listOf(2, 2, 8), cand = 64L to 64L)
         g.place(0)
         // 两个 2 合成 4，剩下的往上贴：4、8、64 占满上面三格
-        assertEquals(listOf(4L, 8L, 64L, 0L, 0L), column(g, 0))
+        assertEquals(listOf(4L, 8L, 64L, 0L, 0L, 0L, 0L, 0L, 0L), column(g, 0))
     }
 
     // ==================== 淘汰 ====================
@@ -177,8 +202,7 @@ class MergeFallTest {
         val g = boardOf(listOf(2, 16), listOf(2), cand = 16L to 16L)
         g.place(0)
         assertEquals(4L, g.minTile)
-        val all = (0 until 9).flatMap { c -> column(g, c) }.filter { it > 0 }
-        assertFalse("淘汰之后不该还有 2：$all", all.any { it == 2L })
+        assertFalse("淘汰之后不该还有 2：${occupied(g)}", occupied(g).any { it == 2L })
     }
 
     @Test
@@ -194,29 +218,29 @@ class MergeFallTest {
 
     @Test
     fun `满盘但还能合就不算结束`() {
+        // 5 列 × 9 行全满，左右两列同值 —— 能合就不算死
         val g = boardOf(
-            listOf(2, 2, 2, 2, 2), listOf(4, 8, 16, 32, 64),
-            listOf(2, 2, 2, 2, 2), listOf(4, 8, 16, 32, 64),
-            listOf(2, 2, 2, 2, 2), listOf(4, 8, 16, 32, 64),
-            listOf(2, 2, 2, 2, 2), listOf(4, 8, 16, 32, 64),
-            listOf(2, 2, 2, 2, 2),
-            cand = 8L to 8L
+            List(9) { 2L }, List(9) { 2L }, List(9) { 4L }, List(9) { 8L }, List(9) { 16L },
+            cand = 32L to 32L, maxEver = 16
         )
+        assertEquals(45, occupied(g).size)
         assertFalse("满盘但盘上有相邻同值，不该判死", g.over)
     }
 
     @Test
     fun `满盘且两个候补放哪都没得合才算结束`() {
-        // 奇偶列错开一档，竖着递增 —— 45 格没有任何相邻同值，
-        // 候补 2 和 4 推进去也立刻被顶掉，合不出东西
-        val even = listOf(2L, 4L, 8L, 16L, 32L)
-        val odd = listOf(512L, 1024L, 2048L, 4096L, 8192L)
-        val g = boardOf(
-            even, odd, even, odd, even, odd, even, odd, even,
-            // 候补不能比淘汰线还小 —— 真实局面不会出现，这里也别摆出来
-            cand = 1024L to 2048L, maxEver = 8192, minTile = 1024
+        // 相邻列错开一整轮，每列自上而下严格递增 —— 45 格没有任何相邻同值，
+        // 候补 32768 / 65536 推进去也合不出东西
+        val low = listOf(2L, 4L, 8L, 16L, 32L, 64L, 128L, 256L, 512L)
+        val high = listOf(
+            1024L, 2048L, 4096L, 8192L, 16384L, 32768L, 65536L, 131072L, 262144L
         )
-        assertEquals(45, (0 until 9).sumOf { c -> column(g, c).count { it > 0 } })
+        val g = boardOf(
+            low, high, low, high, low,
+            // 候补不能比淘汰线还小 —— 真实局面不会出现，这里也别摆出来
+            cand = 32768L to 65536L, maxEver = 262144, minTile = 32768
+        )
+        assertEquals(45, occupied(g).size)
         assertTrue("满盘 + 没得合，应该判死", g.over)
     }
 
@@ -242,7 +266,7 @@ class MergeFallTest {
         assertEquals(g.minTile, h.minTile)
         assertEquals(g.candidate(0), h.candidate(0))
         assertEquals(g.candidate(1), h.candidate(1))
-        for (c in 0 until 9) assertEquals(column(g, c), column(h, c))
+        for (c in 0 until 5) assertEquals(column(g, c), column(h, c))
     }
 
     @Test
@@ -251,18 +275,19 @@ class MergeFallTest {
         val g = boardOf(listOf(8), emptyList(), listOf(16, 32), cand = 2L to 2L)
         val h = MergeFall()
         assertTrue(h.deserialize(g.serialize()))
-        assertEquals(listOf(8L, 0L, 0L, 0L, 0L), column(h, 0))
-        assertEquals(listOf(0L, 0L, 0L, 0L, 0L), column(h, 1))
-        assertEquals(listOf(16L, 32L, 0L, 0L, 0L), column(h, 2))
+        assertEquals(listOf(8L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L), column(h, 0))
+        assertEquals(List(9) { 0L }, column(h, 1))
+        assertEquals(listOf(16L, 32L, 0L, 0L, 0L, 0L, 0L, 0L, 0L), column(h, 2))
     }
 
     @Test
     fun `坏存档不认 由上层开新局`() {
         for (bad in listOf(
-            "", "garbage", "MF1|9|5|0|0|2|0|2,2|",
-            "MF2|8|5|0|0|2|0|2,2|",   // 列数对不上
-            "MF2|9|5|-1|0|2|0|2,2|",   // 负分
-            "MF2|9|5|0|0|2|0|2,0|"     // 候补为 0
+            "", "garbage", "MF1|5|9|0|0|2|0|2,2|",
+            "MF2|9|5|0|0|2|0|2,2|",   // 旧版尺寸（9 列 5 行），必须拒
+            "MF2|4|9|0|0|2|0|2,2|",   // 列数对不上
+            "MF2|5|9|-1|0|2|0|2,2|",  // 负分
+            "MF2|5|9|0|0|2|0|2,0|"    // 候补为 0
         )) {
             assertFalse("坏存档不该被接受：$bad", MergeFall().deserialize(bad))
         }
