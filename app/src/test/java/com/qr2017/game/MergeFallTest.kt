@@ -105,54 +105,53 @@ class MergeFallTest {
     // ==================== 候补发牌 ====================
 
     @Test
-    fun `候补会出好几个不同档位 不是反复同一个数`() {
-        // 用户要的「跟俄罗斯方块一样随机」。旧写法只有两档（minTile 七成、它的 2 倍三成），
-        // 所以两张卡 58% 的概率一模一样 —— 玩家连点几下都在推同一个数。
-        val g = MergeFall(5, 9, kotlin.random.Random(7))
-        val seen = HashSet<Long>()
-        repeat(300) {
-            g.reset()
-            seen.add(g.candidate(0))
-        }
-        assertTrue("候补太单调，300 次只出了 $seen", seen.size >= 4)
-    }
-
-    @Test
-    fun `两张候补同值的比例明显低于一半`() {
-        val g = MergeFall(5, 9, kotlin.random.Random(11))
-        var same = 0
-        val n = 400
-        repeat(n) {
-            g.reset()
-            if (g.candidate(0) == g.candidate(1)) same++
-        }
-        // 四档权重下理论值约 26%；旧写法的 58% 会在这里直接被抓住
-        assertTrue("同值 $same/$n 次，还是老样子", same < n * 45 / 100)
-    }
-
-    @Test
-    fun `开局候补只在最小档到它的 8 倍之间`() {
-        // 不能一开局就漏一颗 1024 下来
+    fun `开局候补只有 2 和 4`() {
+        // 用户 2027-01-02：「刚开始时只有 2 和 4」。
+        // 以前会一上来就给到 16，四个档位一起出。
         val g = MergeFall(5, 9, kotlin.random.Random(3))
-        val allowed = setOf(2L, 4L, 8L, 16L)
+        val allowed = setOf(2L, 4L)
         repeat(200) {
             g.reset()
-            assertTrue("候补出了 ${g.candidate(0)}", g.candidate(0) in allowed)
-            assertTrue("候补出了 ${g.candidate(1)}", g.candidate(1) in allowed)
+            assertTrue("开局候补出了 ${g.candidate(0)}", g.candidate(0) in allowed)
+            assertTrue("开局候补出了 ${g.candidate(1)}", g.candidate(1) in allowed)
         }
     }
 
     @Test
-    fun `历史最大越大 候补里能出现更大的数`() {
-        // 档位上限跟着 maxEver 走：最大才 16 的局不该出 128
-        val g = boardOf(cand = 2L to 2L, maxEver = 64)
-        val seen = HashSet<Long>()
-        for (i in 0 until 80) {
-            g.place(i % 5)
-            seen.add(g.candidate(0))
-            seen.add(g.candidate(1))
+    fun `档位随最大数一档一档增加 最多 6 档`() {
+        // 「后面慢慢增加候选数量」+「最多 6 档」。
+        // 用 tierValues() 精确断言，不靠“多抽几次看出现哪些值”那种间接算法。
+        fun tierSizes(minTile: Long, maxEver: Long) =
+            boardOf(cand = 2L to 2L, maxEver = maxEver, minTile = minTile).tierValues()
+
+        assertEquals("开局就 2 档：2/4", listOf(2L, 4L), tierSizes(2, 0))
+        assertEquals("最大 1024 时档位没长出来", listOf(2L, 4L), tierSizes(2, 1024))
+        assertEquals("最大 4096 → 4 档", listOf(2L, 4L, 8L, 16L), tierSizes(2, 4096))
+        assertEquals("最大 16384 → 6 档（封顶）", listOf(2L, 4L, 8L, 16L, 32L, 64L), tierSizes(2, 16384))
+        assertEquals("最大再大也只 6 档", 6, tierSizes(2, 1L shl 40).size)
+    }
+
+    @Test
+    fun `候补顶档比最大数小 8 档 也就是小 256 倍`() {
+        // 用户 2027-01-02：「候补区的最大数字比已合成最大数字小 256 倍，也就是小 8 档」。
+        // 稳态（minTile 已经跟上 maxEver/8192）时，顶档正好 = maxEver/256。
+        for (maxEver in listOf(32768L, 65536L, 131072L, 524288L, 1048576L)) {
+            val minTile = maxEver / 8192
+            val top = boardOf(cand = 2L to 2L, maxEver = maxEver, minTile = minTile)
+                .tierValues().last()
+            assertEquals("最大 $maxEver 的顶档不对", maxEver / 256, top)
         }
-        assertTrue("最大 64 的局里还是只出 $seen", seen.any { it > 16 })
+        // 而且顶档不会超过上限 —— 只对**可能出现的状态**断言：
+        // minTile 由 maxEver 决定（= maxEver/8192，下限 2），不存在 minTile 追过头的情况。
+        for (maxEver in listOf(1024L, 8192L, 65536L, 524288L)) {
+            val minTile = maxOf(2L, maxEver / 8192)
+            val top = boardOf(cand = 2L to 2L, maxEver = maxEver, minTile = minTile)
+                .tierValues().last()
+            assertTrue(
+                "maxEver=$maxEver 时顶档 $top 超过了 ${maxEver / 256}",
+                top <= maxOf(4L, maxEver / 256)
+            )
+        }
     }
 
     @Test
@@ -305,17 +304,19 @@ class MergeFallTest {
     // ==================== 淘汰 ====================
 
     @Test
-    fun `最大数涨到 8 倍就抬一档最小数`() {
-        // 做出 32 → 32/8 = 4 → 候补最小出 4
-        val g = boardOf(listOf(16), cand = 16L to 16L)
+    fun `最大数涨到最小数的 8192 倍就抬一档`() {
+        // 档位口径用户 2027-01-02 定了：候补顶档 = 最大数/256，共 6 档
+        // → 底档 = 最大数/256/2^5 = 最大数/8192。
+        // 所以做出 32768 时（32768/8192 = 4）才抬到 4。
+        val g = boardOf(listOf(16384), cand = 16384L to 16384L, maxEver = 16384)
         g.place(0)
-        assertEquals(32L, g.maxEver)
+        assertEquals(32768L, g.maxEver)
         assertEquals(4L, g.minTile)
     }
 
     @Test
     fun `抬档时盘上更小的数被清掉`() {
-        val g = boardOf(listOf(2, 16), cand = 16L to 16L)
+        val g = boardOf(listOf(2, 16384), cand = 16384L to 16384L, maxEver = 16384)
         g.place(0)
         assertEquals(4L, g.minTile)
         assertFalse("淘汰之后不该还有 2：${occupied(g)}", occupied(g).any { it == 2L })
@@ -326,23 +327,23 @@ class MergeFallTest {
         // 早期版本一次多合把 maxEver 直接顶高好几档，同一步里 minTile 连抬
         // 2→4→8→16，盘上小数字一次性被清空 —— 玩家反馈「明显小数字也没了」。
         //
-        // 128/8 = 16，按公式该抬到 16；现在只允许抬一档 → 4。
+        // 这里 maxEver 从 16384 跳到 32768，按公式该抬到 4；只允许抬一档 → 4。
+        // 再往上走（比如一手直接合到 131072）也只是 2 → 4。
         val g = boardOf(
-            listOf(64), listOf(2), cand = 64L to 64L, maxEver = 64
+            listOf(16384), listOf(2), cand = 16384L to 16384L, maxEver = 16384
         )
         g.place(0)
-        assertEquals(128L, g.maxEver)
+        assertEquals(32768L, g.maxEver)
         assertEquals("一手只抬一档：2 → 4", 4L, g.minTile)
-        // minTile=4 时盘上的 2 仍小于它，会被清 —— 关键是**只抬一档**，不是不清
         assertFalse(occupied(g).any { it == 2L })
     }
 
     @Test
-    fun `最大数没到 8 倍不抬档`() {
-        val g = boardOf(listOf(4), cand = 4L to 4L)
+    fun `最大数没到最小数的 8192 倍不抬档`() {
+        val g = boardOf(listOf(16), cand = 16L to 16L)
         g.place(0)
-        assertEquals(8L, g.maxEver)
-        // 8/8 = 1，取到 2 的幂再夹到下限 2，所以还是不抬
+        assertEquals(32L, g.maxEver)
+        // 32/8192 = 0，取到 2 的幂再夹到下限 2，所以还是不抬
         assertEquals(2L, g.minTile)
     }
 
@@ -371,15 +372,46 @@ class MergeFallTest {
         assertTrue("满盘 + 没得合，应该判死", dead.over)
     }
 
-    /** 一个已验证的死局盘面：45 格全满、没有任何可合的组合。 */
+    /**
+     * 一个已验证的死局盘面：45 格全满、没有任何可合的组合。
+     *
+     * 构造办法：45 个值**两两不同**（2^1 .. 2^45），那样不可能有任何两组相同，
+     * 候选 2/4 推进去只会落在第 8 行，与左右邻居也不同值。
+     *
+     * ⚠ 以前这里用的是「每列递增、底行两两不同」的盘面 —— 那盘面其实是活的：
+     * 推入会把整列往上顶一格，上面就可能有同值被顶到相邻行。加入全盘清扫后
+     * 那些盘面立刻合出了一大片，测试当场抗议。真死局必须从根本上无同值。
+     */
     private fun deadBoard(hammers: Int = 0) = boardOf(
-        listOf(4L, 8L, 16L, 32L, 64L, 128L, 256L, 512L, 16L),
-        listOf(8L, 16L, 32L, 64L, 128L, 256L, 512L, 1024L, 32L),
-        listOf(16L, 32L, 64L, 128L, 256L, 512L, 1024L, 2048L, 64L),
-        listOf(32L, 64L, 128L, 256L, 512L, 1024L, 2048L, 4096L, 128L),
-        listOf(64L, 128L, 256L, 512L, 1024L, 2048L, 4096L, 8192L, 256L),
-        cand = 2L to 2L, maxEver = 8192, hammers = hammers
+        (0 until 9).map { 1L shl (it + 1) },
+        (0 until 9).map { 1L shl (it + 10) },
+        (0 until 9).map { 1L shl (it + 19) },
+        (0 until 9).map { 1L shl (it + 28) },
+        (0 until 9).map { 1L shl (it + 37) },
+        cand = 2L to 4L, maxEver = 1L shl 45, hammers = hammers
     )
+
+    @Test
+    fun `相邻同值不管出现在哪都要合 收拢后也算`() {
+        // 用户报：「一行有连在一起的两个 64K，居然没合成」。
+        // 原因：连锁只从落点出发是对的（别处不能自己变），但**收拢和淘汰会移动棋子**，
+        // 可能把两颗同值顶到同一行相邻 —— 那时它们确实挨在一起、按规则就该合。
+        // 所以一手棋收尾要补一次全盘清扫。
+        val k = 65536L
+        // 两列各一颗 64K、贴顶后水平相邻；往空列推一颗，谁都没碰它
+        val g = boardOf(listOf(k), listOf(k), cand = 4L to 4L, maxEver = k, minTile = 8)
+        g.place(2)
+        assertEquals("两个 64K 必须合出 128K", k * 2, g.maxEver)
+        assertEquals("盘上不该还剩 64K", 0, occupied(g).count { it == k })
+    }
+
+    @Test
+    fun `三颗同值连成一片一次合到 4 倍`() {
+        val k = 65536L
+        val g = boardOf(listOf(k), listOf(k), listOf(k), cand = 4L to 4L, maxEver = k, minTile = 8)
+        g.place(3)
+        assertEquals(k * 4, g.maxEver)
+    }
 
     @Test
     fun `没满盘永远不算结束`() {

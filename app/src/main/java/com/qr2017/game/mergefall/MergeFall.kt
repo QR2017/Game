@@ -26,11 +26,14 @@ package com.qr2017.game.mergefall
  *
  * ## 淘汰
  *
- * 记住全场出现过的最大值 [maxEver]。它每涨一个量级，
- * 候选里的最小档 [minTile] 就抬一档（`maxEver / 8` 向下取到 2 的幂，最低 2）。
+ * 记住全场出现过的最大值 [maxEver]。候补**底档** [minTile] 跟着它走：
+ * `maxEver / CULL_DIV`（`CULL_DIV = 8192`）向下取到 2 的幂，最低 2。
  * 抬档的瞬间，盘上所有比它小的数字**直接清掉**，然后重排。
  *
- * 做出 32 之后不再出 2，做出 64 之后连 4 也没了 —— 这就是「淘汰」。
+ * 为什么是 8192 而不是 8：候补顶档被定在 `maxEver / 256`（小 8 档），
+ * 共 6 档 → 底档 = 顶档 / 2^5 = `maxEver / 8192`。两条规则必须同口径。
+ *
+ * 实际手感：最大数到 32K 之前底档一直是 2，之后才一级级抬。
  *
  * ## 结束
  *
@@ -55,19 +58,33 @@ class MergeFall(
         /** 开局的最小档。 */
         const val START_MIN = 2L
 
-        /** 淘汰速度：maxEver 到了 8 倍就抬一档。 */
-        const val CULL_DIV = 8L
+        /**
+         * 淘汰速度：`maxEver / CULL_DIV` 就是候补最底档（`minTile`）。
+         *
+         * ⚠ 原来这里是 8（最大数到 8 倍就抬一档）。用户 2027-01-02 定的新口径是
+         * 「候补顶档比全场最大数小 8 档（小 256 倍）+ 最多 6 档」，
+         * 顶档 `/256` 往下数 6 档 → 底档 `/8192`。两条要同时成立，
+         * 淘汰必须跟着改成 8192，否则底档（/8）比顶档（/256）还大，直接矛盾。
+         */
+        const val CULL_DIV = 8192L
 
         /** 数值上限。再往上 Long 就要溢出了，且屏幕上也放不下。 */
         private const val CAP = 4611686018427387904L // 2^62
 
+        /** 候补最多铺开几档（用户 2027-01-02 定：最多 6 档）。 */
+        private const val MAX_TIERS = 6
+
         /**
-         * 候补最多铺开几档（`minTile` 的 1、2、4、8… 倍）。
+         * 候补顶档比全场最大数**小 8 档**（即小 256 倍）。
          *
-         * 太少（例如只有两档）就会像以前那样反复出同一个数、两张卡经常一模一样；
-         * 太多又会把很大的数漏给刚开局的玩家。七档够用。
+         * 用户 2027-01-02 明确：「候补区的最大数字比已合成最大数字小 256 倍，
+         * 也就是小 8 档」。这条保证候补永远落后于盘面 8 档 ——
+         * 玩家得靠自己往上爬，不能靠发牌直接拿到接近顶格的数。
          */
-        private const val MAX_TIERS = 7
+        private const val TIER_GAP = 8
+
+        /** 候补起步档数：开局只有 2 和 4。 */
+        private const val MIN_TIERS = 2
 
         /**
          * 各档的权重（%），下标 0 是最小档。和 = 100。
@@ -75,7 +92,7 @@ class MergeFall(
          * 越小的档越常见，但**相邻档之间只差一档**，不会出现
          * 「七成都是同一个数」那种“不像随机”的手感。
          */
-        private val TIER_WEIGHTS = intArrayOf(26, 22, 18, 14, 10, 6, 4)
+        private val TIER_WEIGHTS = intArrayOf(28, 23, 18, 14, 10, 7)
 
         // 数字缩写（2048 → 2K）是公共能力，放在 core/NumberLabel 里 ——
         // 2048 和这个游戏都要用同一套口径，各写一份迟早会不一致。
@@ -149,6 +166,24 @@ class MergeFall(
     fun candidate(i: Int): Long = cand[i]
 
     /**
+     * 测试用：当前 `maxEver` 下候补会铺开的档位（从小到大）。
+     *
+     * 生产代码不调 —— 但档位规则是用户逐条定死的，必须能被精确断言，
+     * 不能靠「多抽几次看看出现哪些值」那种间接且会随局面变化的办法。
+     */
+    fun tierValues(): List<Long> {
+        val n = tierCount()
+        val out = ArrayList<Long>(n)
+        var v = minTile
+        for (i in 0 until n) {
+            out.add(v)
+            if (v >= CAP / 2) break
+            v *= 2
+        }
+        return out
+    }
+
+    /**
      * 测试用：重新灌发牌脚本。
      *
      * 为什么不能只靠构造参数：开局 [reset] 要发两张候补，脚本头两个值当场就被取走了。
@@ -185,13 +220,15 @@ class MergeFall(
      * 0.7² + 0.3² = **58%** 的概率完全一样 —— 玩家连点几下都在推同一个数，
      * 看起来就是「根本是固定的」。
      *
-     * ## 现在的取法
+     * ## 现在的取法（用户 2027-01-02 定的口径）
      *
-     * 从 `minTile` 起往上铺几档（最多 [MAX_TIERS] 档），按 [TIER_WEIGHTS]
-     * 加权抽一个。档位上限由 `maxEver` 控住（不超过历史最大的 2 倍），
-     * 否则刚开局就可能漏一颗 1024 下来。
+     * 从 `minTile` 起往上铺 [MIN_TIERS]..[MAX_TIERS] 档，按 [TIER_WEIGHTS] 加权抽一个。
      *
-     * 两档权重差不超过一档，所以「小数字偏多」和「不会老出同一个数」同时成立。
+     * - **开局只有 2 和 4** 两档；
+     * - 随着 `maxEver` 变大，档数一档一档加上来，**最多 6 档**；
+     * - 顶档固定比全场最大数**小 8 档**（小 256 倍），见 [TIER_GAP]。
+     *
+     * 相邻档权重只差几档，所以「小数字偏多」和「不会老出同一个数」同时成立。
      */
     private fun pick(): Long {
         scripted?.removeFirstOrNull()?.let { return it }
@@ -210,24 +247,23 @@ class MergeFall(
         return minTile
     }
 
-    /** 候补要铺开几档（1..[MAX_TIERS]）。 */
+    /**
+     * 候补要铺开几档（[MIN_TIERS]..[MAX_TIERS]）。
+     *
+     * 顶档 = `maxEver / 2^[TIER_GAP]` = 最大数 / 256，从 `minTile` 往下数到它为止。
+     * 一局刚开始 `maxEver` 还是 0，就只给 2 和 4 两档 —— 上手不能一上来就见到大数。
+     */
     private fun tierCount(): Int {
-        // 档位上限：不超过历史最大数的 2 倍；还没开始玩时给到 minTile*8 就够。
-        // maxEver 接近 CAP 时 `* 2` 会溢出成负数，所以先除、再比。
-        val top = when {
-            maxEver <= 0L -> if (minTile <= CAP / 8) minTile * 8 else CAP
-            maxEver >= CAP / 2 -> CAP
-            else -> maxEver * 2
-        }
-        val floor = if (minTile <= CAP / 4) minTile * 4 else CAP
+        if (maxEver <= 0L) return MIN_TIERS
+        // 先除再乘，避免 maxEver 接近 CAP 时溢出
+        val top = maxEver shr TIER_GAP
         var n = 1
         var t = minTile
-        val limit = if (top < floor) floor else top
-        while (n < MAX_TIERS && t < limit && t <= CAP / 2) {
+        while (n < MAX_TIERS && t <= CAP / 2 && t * 2 <= top) {
             t *= 2
             n++
         }
-        return n
+        return if (n < MIN_TIERS) MIN_TIERS else n
     }
 
     // ---------- 落子 ----------
@@ -315,9 +351,56 @@ class MergeFall(
             row = countIn(lc) - 1
             if (row < 0) break
         }
-        // 淘汰放在最后做一次，保证"一手最多抬一档"
-        if (merged) cull()
+        // 收拢（repack）会改变行列位置，可能把两颗同值**顶到同一行相邻**。
+        // 这一步专门处理那种局面 —— 用户报「一行有连在一起的两个 64K 居然没合成」，
+        // 根因就是上一轮只从落点往外连锁，别处凑成的同值没人管。
+        if (sweepMerge()) merged = true
+        // 淘汰放在最后做一次，保证"一手最多抬一档"。
+        // cull 会清掉小数字再 repack，可能又凑出新的相邻同值 → 再扫一遍。
+        if (cull()) {
+            if (sweepMerge()) merged = true
+        }
         return merged
+    }
+
+    /**
+     * 全盘扫一遍：**任何**上下左右相邻的同值都合成掉，直到盘面没有可合为止。
+     *
+     * ## 为什么必须有这一步
+     *
+     * 连锁只从落点出发是对的（否则玩家没碰的地方会自己变，见 [resolve] 的注释），
+     * 但**收拢和淘汰会移动棋子**：两列各自往上收，原本一上一低的两颗同值
+     * 可能正好被顶到同一行、左右相邻。那时它们确实挨在一起、按规则就该合，
+     * 可落点附近早就没得合了，没人去看它们 —— 玩家看到的就是「明明连着却不合」。
+     *
+     * 所以一手棋的收尾要补一次全局清扫。正常局面下这一步什么都不做
+     * （因为每一步结束时盘面都是"没有相邻同值"的状态），它只在收拢/淘汰
+     * 把棋子挪到一起时才生效。
+     *
+     * @return 有没有合过。
+     */
+    private fun sweepMerge(): Boolean {
+        var any = false
+        var guard = 0
+        // 每次合并至少少一颗，45 格的盘最多也就几十次；guard 只防逻辑写错死循环
+        while (guard++ < 500) {
+            var found: List<Int>? = null
+            outer@ for (c in 0 until cols) {
+                for (r in 0 until rows) {
+                    if (g[c][r] == EMPTY) continue
+                    val grp = groupAt(c, r)
+                    if (grp.size >= 2) {
+                        found = grp
+                        break@outer
+                    }
+                }
+            }
+            val grp = found ?: break
+            mergeGroup(grp, grp[0])
+            any = true
+            repack()
+        }
+        return any
     }
 
     /** 和 (c,r) 上下左右连通且数值相同的所有格子，编码成 `r * cols + c`。 */
