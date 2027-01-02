@@ -438,14 +438,19 @@ class MergeFall(
         sb.append('|')
         for (c in 0 until cols) {
             if (c > 0) sb.append('/')
-            var first = true
-            for (r in 0 until rows) {
+            // 按行位置写：空行留成空串。错开一格也要原样存回去。
+            // 曾经只写非零值（跳过空格），结果底部堆叠的一列读回来变成顶部对齐，
+            // 一读档整列数字就跳到顶上 —— 看着跟"存档坏了"一样。
+            var lastFilled = -1
+            for (r in 0 until rows) if (g[c][r] != EMPTY) lastFilled = r
+            // 末尾的空格不用写（读档时会补 0）
+            val sbCol = StringBuilder()
+            for (r in 0..lastFilled) {
+                if (r > 0) sbCol.append(',')
                 val v = g[c][r]
-                if (v == EMPTY) continue
-                if (!first) sb.append(',')
-                first = false
-                sb.append(v)
+                if (v != EMPTY) sbCol.append(v)
             }
+            sb.append(sbCol)
         }
         return sb.toString()
     }
@@ -479,6 +484,8 @@ class MergeFall(
             val vals = raw.split(',')
             if (vals.size > rows) return false
             for ((r, t) in vals.withIndex()) {
+                // 空串 = 这一行是空格（见 serialize 按位置写）
+                if (t.isBlank()) continue
                 val v = t.trim().toLongOrNull() ?: return false
                 if (v <= 0) return false
                 loaded[c][r] = v
