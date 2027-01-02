@@ -20,24 +20,28 @@ import kotlin.math.min
  *
  * 用户原话：「9 行的线不需要画，只要显示 5 列格子」。
  * 所以每一列画成**一条连续的竖条**，格位之间只有很细的缝，没有横线格网。
- * 数字从上往下堆叠，玩家看到的是 5 条竖直的柱子 —— 这才和原版对得上。
+ * 玩家看到的是 5 条竖直的柱子，数字在里面往上顶。
  *
- * ## 坐标
+ * ## 坐标与重力
  *
- * 第 0 行是**最上面**，第 8 行是**最下面**（数字进来的那一头），
- * 和 [MergeFall] 的坐标一致。数字从底部推进来，整列往上顶。
+ * 第 0 行是**最上面**，第 8 行是**最下面**（数字进来的那一头），和 [MergeFall] 一致。
+ * 数字**贴着底部堆叠**，空位浮在上面 —— 新数字落在最下面一行，把它上面那摞顶高一格。
  *
- * ## 为什么格子不是正方形
+ * ## 动画：为什么用"值匹配"而不是让规则层记轨迹
  *
- * 5 列铺满屏宽、9 行铺满可用高度时，格子必然是**宽大于高**的扁矩形。
- * 硬要正方形就只能牺牲宽度（两边留白），那样 5 列会缩在屏幕中间一小块，
- * 手指点不准。所以按「宽度均分 5 列、高度均分 9 行」拉满，
- * 上限是 `cellH <= cellW`（再高就不像格子了）。
+ * 落子时我们先拍一张快照，落完之后按列比对前后两列的数字：
+ * 同一列里自下而上逐个配对同值的棋子，配上的就"从旧行滑到新行"，
+ * 没配上的 new → 从棋盘下方冒上来，剩下来的 old → 淡出（被合掉 / 被挤出）。
+ *
+ * 比在规则层里记轨迹稳：规则层中途会重排（`repack`），
+ * 记下的行号在重排后就失效了，画出来是棋子乱飞。快照比对比的是**最终结果**，
+ * 而且"只看被点的那一列"，别的列不闪 —— 一屏 45 格同时动看着像报错。
  */
 class MergeFallView(ctx: Context) : View(ctx) {
 
     private companion object {
-        private const val POP_MS = 150L
+        /** 滑动时长。再长就跟手慢了，再短就看不出是"滑"过去的。 */
+        private const val SLIDE_MS = 130L
 
         /**
          * 数字配色，按 2 的幂一档一档往上走，从蓝到紫。
@@ -63,6 +67,8 @@ class MergeFallView(ctx: Context) : View(ctx) {
                 else -> 0xFF35308A.toInt()     // 8K 及以上
             }
         }
+
+        private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
     }
 
     var game: MergeFall? = null
@@ -110,8 +116,30 @@ class MergeFallView(ctx: Context) : View(ctx) {
     private var originX = 0f
     private var originY = 0f
 
-    /** 这一手"变大"的格子（推入的那颗 + 合成出的结果），画的时候弹一下。 */
-    private val pop = HashSet<Int>()
+    // ---------- 动画状态 ----------
+
+    /**
+     * 这一手在动的一颗棋。行号用 Float：动画中间是 3.4 这种，取整就会一顿一顿。
+     *
+     * `fromRow` 等于 `rows` 表示「从棋盘下面滑进来」，只给刚推进来的那颗用。
+     * 合出来的新数不是滑进来的，它在原位弹出（`fromRow == toRow`）。
+     */
+    private class Move(
+        val value: Long,
+        val fromRow: Float,
+        val toRow: Float,
+        /** 由小变大弹出。合出来的新数用这个。 */
+        val pop: Boolean
+    )
+
+    /** 这一手消失的一颗棋（被合掉 / 被顶出棋盘）。 */
+    private class Fade(val value: Long, val row: Float)
+
+    /** 只有被点的那一列在动。 */
+    private var animCol = -1
+    private val moves = ArrayList<Move>()
+    private val fades = ArrayList<Fade>()
+
     private var animT = 1f
     private var animating = false
     private var animator: ValueAnimator? = null
@@ -128,11 +156,7 @@ class MergeFallView(ctx: Context) : View(ctx) {
         // 先按正方形算总高；放不下就把格位压低，绝不因此缩窄棋盘
         val wantH = cw * rows + g0 * (rows + 1)
         val avail = MeasureSpec.getSize(heightMeasureSpec)
-        val h = if (avail in 1 until wantH.toInt()) {
-            avail
-        } else {
-            wantH.toInt()
-        }
+        val h = if (avail in 1 until wantH.toInt()) avail else wantH.toInt()
         setMeasuredDimension(w, h)
     }
 
@@ -150,7 +174,7 @@ class MergeFallView(ctx: Context) : View(ctx) {
     }
 
     private fun cellX(c: Int) = originX + c * (cellW + gap)
-    private fun cellY(r: Int) = originY + r * (cellH + gap)
+    private fun cellY(r: Float) = originY + r * (cellH + gap)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -193,7 +217,7 @@ class MergeFallView(ctx: Context) : View(ctx) {
                 for (r in 0 until g.rows) {
                     if (g.at(c, r) == MergeFall.EMPTY) continue
                     val cx = cellX(c) + cellW / 2f
-                    val cy = cellY(r) + cellH / 2f
+                    val cy = cellY(r.toFloat()) + cellH / 2f
                     val hw = cellW / 2f - min(cellW, cellH) * 0.02f
                     val hh = cellH / 2f - min(cellW, cellH) * 0.045f
                     canvas.drawRoundRect(
@@ -205,21 +229,56 @@ class MergeFallView(ctx: Context) : View(ctx) {
             pStroke.style = Paint.Style.FILL
         }
 
-        // 数字
+        // 棋子
         for (c in 0 until g.cols) {
-            for (r in 0 until g.rows) {
-                val v = g.at(c, r)
-                if (v == MergeFall.EMPTY) continue
-                val key = r * g.cols + c
-                val scale = if (key in pop && animating) 0.80f + 0.20f * animT else 1f
-                drawTile(canvas, v, c, r, scale)
+            if (animating && c == animCol) {
+                // 新棋子从棋盘下沿滑进来、被挤掉的往上飘出去，
+                // 都要裁到盘面内，否则会画到候补卡片那块区域上
+                canvas.save()
+                canvas.clipRect(0f, boardTop, width.toFloat(), boardBottom)
+                drawAnimatedColumn(canvas, c)
+                canvas.restore()
+            } else {
+                drawStaticColumn(canvas, g, c)
             }
         }
     }
 
-    private fun drawTile(canvas: Canvas, v: Long, c: Int, r: Int, scale: Float) {
+    private fun drawStaticColumn(canvas: Canvas, g: MergeFall, c: Int) {
+        for (r in 0 until g.rows) {
+            val v = g.at(c, r)
+            if (v == MergeFall.EMPTY) continue
+            drawTile(canvas, v, c, r.toFloat(), 1f, 1f)
+        }
+    }
+
+    private fun drawAnimatedColumn(canvas: Canvas, c: Int) {
+        val t = animT
+        // 先画淡出的（在下面），再画滑动/新生的（在上面）——
+        // 反过来会让"被合掉的两颗"盖在新合出来的大数字上面
+        for (f in fades) {
+            val row = lerp(f.row, f.row - 0.35f, t)   // 淡出时轻微上飘
+            drawTile(canvas, f.value, c, row, 1f, 1f - t)
+        }
+        for (m in moves) {
+            val row = lerp(m.fromRow, m.toRow, t)
+            // 合出来的新数原地弹出（0.72 → 1），其余保持原尺寸
+            val scale = if (m.pop) lerp(0.72f, 1f, t) else 1f
+            drawTile(canvas, m.value, c, row, scale, 1f)
+        }
+    }
+
+    /**
+     * 画一颗棋。
+     *
+     * @param row 行号（可以是小数，动画中间值）
+     * @param scale 缩放（新生的由小变大）
+     * @param alpha 透明度（淡出的由 1 到 0）
+     */
+    private fun drawTile(canvas: Canvas, v: Long, c: Int, row: Float, scale: Float, alpha: Float) {
+        if (alpha <= 0.01f) return
         val cx = cellX(c) + cellW / 2f
-        val cy = cellY(r) + cellH / 2f
+        val cy = cellY(row) + cellH / 2f
         // 只有很细的缝，不是格子线：让上下两颗读得出是两块，但整列仍是完整一条
         val innerX = min(cellW, cellH) * 0.02f
         val innerY = min(cellW, cellH) * 0.045f
@@ -228,12 +287,15 @@ class MergeFallView(ctx: Context) : View(ctx) {
         val rr = RectF(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
         val radius = min(cellW, cellH) * 0.16f
 
+        val a = (255 * alpha).toInt().coerceIn(0, 255)
         pTile.color = Palette.solid(colorOf(v))
+        pTile.alpha = a
         canvas.drawRoundRect(rr, radius, radius, pTile)
+        pTile.alpha = 255
 
         // 数字是缩写（2048 → 2K），最多 5 个字符，按字符数分三档字号
         val s = NumberLabel.short(v)
-        val base = min(cellW, cellH)
+        val base = min(cellW, cellH) * scale
         pText.textSize = when {
             s.length <= 2 -> base * 0.62f
             s.length == 3 -> base * 0.50f
@@ -241,8 +303,10 @@ class MergeFallView(ctx: Context) : View(ctx) {
         }
         // 方块是实体色，深浅主题下都压白字 —— 走 i()/p() 会把白字翻成深色，压在深蓝块上看不见
         pText.color = Palette.white
+        pText.alpha = a
         val fm = pText.fontMetrics
         canvas.drawText(s, cx, cy - (fm.ascent + fm.descent) / 2f, pText)
+        pText.alpha = 255
     }
 
     // ---------- 手势 ----------
@@ -267,7 +331,7 @@ class MergeFallView(ctx: Context) : View(ctx) {
         for (c in 0 until g.cols) {
             if (x < cellX(c) - gap / 2f || x > cellX(c) + cellW + gap / 2f) continue
             for (r in 0 until g.rows) {
-                if (y < cellY(r) - gap / 2f || y > cellY(r) + cellH + gap / 2f) continue
+                if (y < cellY(r.toFloat()) - gap / 2f || y > cellY(r.toFloat()) + cellH + gap / 2f) continue
                 return if (g.at(c, r) == MergeFall.EMPTY) null else c to r
             }
         }
@@ -277,9 +341,17 @@ class MergeFallView(ctx: Context) : View(ctx) {
     /** 敲掉一颗：真的敲掉了才回上层，避免"锤子没少但界面闪一下"。 */
     private fun smashAt(c: Int, r: Int) {
         val g = game ?: return
+        if (g.at(c, r) == MergeFall.EMPTY) return
+        // 和落子走同一套：先拍快照，敲完比对前后两列。
+        // 敲掉的那颗配不上 → 自动走淡出；它上面的棋子贴底补位 → 自动走下滑。
+        val before = ArrayList<Long>(g.rows)
+        for (i in 0 until g.rows) if (g.at(c, i) != MergeFall.EMPTY) before.add(g.at(c, i))
         if (!g.smash(c, r)) return
-        pop.clear()
-        invalidate()
+        moves.clear()
+        fades.clear()
+        buildMoves(before, g, c)
+        animCol = c
+        startSlide()
         onSmashed?.invoke(true)
         if (g.over) onOver?.invoke()
     }
@@ -296,41 +368,92 @@ class MergeFallView(ctx: Context) : View(ctx) {
         return -1
     }
 
-    /**
-     * 往第 [col] 列推一颗。
-     *
-     * 动画只做「变大过的格子弹一下」：整列上移那 100ms 需要记住旧盘面逐个插值，
-     * 而合并之后行号会重排，插值很容易错位 —— 错位的动画比没有动画更难受。
-     */
+    /** 往第 [col] 列推一颗。 */
     fun place(col: Int) {
         val g = game ?: return
         if (g.over || animating) return
 
-        val before = LongArray(g.cols * g.rows)
-        for (c in 0 until g.cols) for (r in 0 until g.rows) before[r * g.cols + c] = g.at(c, r)
+        // 拍快照：落子前每一列长什么样
+        val before = Array(g.cols) { c ->
+            val a = ArrayList<Long>(g.rows)
+            for (r in 0 until g.rows) if (g.at(c, r) != MergeFall.EMPTY) a.add(g.at(c, r))
+            a
+        }
         val scoreBefore = g.score
-
         if (!g.place(col)) return
 
-        pop.clear()
-        for (c in 0 until g.cols) {
-            for (r in 0 until g.rows) {
-                // 只有「变大了」的格子才弹：推入的新数和合成出的结果。
-                // 重排造成的位移不算 —— 45 格一起闪看着像报错。
-                if (g.at(c, r) > before[r * g.cols + c]) pop.add(r * g.cols + c)
-            }
-        }
-        startPop()
+        // 只给被点的那一列做动画
+        moves.clear()
+        fades.clear()
+        buildMoves(before[col], g, col)
+        animCol = col
+        startSlide()
         onChanged?.invoke(g.score > scoreBefore, g.score - scoreBefore)
         if (g.over) onOver?.invoke()
     }
 
-    private fun startPop() {
+    /**
+     * 把「旧列」和「新列」对起来。
+     *
+     * 两列都按**自下而上**排（行号大的先），逐个配对同值的：
+     * 配上的从旧行滑到新行；配不上的新棋子从棋盘下方（行 `rows`）冒上来；
+     * 剩下的旧棋子是这一手消失的（被合掉或被顶出去），淡出。
+     */
+    private fun buildMoves(before: List<Long>, g: MergeFall, c: Int) {
+        // 每一列永远"贴着底部"排（push / repack 都保证），所以行号可以数出来：
+        // 自下而上第 i 颗就在第 rows-1-i 行。两列都用同一套算法。
+        val beforeBottomUp = ArrayList<Pair<Long, Int>>(before.size)
+        for (i in before.indices.reversed()) {
+            beforeBottomUp.add(before[i] to g.rows - 1 - (before.size - 1 - i))
+        }
+
+        val afterBottomUp = ArrayList<Pair<Long, Int>>(g.rows)
+        for (r in g.rows - 1 downTo 0) {
+            val v = g.at(c, r)
+            if (v == MergeFall.EMPTY) continue
+            afterBottomUp.add(v to r)
+        }
+
+        val used = BooleanArray(beforeBottomUp.size)
+        for ((v, toRow) in afterBottomUp) {
+            var matched = -1
+            for (k in beforeBottomUp.indices) {
+                if (!used[k] && beforeBottomUp[k].first == v) {
+                    matched = k
+                    break
+                }
+            }
+            if (matched >= 0) {
+                used[matched] = true
+                val from = beforeBottomUp[matched].second
+                moves.add(Move(v, from.toFloat(), toRow.toFloat(), pop = false))
+            } else {
+                // 没配上的都是这一手"新出现"的棋：
+                // · 落在最下面一行 → 是刚推进来的那颗，从棋盘下方滑进来；
+                // · 落在别的行 → 是合出来的新数，原地弹出
+                //   （让它也从下面滑进来会一路穿过上面的棋子，看着像穿模）
+                val fromBelow = toRow == g.rows - 1
+                moves.add(
+                    Move(
+                        v,
+                        if (fromBelow) g.rows.toFloat() else toRow.toFloat(),
+                        toRow.toFloat(),
+                        pop = !fromBelow
+                    )
+                )
+            }
+        }
+        for (k in beforeBottomUp.indices) {
+            if (!used[k]) fades.add(Fade(beforeBottomUp[k].first, beforeBottomUp[k].second.toFloat()))
+        }
+    }
+
+    private fun startSlide() {
         animator?.cancel()
         animT = 0f
         animating = true
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = POP_MS
+            duration = SLIDE_MS
             interpolator = DecelerateInterpolator()
             addUpdateListener {
                 animT = it.animatedValue as Float
@@ -340,7 +463,9 @@ class MergeFallView(ctx: Context) : View(ctx) {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     animating = false
                     animT = 1f
-                    pop.clear()
+                    moves.clear()
+                    fades.clear()
+                    animCol = -1
                     invalidate()
                 }
             })
@@ -353,7 +478,9 @@ class MergeFallView(ctx: Context) : View(ctx) {
         animator?.cancel()
         animating = false
         animT = 1f
-        pop.clear()
+        moves.clear()
+        fades.clear()
+        animCol = -1
         cellW = 0f
         cellH = 0f
         invalidate()

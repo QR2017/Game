@@ -11,8 +11,12 @@ package com.qr2017.game.mergefall
  * 每列里第 0 行是**最上面**，第 `rows-1` 行是**最下面**（也就是数字进来的那一头）。
  * 数字从下面推进来，整列往上顶；推满 9 个之后再推，最上面那颗被挤掉。
  *
- * 合完之后往回收（用户原话「下面的上移」）：空位沉到下面，剩下的数字贴着顶部排。
- * 所以一列永远是「上面密、下面空」，下一颗从下面的空位推进来。
+ * 合完之后往回收：剩下的数字**贴着底部**排，空位浮在上面。
+ * 所以一列永远是「下面密、上面空」，下一颗从下面推进来，把这摞整体顶高一格。
+ *
+ * ⚠ 这个方向反过一次（当时写成"空位沉底、数字贴顶"），后果是
+ * 点一个空列时新数字出现在屏幕最顶上、和谁都不挨着，**永远合不了**。
+ * 玩家看到的就是「现在都不合成了」。
  *
  * ## 合并规则
  *
@@ -187,21 +191,31 @@ class MergeFall(
     }
 
     /**
-     * 从下面推进一颗，返回它落在第几行（也就是该列最底下那格的索引）。
+     * 从下面推进一颗，返回它落在第几行（恒定是最后一行 `rows - 1`）。
      *
-     * 列里的数字**贴着顶部堆叠**：第 0 行是最上面，空位永远留在下面。
-     * 所以「从下面推进来」= 把这颗接在栈尾（最大的行号），然后整列往上顶一格。
-     * 接完超过 `rows` 颗时栈头（第 0 行那颗，也就是最早放进来的）被挤掉 ——
-     * 挤掉不算输，这是玩法的一部分。
+     * ## 数字沉在底部，空位留在上面
+     *
+     * 第 0 行是最上面，第 `rows-1` 行是最下面。列里的数字**贴着底部堆叠**，
+     * 空位浮在上面 ——「从下面推进来」就是这个意思：新数字落在最下面一行，
+     * 把它上面那摞整体顶高一格。
+     *
+     * ⚠ 这里曾经反过来写（贴着顶部堆叠、空位沉底），后果是
+     * **点一个空列，新数字会出现在屏幕最顶上、和谁都不挨着，于是永远合不了**。
+     * 玩家看到的就是「现在都不合成了」。重力方向反了，整局都是废的。
+     *
+     * 接完超过 `rows` 颗时，最上面那颗（最早进来的）被挤掉 —— 挤掉不算输。
      */
     private fun push(c: Int, v: Long): Int {
         val col = g[c]
+        // stack 按**从上到下**取，尾部是最新的那颗
         val stack = ArrayList<Long>(rows + 1)
         for (i in 0 until rows) if (col[i] != EMPTY) stack.add(col[i])
         stack.add(v)
         if (stack.size > rows) stack.removeAt(0)
-        for (i in 0 until rows) col[i] = if (i < stack.size) stack[i] else EMPTY
-        return stack.size - 1
+        // 贴着底部填：stack 的最后一颗落在第 rows-1 行
+        val pad = rows - stack.size
+        for (i in 0 until rows) col[i] = if (i >= pad) stack[i - pad] else EMPTY
+        return rows - 1
     }
 
     /**
@@ -289,12 +303,18 @@ class MergeFall(
 
     // ---------- 重排与淘汰 ----------
 
-    /** 每列都把数字贴着顶部排，空位沉到下面。 */
+    /**
+     * 每列都把数字贴着**底部**排，空位浮到上面。
+     *
+     * 和 [push] 同一个重力方向。两边必须一致 —— 一边贴底一边贴顶，
+     * 就会出现「刚推进来的数字下一手又飘到屏幕顶上」这种鬼现象。
+     */
     private fun repack() {
         for (c in 0 until cols) {
             val tiles = ArrayList<Long>(rows)
             for (r in 0 until rows) if (g[c][r] != EMPTY) tiles.add(g[c][r])
-            for (r in 0 until rows) g[c][r] = if (r < tiles.size) tiles[r] else EMPTY
+            val pad = rows - tiles.size
+            for (r in 0 until rows) g[c][r] = if (r >= pad) tiles[r - pad] else EMPTY
         }
     }
 
