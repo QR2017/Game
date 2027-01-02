@@ -41,6 +41,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
+            android:name=".mergefall.MergeFallActivity"
+            android:exported="false"
+            android:label="@string/game_mergefall"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".minesweeper.MinesweeperActivity"
             android:exported="false"
             android:label="@string/game_minesweeper"

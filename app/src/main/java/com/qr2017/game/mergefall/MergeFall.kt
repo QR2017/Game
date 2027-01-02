@@ -1,0 +1,414 @@
+package com.qr2017.game.mergefall
+
+/**
+ * 「爱合成」规则层。纯 Kotlin，不碰 Android，全部可单测。
+ *
+ * ## 盘面方向（这段必须先读，写反了一整局都是错的）
+ *
+ * `rows` 个格子竖着排一列，**第 0 行是屏幕最上面**，第 `rows-1` 行是屏幕最下面。
+ * 数字**从下面推进来**，整列往上顶；推满之后再推，最上面那颗被挤掉。
+ *
+ * 合完之后往回收（用户原话「下面的上移」）：空位沉到下面，剩下的数字贴着顶部排。
+ * 所以一列永远是「上面密、下面空」，下一颗从下面的空位推进来。
+ *
+ * ## 合并规则
+ *
+ * 上下左右**连成一片的相同数字**一起合，结果是 `v * 2^(个数-1)`：
+ * 两个 2 合 4，三个 2 合 8，四个 2 合 16。合并结果留在**落点那一格**
+ * （新推进来的那颗所在的格子），然后重排。
+ *
+ * 合出的新数可能又和邻居相同 —— 继续合，直到盘上再没有相邻的同值。这叫连锁。
+ *
+ * ## 淘汰
+ *
+ * 记住全场出现过的最大值 [maxEver]。它每涨一个量级，
+ * 候选里的最小档 [minTile] 就抬一档（`maxEver / 8` 向下取到 2 的幂，最低 2）。
+ * 抬档的瞬间，盘上所有比它小的数字**直接清掉**，然后重排。
+ *
+ * 做出 32 之后不再出 2，做出 64 之后连 4 也没了 —— 这就是「淘汰」。
+ *
+ * ## 结束
+ *
+ * 盘满 45 格**不是**结束条件：满着也能推，只是顶上一颗会掉。
+ * 只有「全满 + 两个候补放到任何一列都合不出东西」才结束。
+ */
+class MergeFall(
+    val cols: Int = COLS,
+    val rows: Int = ROWS,
+    private val rng: kotlin.random.Random = kotlin.random.Random.Default,
+    private val scripted: ArrayDeque<Long>? = null
+) {
+
+    companion object {
+        const val COLS = 9
+        const val ROWS = 5
+        const val EMPTY = 0L
+
+        /** 开局的最小档。 */
+        const val START_MIN = 2L
+
+        /** 淘汰速度：maxEver 到了 8 倍就抬一档。 */
+        const val CULL_DIV = 8L
+
+        /** 数值上限。再往上 Long 就要溢出了，且屏幕上也放不下。 */
+        private const val CAP = 4611686018427387904L // 2^62
+
+        // 数字缩写（2048 → 2K）是公共能力，放在 core/NumberLabel 里 ——
+        // 2048 和这个游戏都要用同一套口径，各写一份迟早会不一致。
+
+        /** 不大于 n 的最大的 2 的幂。 */
+        fun pow2Floor(n: Long): Long = if (n < 2) 1L else java.lang.Long.highestOneBit(n)
+
+        /** `v` 连上 `n` 个同值时合出来的数。溢出就封顶，不许回绕成负数。 */
+        fun grow(v: Long, n: Int): Long {
+            if (v <= EMPTY || n < 2) return v
+            val shift = n - 1
+            if (shift >= 62) return CAP
+            val nv = v shl shift
+            // 左移溢出后 `ushr` 还原不回去 —— 这个检查比 `nv <= 0` 可靠
+            if (nv <= 0 || (nv ushr shift) != v) return CAP
+            return if (nv > CAP) CAP else nv
+        }
+    }
+
+    /** `g[c][r]`，第 0 行在最上面，0 表示空格。 */
+    private val g: Array<LongArray> = Array(cols) { LongArray(rows) }
+
+    private val cand = LongArray(2)
+
+    /** 当前分数（每次合并加的是**合出来的那个数**）。 */
+    var score: Long = 0L
+        private set
+
+    /** 全场出现过的最大值，决定 [minTile]。 */
+    var maxEver: Long = 0L
+        private set
+
+    /** 候补里的最小档。 */
+    var minTile: Long = START_MIN
+        private set
+
+    /** 结束标记。 */
+    var over: Boolean = false
+        private set
+
+    /** 已经落了几手。存档判断「是不是一笔没动」用。 */
+    var moves: Int = 0
+        private set
+
+    /** 当前选中的候补（点击候补卡片可切换）。 */
+    var active: Int = 0
+        private set
+
+    init {
+        reset()
+    }
+
+    fun at(c: Int, r: Int): Long = g[c][r]
+
+    fun candidate(i: Int): Long = cand[i]
+
+    fun setActive(i: Int) {
+        if (i in 0..1) active = i
+    }
+
+    // ---------- 开局 ----------
+
+    fun reset() {
+        for (c in 0 until cols) java.util.Arrays.fill(g[c], EMPTY)
+        score = 0L
+        maxEver = 0L
+        minTile = START_MIN
+        over = false
+        moves = 0
+        active = 0
+        cand[0] = pick()
+        cand[1] = pick()
+    }
+
+    /**
+     * 发一个候补数字。
+     *
+     * 偏向小档（七成）：全都发大档的话，棋盘上堆满合不掉的大数，
+     * 一局很快就卡死；全都发小档又攒不出新数。三七开是能同时喂饱
+     * 「有东西可合」和「往上爬」的比例。
+     */
+    private fun pick(): Long {
+        scripted?.removeFirstOrNull()?.let { return it }
+        return if (rng.nextInt(100) < 70) minTile else minTile * 2
+    }
+
+    // ---------- 落子 ----------
+
+    /**
+     * 把当前候补推进第 [col] 列。
+     *
+     * @return 是否真的落了子（`over` 或列号非法返回 false）。
+     */
+    fun place(col: Int): Boolean {
+        if (over || col !in 0 until cols) return false
+        val lr = push(col, cand[active])
+        resolve(col, lr)
+        cand[active] = pick()
+        active = 0
+        moves++
+        over = computeOver()
+        return true
+    }
+
+    /**
+     * 从下面推进一颗，返回它落在第几行（也就是该列最底下那格的索引）。
+     *
+     * 列里的数字**贴着顶部堆叠**：第 0 行是最上面，空位永远留在下面。
+     * 所以「从下面推进来」= 把这颗接在栈尾（最大的行号），然后整列往上顶一格。
+     * 接完超过 `rows` 颗时栈头（第 0 行那颗，也就是最早放进来的）被挤掉 ——
+     * 挤掉不算输，这是玩法的一部分。
+     */
+    private fun push(c: Int, v: Long): Int {
+        val col = g[c]
+        val stack = ArrayList<Long>(rows + 1)
+        for (i in 0 until rows) if (col[i] != EMPTY) stack.add(col[i])
+        stack.add(v)
+        if (stack.size > rows) stack.removeAt(0)
+        for (i in 0 until rows) col[i] = if (i < stack.size) stack[i] else EMPTY
+        return stack.size - 1
+    }
+
+    /**
+     * 合并 + 连锁 + 淘汰，直到盘面稳定。
+     *
+     * @param lc 落点列
+     * @param lr 落点行（合并结果优先留在这里）
+     * @return 这一手有没有发生过合并
+     */
+    private fun resolve(lc: Int, lr: Int): Boolean {
+        var merged = false
+        var guard = 0
+        // 每次合并都会让盘上的子变少（>=2 合 1），所以这个循环一定收敛。
+        // guard 只是防止逻辑写错时把界面卡死，正常一局几轮就停。
+        while (guard++ < 1000) {
+            val landing = groupAt(lc, lr)
+            val grp = if (landing.size >= 2) landing else findAnyGroup()
+            if (grp.isEmpty()) {
+                // 没得合了：淘汰一次（清小牌可能又把相同的挤到一起），还抬不起档就收工
+                if (!cull()) return merged
+                continue
+            }
+            val prefer = if (grp === landing) lr * cols + lc else -1
+            mergeGroup(grp, prefer)
+            merged = true
+        }
+        return merged
+    }
+
+    /** 和 (c,r) 上下左右连通且数值相同的所有格子，编码成 `r * cols + c`。 */
+    private fun groupAt(c: Int, r: Int): List<Int> {
+        if (c !in 0 until cols || r !in 0 until rows) return emptyList()
+        val v = g[c][r]
+        if (v == EMPTY) return emptyList()
+        val start = r * cols + c
+        val seen = HashSet<Int>()
+        val out = ArrayList<Int>()
+        val q = ArrayDeque<Int>()
+        q.addLast(start)
+        seen.add(start)
+        while (q.isNotEmpty()) {
+            val k = q.removeFirst()
+            out.add(k)
+            val cc = k % cols
+            val rr = k / cols
+            for (d in DIRS) {
+                val nc = cc + d[0]
+                val nr = rr + d[1]
+                if (nc !in 0 until cols || nr !in 0 until rows) continue
+                if (g[nc][nr] != v) continue
+                val nk = nr * cols + nc
+                if (seen.add(nk)) q.addLast(nk)
+            }
+        }
+        return out
+    }
+
+    /** 随便找一个能合的组（连锁用）。按列优先、再按行扫，结果稳定可测。 */
+    private fun findAnyGroup(): List<Int> {
+        for (c in 0 until cols) {
+            for (r in 0 until rows) {
+                if (g[c][r] == EMPTY) continue
+                val grp = groupAt(c, r)
+                if (grp.size >= 2) return grp
+            }
+        }
+        return emptyList()
+    }
+
+    /** 合成一颗。`prefer` 是落点（`r * cols + c`），不在组里就取组里最靠上的那格。 */
+    private fun mergeGroup(cells: List<Int>, prefer: Int) {
+        val k0 = cells[0]
+        val v = g[k0 % cols][k0 / cols]
+        val nv = grow(v, cells.size)
+        for (k in cells) g[k % cols][k / cols] = EMPTY
+        val tgt = if (prefer >= 0 && cells.contains(prefer)) prefer else k0
+        g[tgt % cols][tgt / cols] = nv
+        score += nv
+        if (nv > maxEver) maxEver = nv
+        cull()
+        repack()
+    }
+
+    // ---------- 重排与淘汰 ----------
+
+    /** 每列都把数字贴着顶部排，空位沉到下面。 */
+    private fun repack() {
+        for (c in 0 until cols) {
+            val tiles = ArrayList<Long>(rows)
+            for (r in 0 until rows) if (g[c][r] != EMPTY) tiles.add(g[c][r])
+            for (r in 0 until rows) g[c][r] = if (r < tiles.size) tiles[r] else EMPTY
+        }
+    }
+
+    /**
+     * 抬一档最小数并把更小的清掉。
+     *
+     * @return 档位有没有真的抬起来。抬了说明盘面可能变了，外面要再扫一遍合并。
+     */
+    private fun cull(): Boolean {
+        val want = maxOf(START_MIN, pow2Floor(maxEver / CULL_DIV))
+        if (want <= minTile) return false
+        minTile = want
+        var removed = false
+        for (c in 0 until cols) {
+            for (r in 0 until rows) {
+                val v = g[c][r]
+                if (v != EMPTY && v < minTile) {
+                    g[c][r] = EMPTY
+                    removed = true
+                }
+            }
+        }
+        if (removed) repack()
+        return true
+    }
+
+    // ---------- 结束判定 ----------
+
+    /**
+     * 结束 = 盘面全满 **且** 两个候补推进任何一列都合不出东西。
+     *
+     * 「全满」必须一起判：满着照样能推（顶上一颗掉出去），
+     * 所以单纯满了不能算死。
+     */
+    private fun computeOver(): Boolean {
+        for (c in 0 until cols) {
+            for (r in 0 until rows) if (g[c][r] == EMPTY) return false
+        }
+        for (i in 0..1) {
+            val v = cand[i]
+            for (c in 0 until cols) if (wouldMerge(c, v)) return false
+        }
+        return true
+    }
+
+    /** 在副本上推一手，看会不会合出东西。真实盘面不动。 */
+    private fun wouldMerge(c: Int, v: Long): Boolean {
+        val sim = simCopy()
+        val lr = sim.push(c, v)
+        return sim.resolve(c, lr)
+    }
+
+    /** 复刻一个同样尺寸、同样盘面的临时实例，用于推演。用独立的随机源，不扰动本局的发牌。 */
+    private fun simCopy(): MergeFall {
+        val s = MergeFall(cols, rows, kotlin.random.Random(0))
+        for (c in 0 until cols) System.arraycopy(g[c], 0, s.g[c], 0, rows)
+        s.score = score
+        s.maxEver = maxEver
+        s.minTile = minTile
+        s.cand[0] = cand[0]
+        s.cand[1] = cand[1]
+        s.active = active
+        return s
+    }
+
+    // ---------- 存档 ----------
+
+    /**
+     * 格式：`MF2|cols|rows|score|maxEver|minTile|active|候选1,候选2|列0/列1/.../列N`
+     *
+     * 列里放的是**从上往下**的非零值，逗号分隔，空格子直接省略。
+     * 全空列就是空串 —— `"a//b".split('/')` 在 Kotlin 里保留中间的空段，读得回来。
+     */
+    fun serialize(): String {
+        val sb = StringBuilder("MF2")
+        sb.append('|').append(cols).append('|').append(rows)
+        sb.append('|').append(score).append('|').append(maxEver).append('|').append(minTile)
+        sb.append('|').append(active)
+        sb.append('|').append(cand[0]).append(',').append(cand[1])
+        sb.append('|')
+        for (c in 0 until cols) {
+            if (c > 0) sb.append('/')
+            var first = true
+            for (r in 0 until rows) {
+                val v = g[c][r]
+                if (v == EMPTY) continue
+                if (!first) sb.append(',')
+                first = false
+                sb.append(v)
+            }
+        }
+        return sb.toString()
+    }
+
+    /** 读档。尺寸对不上、字段坏了一律返回 false，由调用方开新局。 */
+    fun deserialize(s: String): Boolean {
+        val parts = s.split('|')
+        // 8 个头部字段 + 1 个把所有列用 `/` 连起来的字段 = 9 段。
+        // 这里曾经写成 `8 + cols`，于是任何合法存档都读不回来（cols=9 时要求 17 段）。
+        if (parts.size != 9 || parts[0] != "MF2") return false
+        if (parts[1].toIntOrNull() != cols || parts[2].toIntOrNull() != rows) return false
+        val sc = parts[3].toLongOrNull() ?: return false
+        val me = parts[4].toLongOrNull() ?: return false
+        val mt = parts[5].toLongOrNull() ?: return false
+        val ac = parts[6].toIntOrNull() ?: return false
+        if (sc < 0 || me < 0 || mt < 2 || ac !in 0..1) return false
+
+        val cv = parts[7].split(',')
+        if (cv.size != 2) return false
+        val c0 = cv[0].toLongOrNull() ?: return false
+        val c1 = cv[1].toLongOrNull() ?: return false
+        if (c0 <= 0 || c1 <= 0) return false
+
+        val colsData = parts[8].split('/')
+        if (colsData.size != cols) return false
+        val loaded = Array(cols) { LongArray(rows) }
+        for (c in 0 until cols) {
+            val raw = colsData[c]
+            if (raw.isBlank()) continue
+            val vals = raw.split(',')
+            if (vals.size > rows) return false
+            for ((r, t) in vals.withIndex()) {
+                val v = t.trim().toLongOrNull() ?: return false
+                if (v <= 0) return false
+                loaded[c][r] = v
+            }
+        }
+
+        for (c in 0 until cols) System.arraycopy(loaded[c], 0, g[c], 0, rows)
+        score = sc
+        maxEver = me
+        minTile = mt
+        active = ac
+        cand[0] = c0
+        cand[1] = c1
+        moves = 1 // 有盘面就说明走过的路不止一步，这里只要「非空」
+        over = computeOver()
+        return true
+    }
+
+    private val DIRS = arrayOf(intArrayOf(0, -1), intArrayOf(0, 1), intArrayOf(-1, 0), intArrayOf(1, 0))
+
+    /** 盘上一共有多少颗。测试和推演用。 */
+    fun tileCount(): Int {
+        var n = 0
+        for (c in 0 until cols) for (r in 0 until rows) if (g[c][r] != EMPTY) n++
+        return n
+    }
+}

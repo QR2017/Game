@@ -51,6 +51,7 @@ object Games {
     const val ID_GO = "go"
     const val ID_CHECKERS = "checkers"
     const val ID_PIPES = "pipes"
+    const val ID_MERGEFALL = "mergefall"
 
     /**
      * 局域网联机入口。
@@ -604,6 +605,12 @@ object Games {
             cat = Cat.PUZZLE
         ) { host ->
             host.startActivity(Intent(host, com.qr2017.game.pipes.PipesActivity::class.java))
+        },
+        Info(
+            ID_MERGEFALL, "爱合成", "往 9 列里推数字，相同数连成片一次合掉", "🧩", "分", false, true,
+            cat = Cat.PUZZLE
+        ) { host ->
+            host.startActivity(Intent(host, com.qr2017.game.mergefall.MergeFallActivity::class.java))
         },
         Info(
             ID_LAN, "局域网对战", "同一个 Wi-Fi 里两人对弈 · 15 种棋", "📶", "", false, true,
