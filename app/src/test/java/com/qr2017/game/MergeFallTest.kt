@@ -155,6 +155,33 @@ class MergeFallTest {
         assertTrue("最大 64 的局里还是只出 $seen", seen.any { it > 16 })
     }
 
+    @Test
+    fun `候补按顺序出牌 落的永远是队首那颗`() {
+        // 用户 2027-01-02 明确：像俄罗斯方块一样系统按顺序发，不能自己挑。
+        // 盘上先垫一颗 8，候补排队（8, 16）：落的那颗必须是 8（8+8=16）。
+        val g = boardOf(listOf(8), cand = 8L to 16L, script = listOf(32L))
+        assertEquals("队首是 8", 8L, g.candidate(0))
+        assertEquals("后面是 16", 16L, g.candidate(1))
+
+        g.place(0)
+        assertEquals("落的应该是队首那颗 8", 16L, g.score)
+        assertEquals(top(16L), column(g, 0))
+        // 队列左移：原来的第二个变成队首，末尾补一颗新的（脚本给的 32）
+        assertEquals("队首变成 16", 16L, g.candidate(0))
+        assertEquals("末尾补了 32", 32L, g.candidate(1))
+    }
+
+    @Test
+    fun `候补队列左移后不会重复发同一颗`() {
+        val g = boardOf(emptyList(), cand = 2L to 4L, script = listOf(8L, 16L))
+        g.place(0)
+        assertEquals(4L, g.candidate(0))
+        assertEquals(8L, g.candidate(1))
+        g.place(1)
+        assertEquals(8L, g.candidate(0))
+        assertEquals(16L, g.candidate(1))
+    }
+
     // ==================== 合并公式 ====================
 
     @Test

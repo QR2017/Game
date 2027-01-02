@@ -129,7 +129,7 @@ class MergeFallActivity : ThemedActivity() {
 
         // ---------- 候选 ----------
         tvHint = TextView(this).apply {
-            text = "点一列，把这个数字推上去 · 点下面两张卡换数字"
+            text = "点一列，把这个数字推上去 · 下一颗会提前显示在第二格"
             setTextColor(Palette.p("#9A98A6"))
             textSize = 12f
             gravity = Gravity.CENTER
@@ -239,11 +239,14 @@ class MergeFallActivity : ThemedActivity() {
         for (i in 0..1) {
             val card = candCards[i]
             card.text = NumberLabel.short(game.candidate(i))
-            val activeCard = i == game.active
-            card.setTextColor(if (activeCard) Palette.onAccent else Palette.text)
+            // 第 0 格是**下一颗要落的**（队首），高亮它；两格都不能点 ——
+            // 跟俄罗斯方块一样，牌是系统按顺序发的，不能自己挑。
+            val next = i == 0
+            card.setTextColor(if (next) Palette.onAccent else Palette.text)
+            card.alpha = if (next) 1f else 0.55f
             card.background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
-                setColor(if (activeCard) Palette.accent else Palette.i(0xFF2C2A33.toInt()))
+                setColor(if (next) Palette.accent else Palette.i(0xFF2C2A33.toInt()))
             }
         }
     }
@@ -279,7 +282,7 @@ class MergeFallActivity : ThemedActivity() {
         tvHint.text = if (hammerMode) {
             "点一颗棋敲掉它 · 再点一次 🔨 取消"
         } else {
-            "点一列，把这个数字推上去 · 点下面两张卡换数字"
+            "点一列，把这个数字推上去"
         }
         if (hammerMode) fx.buzz(6)
     }
@@ -393,6 +396,12 @@ class MergeFallActivity : ThemedActivity() {
         gravity = Gravity.CENTER
     }
 
+    /**
+     * 候补卡片。**不可点击**（用户 2027-01-02 明确）：
+     * 牌由系统按顺序发，玩家只能决定往哪一列放 —— 这是俄罗斯方块的节奏。
+     *
+     * 高亮的是队首（下一颗要落的那颗），后面那颗暗一档、看得出是“接下来”。
+     */
     private fun candCard(idx: Int): TextView = TextView(this).apply {
         text = ""
         textSize = 24f
@@ -400,12 +409,8 @@ class MergeFallActivity : ThemedActivity() {
         gravity = Gravity.CENTER
         minWidth = dp(96)
         setPadding(dp(18), dp(12), dp(18), dp(12))
-        isClickable = true
-        setOnClickListener {
-            game.setActive(idx)
-            refresh()
-            fx.buzz(5)
-        }
+        isClickable = false
+        isFocusable = false
         val p = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT

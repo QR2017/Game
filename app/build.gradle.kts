@@ -79,8 +79,8 @@ android {
         applicationId = "com.qr2017.game"
         minSdk = 23
         targetSdk = 34
-        versionCode = 116
-        versionName = "0.2.66"
+        versionCode = 117
+        versionName = "0.2.67"
     }
 
     // 签名：只在 CI 注入密钥时才创建，密钥与密码都来自 Secrets。

@@ -132,9 +132,14 @@ class MergeFall(
     /** 锤子上限。攒到这么多就不再给了，免得玩家靠攒锤子躺过难关。 */
     private val maxHammers = 99
 
-    /** 当前选中的候补（点击候补卡片可切换）。 */
-    var active: Int = 0
-        private set
+    /**
+     * 候补队列：`cand[0]` 是下一颗要落子的，`cand[1]` 是后面那颗。
+     *
+     * **不能由玩家挑**（用户 2027-01-02 明确）—— 跟俄罗斯方块一样，
+     * 系统按顺序发，玩家只能决定往哪一列放。以前两格都能点、能互相切换，
+     * 等于把「发牌」变成了一道选择题。
+     */
+    private val cand = LongArray(2)
 
     init {
         reset()
@@ -142,11 +147,8 @@ class MergeFall(
 
     fun at(c: Int, r: Int): Long = g[c][r]
 
+    /** 第 [i] 格候补。`0` 是接下来要落的那颗。 */
     fun candidate(i: Int): Long = cand[i]
-
-    fun setActive(i: Int) {
-        if (i in 0..1) active = i
-    }
 
     /**
      * 测试用：重新灌发牌脚本。
@@ -168,7 +170,6 @@ class MergeFall(
         minTile = START_MIN
         over = false
         moves = 0
-        active = 0
         hammers = 0
         cand[0] = pick()
         cand[1] = pick()
@@ -234,16 +235,18 @@ class MergeFall(
     // ---------- 落子 ----------
 
     /**
-     * 把当前候补推进第 [col] 列。
+     * 把队首候补推进第 [col] 列，然后队列左移一格、末尾补一颗新的。
+     *
+     * 落子用的是 `cand[0]` —— 玩家没有选择权，只能决定坎哪一列。
      *
      * @return 是否真的落了子（`over` 或列号非法返回 false）。
      */
     fun place(col: Int): Boolean {
         if (over || col !in 0 until cols) return false
-        val lr = push(col, cand[active])
+        val lr = push(col, cand[0])
         resolve(col, lr)
-        cand[active] = pick()
-        active = 0
+        cand[0] = cand[1]
+        cand[1] = pick()
         moves++
         over = computeOver()
         return true
@@ -457,7 +460,6 @@ class MergeFall(
         s.minTile = minTile
         s.cand[0] = cand[0]
         s.cand[1] = cand[1]
-        s.active = active
         return s
     }
 
@@ -492,10 +494,14 @@ class MergeFall(
     // ---------- 存档 ----------
 
     /**
-     * 格式：`MF3|cols|rows|score|maxEver|minTile|hammers|active|候选1,候选2|列0/列1/.../列N`
+     * 格式：`MF3|cols|rows|score|maxEver|minTile|hammers|0|候选1,候选2|列0/列1/.../列N`
      *
      * 列里放的是**从上往下**的非零值，逗号分隔，空格子直接省略。
      * 全空列就是空串 —— `"a//b".split('/')` 在 Kotlin 里保留中间的空段，读得回来。
+     *
+     * 第 8 段（原「当前选中哪个候补」）现在恒为 `0`，纯粹为了保住段数：
+     * 0.2.67 起候补不能手动选，两格改成顺序队列，这个字段已经没有意义。
+     * 留着它只为了让手上正在玩的 MF3 存档不作废。
      *
      * 从 MF2 升到 MF3 是为了装 `hammers`（锤子）。**老存档直接不认**，
      * 由上层开新局 —— 那时候锤子还不存在，硬读出来等于给玩家白送或白扣道具。
@@ -505,7 +511,7 @@ class MergeFall(
         sb.append('|').append(cols).append('|').append(rows)
         sb.append('|').append(score).append('|').append(maxEver).append('|').append(minTile)
         sb.append('|').append(hammers)
-        sb.append('|').append(active)
+        sb.append("|0")   // 原 active 段，恒 0，只为保住段数（见上方格式说明）
         sb.append('|').append(cand[0]).append(',').append(cand[1])
         sb.append('|')
         for (c in 0 until cols) {
@@ -569,7 +575,7 @@ class MergeFall(
         maxEver = me
         minTile = mt
         hammers = hm.coerceIn(0, maxHammers)
-        active = ac
+        // `ac`（原 active 段）读到了但不用：候补现在是顺序队列，没有选中态
         cand[0] = c0
         cand[1] = c1
         moves = 1 // 有盘面就说明走过的路不止一步，这里只要「非空」
